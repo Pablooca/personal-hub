@@ -6,6 +6,7 @@ import { clearLocalCopy, createHybridRepository } from './data/hybrid'
 import { createLocalRepository, createSupabaseRepository, resetDemoData, type Repository } from './data/repository'
 import { DataProvider, useData } from './state/data'
 import { NavProvider } from './state/nav'
+import { PlannerAutopilot } from './state/usePlanner'
 import { useTheme } from './state/theme'
 import { Login } from './components/Login'
 import { GlobalDialogs } from './components/GlobalDialogs'
@@ -16,20 +17,24 @@ import { Overview } from './views/Overview'
 
 // Each section is downloaded the first time it is opened.
 const load = {
+  daily: () => import('./views/daily/DailyPlanView'),
   calendar: () => import('./views/Calendar'),
   projects: () => import('./views/Projects'),
   finance: () => import('./views/finance/FinanceView'),
   tasks: () => import('./views/Tasks'),
   hours: () => import('./views/Hours'),
   studies: () => import('./views/studies/StudiesView'),
+  languages: () => import('./views/languages/LanguagesView'),
   running: () => import('./views/running/RunningView'),
   pokemon: () => import('./views/pokemon/PokemonView'),
 }
+const DailyPlanView = lazy(() => load.daily().then((m) => ({ default: m.DailyPlanView })))
 const CalendarView = lazy(() => load.calendar().then((m) => ({ default: m.CalendarView })))
 const ProjectsView = lazy(() => load.projects().then((m) => ({ default: m.ProjectsView })))
 const FinanceView = lazy(() => load.finance().then((m) => ({ default: m.FinanceView })))
 const TasksView = lazy(() => load.tasks().then((m) => ({ default: m.TasksView })))
 const HoursView = lazy(() => load.hours().then((m) => ({ default: m.HoursView })))
+const LanguagesView = lazy(() => load.languages().then((m) => ({ default: m.LanguagesView })))
 const StudiesView = lazy(() => load.studies().then((m) => ({ default: m.StudiesView })))
 const RunningView = lazy(() => load.running().then((m) => ({ default: m.RunningView })))
 const PokemonView = lazy(() => load.pokemon().then((m) => ({ default: m.PokemonView })))
@@ -217,10 +222,12 @@ function Workspace(props: {
           <ErrorBoundary resetKey={view}>
             <Suspense fallback={<Spinner />}>
             {view === 'overview' && <Overview onNavigate={navigate} onOpenProject={openProject} />}
+            {view === 'daily' && <DailyPlanView />}
             {view === 'calendar' && <CalendarView />}
             {view === 'projects' && <ProjectsView openProjectId={openProjectId} onOpenHandled={clearOpenProject} />}
             {view === 'tasks' && <TasksView onOpenProject={openProject} />}
             {view === 'studies' && <StudiesView />}
+            {view === 'languages' && <LanguagesView />}
             {view === 'hours' && <HoursView />}
             {view === 'finance' && <FinanceView />}
             {view === 'running' && <RunningView />}
@@ -231,6 +238,7 @@ function Workspace(props: {
       )}
     </Shell>
     {!loading && !error && <GlobalDialogs />}
+    {!loading && !error && <PlannerAutopilot />}
     </NavProvider>
   )
 }

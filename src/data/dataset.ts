@@ -6,6 +6,7 @@ export const TABLES: TableName[] = [
   'tcg_decks', 'vgc_teams', 'deck_versions', 'matchup_notes', 'tournaments', 'tournament_rounds', 'pokemon_matches', 'owned_cards', 'collection_snapshots',
   'shoes', 'race_goals', 'run_plan', 'runs', 'run_workouts',
   'category_rules', 'bills',
+  'planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams',
 ]
 
 /** A dataset with every table present (empty). Always merge loaded data over this. */
@@ -41,6 +42,12 @@ export const emptyDataset = (): Dataset => ({
   run_workouts: [],
   category_rules: [],
   bills: [],
+  planner_settings: [],
+  daily_blocks: [],
+  language_progress: [],
+  language_writings: [],
+  language_vocab: [],
+  language_exams: [],
 })
 
 /** Fill in any table missing from an older/partial dataset (e.g. demo data saved by a previous version). */
@@ -76,6 +83,12 @@ export function cascadeRemove(d: Dataset, table: TableName, ids: Set<string>): D
     next.study_plan_items = next.study_plan_items.map((i) => (i.topic_id && ids.has(i.topic_id) ? { ...i, topic_id: null } : i))
   }
   if (table === 'study_tests') next.study_plan_items = next.study_plan_items.map((i) => (i.test_id && ids.has(i.test_id) ? { ...i, test_id: null } : i))
+  if (table === 'study_plan_items') next.daily_blocks = next.daily_blocks.filter((b) => !b.plan_item_id || !ids.has(b.plan_item_id))
+  if (table === 'study_subjects') next.daily_blocks = next.daily_blocks.map((b) => (b.subject_id && ids.has(b.subject_id) ? { ...b, subject_id: null } : b))
+  if (table === 'study_plans') {
+    const gone = new Set(next.study_plan_items.filter((i) => ids.has(i.plan_id)).map((i) => i.id))
+    next.daily_blocks = next.daily_blocks.filter((b) => !b.plan_item_id || !gone.has(b.plan_item_id))
+  }
   if (table === 'study_plans') next.study_plan_items = next.study_plan_items.filter((i) => !ids.has(i.plan_id))
   if (table === 'study_subjects') {
     next.study_assessments = next.study_assessments.filter((a) => !ids.has(a.subject_id))

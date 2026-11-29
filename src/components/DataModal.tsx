@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { CloudOff, Download, FileUp, HardDrive, RefreshCw } from 'lucide-react'
-import { BACKUP_SCOPES, TABLE_LABELS, buildBackup, parseBackup, planImport, type ImportMode, type ParsedBackup } from '../lib/backup'
+import { BACKUP_SCOPES, TABLE_LABELS, buildBackup, parseBackup, planImport, type BackupBlob, type ImportMode, type ParsedBackup } from '../lib/backup'
+import { base64ToBlob, blobToBase64, getFile, putFile } from '../lib/blobStore'
 import { downloadText } from '../lib/download'
 import { toDateKey } from '../lib/dates'
 import { useData } from '../state/data'
@@ -22,14 +23,30 @@ export function DataModal({ onClose }: { onClose: () => void }) {
   const plan = file ? planImport(data, file.backup.data, mode) : null
   const writes = plan?.counts.reduce((a, c) => a + c.add + c.update, 0) ?? 0
 
-  function exportJson() {
-    downloadText(`personal-hub-${scope === 'all' ? '' : `${scope}-`}${toDateKey(new Date())}.json`, JSON.stringify(buildBackup(data, tables), null, 2))
-    toast('success', `Copia descargada (${rows} registros)`)
+  async function exportJson() {
+    const backup = buildBackup(data, tables)
+    // PDFs of the language workshop travel inside the copy.
+    if (tables.includes('language_writings')) {
+      const files: Record<string, BackupBlob> = {}
+      for (const w of data.language_writings) {
+        if (!w.blob_id) continue
+        try {
+          const f = await getFile(w.blob_id)
+          if (f) files[w.blob_id] = { name: f.name, type: f.type || 'application/pdf', data: await blobToBase64(f.blob) }
+        } catch {
+          /* not on this device */
+        }
+      }
+      if (Object.keys(files).length) backup.files = files
+    }
+    downloadText(`personal-hub-${scope === 'all' ? '' : `${scope}-`}${toDateKey(new Date())}.json`, JSON.stringify(backup, null, 2))
+    const n = Object.keys(backup.files ?? {}).length
+    toast('success', `Copia descargada (${rows} registros${n ? ` y ${n} PDF` : ''})`)
   }
   async function pick(f: File | undefined) {
     if (!f) return
     try {
-      if (f.size > 30_000_000) throw new Error('El archivo es demasiado grande.')
+      if (f.size > 200_000_000) throw new Error('El archivo es demasiado grande.')
       setFile({ name: f.name, backup: parseBackup(await f.text()) })
     } catch (e) {
       setFile(null)
@@ -42,9 +59,20 @@ export function DataModal({ onClose }: { onClose: () => void }) {
     if (!file) return
     setBusy(true)
     const ok = await importBackup(file.backup.data, mode)
+    let pdfs = 0
+    if (ok)
+      for (const [id, f] of Object.entries(file.backup.files)) {
+        try {
+          if (mode === 'missing' && (await getFile(id))) continue
+          await putFile({ id, name: f.name, type: f.type, blob: base64ToBlob(f.data, f.type), saved_at: new Date().toISOString() })
+          pdfs++
+        } catch {
+          /* storage unavailable */
+        }
+      }
     setBusy(false)
     if (ok) {
-      toast('success', `${writes} registros importados`)
+      toast('success', `${writes} registros importados${pdfs ? ` y ${pdfs} PDF` : ''}`)
       onClose()
     }
   }

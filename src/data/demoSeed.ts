@@ -468,5 +468,12 @@ export function buildDemoDataset(today = new Date()): Dataset {
     bills: [{ id: uid(), name: 'Música en streaming', amount: 10.99, category: 'subscriptions', account: 'Cuenta nómina', period: 'monthly', anchor_date: day(-27), notify_days: 1, active: true, created_at: now }],
     ...buildDemoPokemon(today),
     ...buildDemoRunning(today),
+    // The Plan Diario fills itself (defaults + generated blocks) on first open.
+    planner_settings: [],
+    daily_blocks: [],
+    language_progress: [],
+    language_writings: [],
+    language_vocab: [],
+    language_exams: [],
   }
 }

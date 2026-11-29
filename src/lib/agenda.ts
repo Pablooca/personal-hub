@@ -10,7 +10,7 @@ export type AgendaSource = (typeof AGENDA_SOURCES)[number]
 export const SOURCE_LABELS: Record<AgendaSource, string> = { run: 'Entrenos', study: 'Entregas y exámenes', plan: 'Plan de estudio', tournament: 'Torneos', task: 'Tareas', project: 'Proyectos', bill: 'Cobros' }
 
 export type Target =
-  | { kind: 'event' | 'task' | 'project' | 'subject' | 'run' | 'session' | 'goal' | 'tournament' | 'deck' | 'team' | 'tx' | 'worklog' | 'card' | 'match' | 'bill' | 'plan'; id: string }
+  | { kind: 'event' | 'task' | 'project' | 'subject' | 'run' | 'session' | 'goal' | 'tournament' | 'deck' | 'team' | 'tx' | 'worklog' | 'card' | 'match' | 'bill' | 'plan' | 'lesson'; id: string }
 
 export interface AgendaItem {
   key: string

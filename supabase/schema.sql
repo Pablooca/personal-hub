@@ -1067,6 +1067,149 @@ end;
 $$;
 
 -- =============================================================================
+--  PLAN DIARIO (Máster + Idiomas)
+--      planner_settings  → one row per user: weekly budget, days, language phase
+--      daily_blocks      → blocks of each day (language, by hand, or the minutes
+--                          of a study-plan task: plan_item_id)
+--      language_progress → topics of the language curriculum studied
+--      language_writings → writings / exercises (PDF metadata, grade 1–10)
+--      language_vocab    → cards added by hand to a deck (or the writing deck)
+--      language_exams    → exams sat, with score and failed questions
+-- =============================================================================
+create table if not exists public.planner_settings (
+  id                 uuid primary key default gen_random_uuid(),
+  user_id            uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  weekly_minutes     integer not null default 390 check (weekly_minutes between 30 and 600),
+  max_daily_minutes  integer not null default 90 check (max_daily_minutes between 15 and 600),
+  study_days         jsonb not null default '[0,1,2,3,4,5,6]'::jsonb check (jsonb_typeof(study_days) = 'array'),
+  language_phase     integer not null default 1 check (language_phase between 1 and 3),
+  language_status    jsonb not null default '{}'::jsonb check (jsonb_typeof(language_status) = 'object'),
+  created_at         timestamptz not null default now()
+);
+create unique index if not exists planner_settings_user_idx on public.planner_settings (user_id);
+
+create table if not exists public.daily_blocks (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  date           date not null,
+  source         text not null check (source in ('master', 'language')),
+  task           text not null default 'other' check (task in ('study', 'review', 'test', 'mock', 'grammar', 'vocab', 'writing', 'other')),
+  title          text not null check (char_length(title) between 1 and 200),
+  detail         text not null default '' check (char_length(detail) <= 1000),
+  minutes        integer not null default 30 check (minutes between 0 and 600),
+  spent_minutes  integer not null default 0 check (spent_minutes between 0 and 1440),
+  is_done        boolean not null default false,
+  plan_item_id   uuid references public.study_plan_items (id) on delete cascade,
+  subject_id     uuid references public.study_subjects (id) on delete set null,
+  language       text check (language in ('de', 'fr', 'it')),
+  lesson         text not null default '' check (char_length(lesson) <= 40),
+  origin         text not null default 'manual' check (origin in ('auto', 'manual')),
+  created_at     timestamptz not null default now()
+);
+create index if not exists daily_blocks_user_date_idx on public.daily_blocks (user_id, date);
+create unique index if not exists daily_blocks_plan_item_idx on public.daily_blocks (plan_item_id) where plan_item_id is not null;
+
+-- Languages: progress per topic of the built-in curriculum and the writings.
+-- The PDFs live in the browser (IndexedDB) and, when signed in, in the
+-- "study-files" bucket under <user_id>/languages/<writing id>.pdf.
+create table if not exists public.language_progress (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  language      text not null check (language in ('de', 'fr', 'it')),
+  lesson        text not null check (char_length(lesson) between 1 and 40),
+  grammar_done  boolean not null default false,
+  quizlet_done  boolean not null default false,
+  completed_on  date,
+  notes         text not null default '' check (char_length(notes) <= 5000),
+  created_at    timestamptz not null default now()
+);
+create unique index if not exists language_progress_lesson_idx on public.language_progress (user_id, lesson);
+
+create table if not exists public.language_writings (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  language      text not null check (language in ('de', 'fr', 'it')),
+  unit          text not null check (char_length(unit) between 1 and 40),
+  title         text not null check (char_length(title) between 1 and 200),
+  text          text not null default '' check (char_length(text) <= 20000),
+  words         integer not null default 0 check (words >= 0),
+  grade         numeric(4, 2) check (grade between 1 and 10),
+  comments      text not null default '' check (char_length(comments) <= 10000),
+  file_name     text not null default '' check (char_length(file_name) <= 255),
+  file_size     bigint not null default 0 check (file_size >= 0),
+  blob_id       text not null default '' check (char_length(blob_id) <= 80),
+  storage_path  text not null default '' check (char_length(storage_path) <= 300),
+  written_on    date not null default current_date,
+  created_at    timestamptz not null default now()
+);
+create index if not exists language_writings_user_idx on public.language_writings (user_id, written_on);
+
+create table if not exists public.language_vocab (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  language    text not null check (language in ('de', 'fr', 'it')),
+  deck        text not null check (char_length(deck) between 1 and 40),
+  term        text not null check (char_length(term) between 1 and 200),
+  form        text not null default '' check (char_length(form) <= 200),
+  es          text not null default '' check (char_length(es) <= 300),
+  example     text not null default '' check (char_length(example) <= 500),
+  created_at  timestamptz not null default now()
+);
+create index if not exists language_vocab_deck_idx on public.language_vocab (user_id, deck);
+
+create table if not exists public.language_exams (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  language    text not null check (language in ('de', 'fr', 'it')),
+  title       text not null default '' check (char_length(title) <= 200),
+  config      jsonb not null default '{}'::jsonb check (jsonb_typeof(config) = 'object'),
+  total       integer not null default 0 check (total >= 0),
+  correct     integer not null default 0 check (correct >= 0),
+  score       numeric(4, 1) not null default 0 check (score between 0 and 10),
+  breakdown   jsonb not null default '{}'::jsonb check (jsonb_typeof(breakdown) = 'object'),
+  failures    jsonb not null default '[]'::jsonb check (jsonb_typeof(failures) = 'array'),
+  taken_on    date not null default current_date,
+  created_at  timestamptz not null default now()
+);
+create index if not exists language_exams_user_idx on public.language_exams (user_id, taken_on);
+
+alter table public.planner_settings  enable row level security;
+alter table public.daily_blocks      enable row level security;
+alter table public.language_progress enable row level security;
+alter table public.language_writings enable row level security;
+alter table public.language_vocab    enable row level security;
+alter table public.language_exams    enable row level security;
+
+do $$
+declare
+  spec record;
+  guard text;
+begin
+  for spec in
+    select * from (values
+      ('planner_settings', 'true'),
+      ('language_progress', 'true'),
+      ('language_writings', 'true'),
+      ('language_vocab',    'true'),
+      ('language_exams',    'true'),
+      ('daily_blocks',     '(plan_item_id is null or exists (select 1 from public.study_plan_items i where i.id = plan_item_id and i.user_id = (select auth.uid())))'
+                           ' and (subject_id is null or exists (select 1 from public.study_subjects s where s.id = subject_id and s.user_id = (select auth.uid())))')
+    ) as v(tbl, extra)
+  loop
+    guard := '(select auth.uid()) = user_id and ' || spec.extra;
+    execute format('drop policy if exists %I on public.%I', spec.tbl || '_select_own', spec.tbl);
+    execute format('drop policy if exists %I on public.%I', spec.tbl || '_insert_own', spec.tbl);
+    execute format('drop policy if exists %I on public.%I', spec.tbl || '_update_own', spec.tbl);
+    execute format('drop policy if exists %I on public.%I', spec.tbl || '_delete_own', spec.tbl);
+    execute format('create policy %I on public.%I for select to authenticated using ((select auth.uid()) = user_id)', spec.tbl || '_select_own', spec.tbl);
+    execute format('create policy %I on public.%I for delete to authenticated using ((select auth.uid()) = user_id)', spec.tbl || '_delete_own', spec.tbl);
+    execute format('create policy %I on public.%I for insert to authenticated with check (%s)', spec.tbl || '_insert_own', spec.tbl, guard);
+    execute format('create policy %I on public.%I for update to authenticated using ((select auth.uid()) = user_id) with check (%s)', spec.tbl || '_update_own', spec.tbl, guard);
+  end loop;
+end;
+$$;
+
+-- =============================================================================
 --  REALTIME (optional but recommended)
 --  Lets the app receive live changes across devices (MacBook ⇄ iPhone).
 --  RLS still applies to realtime: you only receive your own rows.
@@ -1075,7 +1218,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['events', 'projects', 'project_tasks', 'transactions', 'categories', 'accounts', 'work_logs', 'study_programs', 'study_subjects', 'study_assessments', 'study_files', 'study_topics', 'study_tests', 'study_plans', 'study_plan_items', 'tcg_decks', 'vgc_teams', 'tournaments', 'tournament_rounds', 'pokemon_matches', 'race_goals', 'run_plan', 'runs', 'run_workouts', 'category_rules', 'bills', 'shoes', 'deck_versions', 'matchup_notes', 'owned_cards', 'collection_snapshots'] loop
+  foreach t in array array['events', 'projects', 'project_tasks', 'transactions', 'categories', 'accounts', 'work_logs', 'study_programs', 'study_subjects', 'study_assessments', 'study_files', 'study_topics', 'study_tests', 'study_plans', 'study_plan_items', 'tcg_decks', 'vgc_teams', 'tournaments', 'tournament_rounds', 'pokemon_matches', 'race_goals', 'run_plan', 'runs', 'run_workouts', 'category_rules', 'bills', 'shoes', 'deck_versions', 'matchup_notes', 'owned_cards', 'collection_snapshots', 'planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

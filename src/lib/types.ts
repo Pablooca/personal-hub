@@ -308,6 +308,137 @@ export interface StudyPlanItem {
 }
 
 // ---------------------------------------------------------------------------
+// Plan Diario (Máster + Idiomas)
+// ---------------------------------------------------------------------------
+export const LANGUAGES = ['de', 'fr', 'it'] as const
+export type LanguageId = (typeof LANGUAGES)[number]
+export const LANGUAGE_STATUSES = ['active', 'maintenance', 'waiting'] as const
+export type LanguageStatus = (typeof LANGUAGE_STATUSES)[number]
+
+/** One row per user: weekly budget and the language phase. */
+export interface PlannerSettings {
+  id: string
+  user_id?: string
+  /** Planned minutes per week (capped at 600 = 10 h). */
+  weekly_minutes: number
+  /** Most minutes any one day can take. */
+  max_daily_minutes: number
+  /** Days of the week available, 0 = Monday … 6 = Sunday. */
+  study_days: number[]
+  /** 1 = reactivar alemán · 2 = alemán + francés · 3 = mantenimiento + francés + italiano. */
+  language_phase: number
+  /** State of each language; missing = what the phase says. */
+  language_status: Partial<Record<LanguageId, LanguageStatus>>
+  created_at: string
+}
+
+export const BLOCK_SOURCES = ['master', 'language'] as const
+export type BlockSource = (typeof BLOCK_SOURCES)[number]
+export const BLOCK_TASKS = ['study', 'review', 'test', 'mock', 'grammar', 'vocab', 'writing', 'other'] as const
+export type BlockTask = (typeof BLOCK_TASKS)[number]
+
+/**
+ * A block of the daily plan. Language and hand-made blocks live only here;
+ * a Master block mirrors a study-plan task (`plan_item_id`) to keep its minutes.
+ */
+export interface DailyBlock {
+  id: string
+  user_id?: string
+  date: string // YYYY-MM-DD
+  source: BlockSource
+  task: BlockTask
+  title: string
+  detail: string
+  /** Planned minutes. */
+  minutes: number
+  /** Real minutes spent. */
+  spent_minutes: number
+  is_done: boolean
+  plan_item_id: string | null
+  subject_id: string | null
+  language: LanguageId | null
+  /** Lesson key of the curriculum, e.g. "de-UA02-T01" (unit key for writings). */
+  lesson: string
+  /** 'auto' = created by the planner · 'manual' = by hand. */
+  origin: string
+  created_at: string
+}
+
+/** How far a topic of the language curriculum has gone. */
+export interface LanguageProgress {
+  id: string
+  user_id?: string
+  language: LanguageId
+  /** "de-UA02-T01" */
+  lesson: string
+  /** Grammar sheet studied. */
+  grammar_done: boolean
+  /** Deck imported and studied in Quizlet. */
+  quizlet_done: boolean
+  completed_on: string | null // YYYY-MM-DD
+  notes: string
+  created_at: string
+}
+
+/** A writing (or solved exercises): the PDF lives in IndexedDB / Storage, here only its metadata. */
+export interface LanguageWriting {
+  id: string
+  user_id?: string
+  language: LanguageId
+  /** Unit key, e.g. "de-UA03". */
+  unit: string
+  title: string
+  /** Plain text, optional (to copy it and ask for a correction). */
+  text: string
+  words: number
+  /** 1–10, null = not corrected yet. */
+  grade: number | null
+  comments: string
+  file_name: string
+  file_size: number
+  /** Key of the PDF in IndexedDB ('' = no file). */
+  blob_id: string
+  /** Copy in Supabase Storage ('' = only on this device). */
+  storage_path: string
+  written_on: string // YYYY-MM-DD
+  created_at: string
+}
+
+/** A card added by hand to a deck of the curriculum (or to a chapter's writing deck). */
+export interface LanguageVocab {
+  id: string
+  user_id?: string
+  language: LanguageId
+  /** Deck key, e.g. "de-Cap03-D1", or "de-Cap03-W" (vocabulario de apoyo para redacción). */
+  deck: string
+  term: string
+  form: string
+  es: string
+  example: string
+  created_at: string
+}
+
+/** An exam sat in Idiomas → Exámenes. */
+export interface LanguageExam {
+  id: string
+  user_id?: string
+  language: LanguageId
+  title: string
+  /** Chapters, levels, focus, length, smart. */
+  config: Record<string, unknown>
+  total: number
+  correct: number
+  /** Out of 10. */
+  score: number
+  /** By chapter and by kind of question. */
+  breakdown: Record<string, unknown>
+  /** Ids of the questions failed (the smart exam repeats them). */
+  failures: string[]
+  taken_on: string // YYYY-MM-DD
+  created_at: string
+}
+
+// ---------------------------------------------------------------------------
 // Pokémon Competitive (TCG & VGC)
 // ---------------------------------------------------------------------------
 export const POKEMON_GAMES = ['tcg', 'vgc'] as const
@@ -745,6 +876,12 @@ export interface Tables {
   matchup_notes: MatchupNote
   owned_cards: OwnedCard
   collection_snapshots: CollectionSnapshot
+  planner_settings: PlannerSettings
+  daily_blocks: DailyBlock
+  language_progress: LanguageProgress
+  language_writings: LanguageWriting
+  language_vocab: LanguageVocab
+  language_exams: LanguageExam
 }
 
 export type TableName = keyof Tables

@@ -61,6 +61,12 @@ const TABLES: Record<string, string> = {
   run_workouts: 'RunWorkout',
   category_rules: 'CategoryRule',
   bills: 'Bill',
+  planner_settings: 'PlannerSettings',
+  daily_blocks: 'DailyBlock',
+  language_progress: 'LanguageProgress',
+  language_writings: 'LanguageWriting',
+  language_vocab: 'LanguageVocab',
+  language_exams: 'LanguageExam',
 }
 
 for (const [table, iface] of Object.entries(TABLES)) {

@@ -89,6 +89,12 @@ const ORDER: Record<TableName, { column: string; ascending: boolean }> = {
   run_workouts: { column: 'created_at', ascending: true },
   category_rules: { column: 'created_at', ascending: true },
   bills: { column: 'created_at', ascending: true },
+  planner_settings: { column: 'created_at', ascending: true },
+  daily_blocks: { column: 'date', ascending: true },
+  language_progress: { column: 'created_at', ascending: true },
+  language_writings: { column: 'written_on', ascending: true },
+  language_vocab: { column: 'created_at', ascending: true },
+  language_exams: { column: 'taken_on', ascending: true },
 }
 
 /** Postgres `numeric` arrives as a string — normalise it. */
@@ -154,6 +160,14 @@ function normalise<K extends TableName>(table: K, row: Tables[K]): Tables[K] {
   if (table === 'study_files') {
     const f = row as Tables['study_files']
     return { ...f, size_bytes: Number(f.size_bytes) } as Tables[K]
+  }
+  if (table === 'language_exams') {
+    const x = row as Tables['language_exams']
+    return { ...x, score: Number(x.score), total: Number(x.total), correct: Number(x.correct), failures: Array.isArray(x.failures) ? x.failures : [] } as Tables[K]
+  }
+  if (table === 'language_writings') {
+    const w = row as Tables['language_writings']
+    return { ...w, grade: num(w.grade), words: Number(w.words), file_size: Number(w.file_size) } as Tables[K]
   }
   if (table === 'race_goals' || table === 'run_plan' || table === 'runs') {
     const r = row as Tables['runs']

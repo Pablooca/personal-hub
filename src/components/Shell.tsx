@@ -15,6 +15,8 @@ import {
   FlaskConical,
   KanbanSquare,
   LayoutDashboard,
+  Languages,
+  ListChecks,
   LogOut,
   Moon,
   PanelLeftClose,
@@ -31,14 +33,16 @@ import { SearchPalette } from './SearchPalette'
 import { Button, Modal, cx } from './ui'
 import type { Theme } from '../state/theme'
 
-export type ViewId = 'overview' | 'calendar' | 'projects' | 'tasks' | 'studies' | 'hours' | 'finance' | 'running' | 'pokemon'
+export type ViewId = 'overview' | 'daily' | 'languages' | 'calendar' | 'projects' | 'tasks' | 'studies' | 'hours' | 'finance' | 'running' | 'pokemon'
 
 export const NAV: { id: ViewId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Resumen', icon: LayoutDashboard },
+  { id: 'daily', label: 'Plan Diario', icon: ListChecks },
   { id: 'calendar', label: 'Agenda', icon: CalendarDays },
   { id: 'projects', label: 'Proyectos', icon: FolderKanban },
   { id: 'tasks', label: 'Tareas', icon: KanbanSquare },
   { id: 'studies', label: 'Estudios', icon: GraduationCap },
+  { id: 'languages', label: 'Idiomas', icon: Languages },
   { id: 'hours', label: 'Horas', icon: Clock },
   { id: 'finance', label: 'Finanzas', icon: Wallet },
   { id: 'running', label: 'Running', icon: Footprints },
@@ -47,11 +51,11 @@ export const NAV: { id: ViewId; label: string; icon: typeof LayoutDashboard }[] 
 
 /** One hue per module: active icon and page header. Text never depends on it. */
 export const MODULE_COLORS: Record<ViewId, string> = {
-  overview: '#0284c7', calendar: '#7c3aed', projects: '#0d9488', tasks: '#2563eb', studies: '#9333ea', hours: '#d97706', finance: '#059669', running: '#e11d48', pokemon: '#ca8a04',
+  overview: '#0284c7', daily: '#4f46e5', languages: '#0891b2', calendar: '#7c3aed', projects: '#0d9488', tasks: '#2563eb', studies: '#9333ea', hours: '#d97706', finance: '#059669', running: '#e11d48', pokemon: '#ca8a04',
 }
 
 /** Shortcuts of the phone bar (the rest live behind "Más"). Each person picks theirs. */
-const DEFAULT_BAR: ViewId[] = ['overview', 'calendar', 'tasks', 'finance']
+const DEFAULT_BAR: ViewId[] = ['overview', 'daily', 'calendar', 'finance']
 const BAR_KEY = 'ph-mobile-bar'
 function readBar(): ViewId[] {
   try {

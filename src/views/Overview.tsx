@@ -20,6 +20,8 @@ import { useOffDays } from '../lib/useHolidays'
 import { Clock } from 'lucide-react'
 import type { CalendarEvent } from '../lib/types'
 import { useData } from '../state/data'
+import { AcademicCard, ModulesCard } from './overview/ModuleCards'
+import { LanguagesSummaryCard, TodayPlanCard, WeekHours } from './overview/PlanCards'
 import { useToast } from '../state/toast'
 
 export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId) => void; onOpenProject: (id: string) => void }) {
@@ -190,6 +192,13 @@ export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId
         <MonthFinance month={month} now={now} onNavigate={onNavigate} />
         </div>
 
+        {/* ------------------------------------------------ plan + master */}
+        <TodayPlanCard onNavigate={onNavigate} />
+        <LanguagesSummaryCard onNavigate={onNavigate} />
+        <div className="lg:col-span-3">
+          <AcademicCard onNavigate={onNavigate} hours={<WeekHours />} />
+        </div>
+
         {/* ------------------------------------------------ projects */}
         <Card
           className="lg:col-span-3"
@@ -241,6 +250,7 @@ export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId
           )}
         </Card>
 
+        <ModulesCard onNavigate={onNavigate} />
       </div>
 
       <EventModal draft={draft} onClose={() => setDraft(null)} />

@@ -24,6 +24,10 @@ interface DataApi {
   /** Upload a PDF to private storage and register it. */
   uploadStudyFile(subjectId: string, file: File, topic: string): Promise<boolean>
   openStudyFile(path: string): Promise<string | null>
+  /** Upload a PDF to private storage only (no row); returns its path, or '' when there is no server. */
+  uploadPdf(folder: string, id: string, file: File): Promise<string>
+  /** Remove storage objects only. */
+  removePdfs(paths: string[]): Promise<void>
   /** Delete the given study files (storage objects + rows). */
   deleteStudyFiles(files: { id: string; storage_path: string }[]): Promise<void>
   reload(): Promise<void>
@@ -387,9 +391,33 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
     [repo, toast, removeMany],
   )
 
+  const uploadPdf = useCallback<DataApi['uploadPdf']>(
+    async (folder, id, file) => {
+      if (repo.kind === 'local') return ''
+      try {
+        return await repo.uploadStudyFile(folder, id, file)
+      } catch (e) {
+        toast('error', `El PDF se ha guardado solo en este dispositivo: ${errMsg(e)}`)
+        return ''
+      }
+    },
+    [repo, toast],
+  )
+  const removePdfs = useCallback<DataApi['removePdfs']>(
+    async (paths) => {
+      if (!paths.length || repo.kind === 'local') return
+      try {
+        await repo.removeStudyFiles(paths)
+      } catch (e) {
+        toast('error', `No se han podido borrar los PDF del servidor: ${errMsg(e)}`)
+      }
+    },
+    [repo, toast],
+  )
+
   const value = useMemo<DataApi>(
-    () => ({ data: safeData, loading, error, missingTables, source: repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, reload, importBackup, offline, pending }),
-    [safeData, loading, error, missingTables, repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, reload, importBackup, offline, pending],
+    () => ({ data: safeData, loading, error, missingTables, source: repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending }),
+    [safeData, loading, error, missingTables, repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

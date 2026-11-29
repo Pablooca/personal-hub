@@ -52,6 +52,12 @@ export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   run_workouts: ['id', 'name', 'type', 'blocks', 'created_at'],
   category_rules: ['id', 'pattern', 'type', 'category', 'created_at'],
   bills: ['id', 'name', 'amount', 'category', 'account', 'period', 'anchor_date', 'notify_days', 'active', 'created_at'],
+  planner_settings: ['id', 'weekly_minutes', 'max_daily_minutes', 'study_days', 'language_phase', 'language_status', 'created_at'],
+  language_progress: ['id', 'language', 'lesson', 'grammar_done', 'quizlet_done', 'completed_on', 'notes', 'created_at'],
+  language_writings: ['id', 'language', 'unit', 'title', 'text', 'words', 'grade', 'comments', 'file_name', 'file_size', 'blob_id', 'storage_path', 'written_on', 'created_at'],
+  language_vocab: ['id', 'language', 'deck', 'term', 'form', 'es', 'example', 'created_at'],
+  language_exams: ['id', 'language', 'title', 'config', 'total', 'correct', 'score', 'breakdown', 'failures', 'taken_on', 'created_at'],
+  daily_blocks: ['id', 'date', 'source', 'task', 'title', 'detail', 'minutes', 'spent_minutes', 'is_done', 'plan_item_id', 'subject_id', 'language', 'lesson', 'origin', 'created_at'],
 }
 
 /** Parents first, so foreign keys always find their row. */
@@ -61,6 +67,7 @@ export const BACKUP_SCOPES: { id: string; label: string; tables: TableName[] }[]
   { id: 'all', label: 'Todo', tables: BACKUP_TABLES },
   { id: 'pokemon', label: 'Solo Pokémon', tables: ['tcg_decks', 'vgc_teams', 'deck_versions', 'matchup_notes', 'owned_cards', 'collection_snapshots', 'tournaments', 'tournament_rounds', 'pokemon_matches'] },
   { id: 'running', label: 'Solo Running', tables: ['shoes', 'race_goals', 'run_plan', 'runs', 'run_workouts'] },
+  { id: 'plan', label: 'Solo Plan Diario e Idiomas', tables: ['planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams'] },
 ]
 
 export const TABLE_LABELS: Record<TableName, string> = {
@@ -95,6 +102,12 @@ export const TABLE_LABELS: Record<TableName, string> = {
   run_workouts: 'Plantillas de sesión',
   category_rules: 'Reglas de categoría',
   bills: 'Cobros recurrentes',
+  planner_settings: 'Ajustes del Plan Diario',
+  daily_blocks: 'Bloques del Plan Diario',
+  language_progress: 'Progreso de idiomas',
+  language_writings: 'Redacciones de idiomas',
+  language_vocab: 'Vocabulario extra de idiomas',
+  language_exams: 'Exámenes de idiomas',
 }
 
 type Row = Record<string, unknown>
@@ -105,11 +118,21 @@ const pick = (row: Row, fields: readonly string[]): Row => {
   return out
 }
 
+/** A PDF embedded in the backup (language writings). */
+export interface BackupBlob {
+  name: string
+  type: string
+  /** base64 */
+  data: string
+}
+
 export interface BackupFile {
   app: typeof BACKUP_APP
   version: number
   exported_at: string
   data: Partial<Record<TableName, Row[]>>
+  /** PDFs kept in this browser (IndexedDB), by blob id. */
+  files?: Record<string, BackupBlob>
 }
 
 export function buildBackup(data: Dataset, tables: TableName[] = BACKUP_TABLES, now = new Date()): BackupFile {
@@ -123,6 +146,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export interface ParsedBackup {
   exportedAt: string | null
   data: Partial<Record<TableName, Row[]>>
+  files: Record<string, BackupBlob>
   /** Rows dropped because they were malformed. */
   skipped: number
 }
@@ -161,7 +185,13 @@ export function parseBackup(text: string): ParsedBackup {
     data[t] = clean
   }
   if (Object.values(data).every((rows) => !rows?.length)) throw new Error('La copia no contiene ningún dato.')
-  return { exportedAt: typeof file.exported_at === 'string' ? file.exported_at : null, data, skipped }
+  const files: Record<string, BackupBlob> = {}
+  if (file.files && typeof file.files === 'object')
+    for (const [id, f] of Object.entries(file.files as Record<string, unknown>)) {
+      const b = f as Partial<BackupBlob> | null
+      if (/^[\w-]{1,80}$/.test(id) && b && typeof b.data === 'string' && /^[A-Za-z0-9+/=]*$/.test(b.data) && typeof b.name === 'string' && b.type === 'application/pdf') files[id] = { name: b.name.slice(0, 255), type: b.type, data: b.data }
+    }
+  return { exportedAt: typeof file.exported_at === 'string' ? file.exported_at : null, data, files, skipped }
 }
 
 export type ImportMode = 'missing' | 'overwrite'
@@ -180,7 +210,7 @@ export function planImport(current: Dataset, backup: ParsedBackup['data'], mode:
     if (!incoming?.length) continue
     const mine = current[t] as unknown as Row[]
     const ids = new Set(mine.map((r) => r.id))
-    const natural = (r: Row) => (t === 'categories' ? `${String(r.type)}|${String(r.name)}` : t === 'accounts' ? String(r.name) : t === 'study_files' ? String(r.storage_path) : t === 'collection_snapshots' ? String(r.date) : null)
+    const natural = (r: Row) => (t === 'categories' ? `${String(r.type)}|${String(r.name)}` : t === 'accounts' ? String(r.name) : t === 'study_files' ? String(r.storage_path) : t === 'collection_snapshots' ? String(r.date) : t === 'language_progress' ? String(r.lesson) : t === 'planner_settings' ? 'settings' : null)
     const names = new Map(mine.map((r) => [natural(r), r.id]))
     const primary = t === 'accounts' ? mine.find((r) => r.is_primary) : undefined
     let add = 0
