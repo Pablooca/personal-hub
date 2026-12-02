@@ -95,6 +95,10 @@ const ORDER: Record<TableName, { column: string; ascending: boolean }> = {
   language_writings: { column: 'written_on', ascending: true },
   language_vocab: { column: 'created_at', ascending: true },
   language_exams: { column: 'taken_on', ascending: true },
+  health_profile: { column: 'created_at', ascending: true },
+  weight_logs: { column: 'date', ascending: true },
+  sleep_logs: { column: 'date', ascending: true },
+  step_logs: { column: 'date', ascending: true },
 }
 
 /** Postgres `numeric` arrives as a string — normalise it. */
@@ -168,6 +172,22 @@ function normalise<K extends TableName>(table: K, row: Tables[K]): Tables[K] {
   if (table === 'language_writings') {
     const w = row as Tables['language_writings']
     return { ...w, grade: num(w.grade), words: Number(w.words), file_size: Number(w.file_size) } as Tables[K]
+  }
+  if (table === 'health_profile') {
+    const h = row as Tables['health_profile']
+    return { ...h, height_cm: num(h.height_cm), target_weight: num(h.target_weight), step_goal: Number(h.step_goal), sleep_goal_minutes: Number(h.sleep_goal_minutes) } as Tables[K]
+  }
+  if (table === 'weight_logs') {
+    const w = row as Tables['weight_logs']
+    return { ...w, weight_kg: Number(w.weight_kg) } as Tables[K]
+  }
+  if (table === 'sleep_logs') {
+    const s = row as Tables['sleep_logs']
+    return { ...s, total_minutes: Number(s.total_minutes), deep_minutes: num(s.deep_minutes), light_minutes: num(s.light_minutes), rem_minutes: num(s.rem_minutes), resting_hr: num(s.resting_hr), avg_breath: num(s.avg_breath), min_breath: num(s.min_breath) } as Tables[K]
+  }
+  if (table === 'step_logs') {
+    const s = row as Tables['step_logs']
+    return { ...s, steps: Number(s.steps), distance_km: num(s.distance_km) } as Tables[K]
   }
   if (table === 'race_goals' || table === 'run_plan' || table === 'runs') {
     const r = row as Tables['runs']

@@ -1210,6 +1210,85 @@ end;
 $$;
 
 -- =============================================================================
+--  SALUD
+--      health_profile → one row per user: height (for the BMI) and goals
+--      weight_logs    → weigh-ins (day, time, kg)
+--      sleep_logs     → one night per row (keyed by the day you wake up)
+--      step_logs      → steps and distance walked per day
+-- =============================================================================
+create table if not exists public.health_profile (
+  id                  uuid primary key default gen_random_uuid(),
+  user_id             uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  height_cm           numeric(5, 1) check (height_cm between 100 and 250),
+  target_weight       numeric(5, 2) check (target_weight between 30 and 300),
+  step_goal           integer not null default 8000 check (step_goal between 1000 and 50000),
+  sleep_goal_minutes  integer not null default 480 check (sleep_goal_minutes between 240 and 720),
+  created_at          timestamptz not null default now()
+);
+create unique index if not exists health_profile_user_idx on public.health_profile (user_id);
+
+create table if not exists public.weight_logs (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  date        date not null,
+  time        text not null default '' check (time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' or time = ''),
+  weight_kg   numeric(5, 2) not null check (weight_kg between 20 and 400),
+  notes       text not null default '' check (char_length(notes) <= 500),
+  created_at  timestamptz not null default now()
+);
+create index if not exists weight_logs_user_idx on public.weight_logs (user_id, date);
+
+create table if not exists public.sleep_logs (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  date           date not null,
+  total_minutes  integer not null check (total_minutes between 0 and 1440),
+  deep_minutes   integer check (deep_minutes between 0 and 1440),
+  light_minutes  integer check (light_minutes between 0 and 1440),
+  rem_minutes    integer check (rem_minutes between 0 and 1440),
+  bedtime        text not null default '' check (bedtime ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' or bedtime = ''),
+  wake_time      text not null default '' check (wake_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' or wake_time = ''),
+  resting_hr     integer check (resting_hr between 20 and 200),
+  avg_breath     numeric(4, 1) check (avg_breath between 3 and 60),
+  min_breath     numeric(4, 1) check (min_breath between 3 and 60),
+  notes          text not null default '' check (char_length(notes) <= 500),
+  created_at     timestamptz not null default now()
+);
+create unique index if not exists sleep_logs_user_date_idx on public.sleep_logs (user_id, date);
+
+create table if not exists public.step_logs (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  date         date not null,
+  steps        integer not null check (steps between 0 and 200000),
+  distance_km  numeric(6, 2) check (distance_km between 0 and 300),
+  created_at   timestamptz not null default now()
+);
+create unique index if not exists step_logs_user_date_idx on public.step_logs (user_id, date);
+
+alter table public.health_profile enable row level security;
+alter table public.weight_logs    enable row level security;
+alter table public.sleep_logs     enable row level security;
+alter table public.step_logs      enable row level security;
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['health_profile', 'weight_logs', 'sleep_logs', 'step_logs'] loop
+    execute format('drop policy if exists %I on public.%I', t || '_select_own', t);
+    execute format('drop policy if exists %I on public.%I', t || '_insert_own', t);
+    execute format('drop policy if exists %I on public.%I', t || '_update_own', t);
+    execute format('drop policy if exists %I on public.%I', t || '_delete_own', t);
+    execute format('create policy %I on public.%I for select to authenticated using ((select auth.uid()) = user_id)', t || '_select_own', t);
+    execute format('create policy %I on public.%I for insert to authenticated with check ((select auth.uid()) = user_id)', t || '_insert_own', t);
+    execute format('create policy %I on public.%I for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id)', t || '_update_own', t);
+    execute format('create policy %I on public.%I for delete to authenticated using ((select auth.uid()) = user_id)', t || '_delete_own', t);
+  end loop;
+end;
+$$;
+
+-- =============================================================================
 --  REALTIME (optional but recommended)
 --  Lets the app receive live changes across devices (MacBook ⇄ iPhone).
 --  RLS still applies to realtime: you only receive your own rows.
@@ -1218,7 +1297,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['events', 'projects', 'project_tasks', 'transactions', 'categories', 'accounts', 'work_logs', 'study_programs', 'study_subjects', 'study_assessments', 'study_files', 'study_topics', 'study_tests', 'study_plans', 'study_plan_items', 'tcg_decks', 'vgc_teams', 'tournaments', 'tournament_rounds', 'pokemon_matches', 'race_goals', 'run_plan', 'runs', 'run_workouts', 'category_rules', 'bills', 'shoes', 'deck_versions', 'matchup_notes', 'owned_cards', 'collection_snapshots', 'planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams'] loop
+  foreach t in array array['events', 'projects', 'project_tasks', 'transactions', 'categories', 'accounts', 'work_logs', 'study_programs', 'study_subjects', 'study_assessments', 'study_files', 'study_topics', 'study_tests', 'study_plans', 'study_plan_items', 'tcg_decks', 'vgc_teams', 'tournaments', 'tournament_rounds', 'pokemon_matches', 'race_goals', 'run_plan', 'runs', 'run_workouts', 'category_rules', 'bills', 'shoes', 'deck_versions', 'matchup_notes', 'owned_cards', 'collection_snapshots', 'planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams', 'health_profile', 'weight_logs', 'sleep_logs', 'step_logs'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

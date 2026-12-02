@@ -7,6 +7,7 @@ export const TABLES: TableName[] = [
   'shoes', 'race_goals', 'run_plan', 'runs', 'run_workouts',
   'category_rules', 'bills',
   'planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams',
+  'health_profile', 'weight_logs', 'sleep_logs', 'step_logs',
 ]
 
 /** A dataset with every table present (empty). Always merge loaded data over this. */
@@ -48,6 +49,10 @@ export const emptyDataset = (): Dataset => ({
   language_writings: [],
   language_vocab: [],
   language_exams: [],
+  health_profile: [],
+  weight_logs: [],
+  sleep_logs: [],
+  step_logs: [],
 })
 
 /** Fill in any table missing from an older/partial dataset (e.g. demo data saved by a previous version). */

@@ -57,6 +57,10 @@ export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   language_writings: ['id', 'language', 'unit', 'title', 'text', 'words', 'grade', 'comments', 'file_name', 'file_size', 'blob_id', 'storage_path', 'written_on', 'created_at'],
   language_vocab: ['id', 'language', 'deck', 'term', 'form', 'es', 'example', 'created_at'],
   language_exams: ['id', 'language', 'title', 'config', 'total', 'correct', 'score', 'breakdown', 'failures', 'taken_on', 'created_at'],
+  health_profile: ['id', 'height_cm', 'target_weight', 'step_goal', 'sleep_goal_minutes', 'created_at'],
+  weight_logs: ['id', 'date', 'time', 'weight_kg', 'notes', 'created_at'],
+  sleep_logs: ['id', 'date', 'total_minutes', 'deep_minutes', 'light_minutes', 'rem_minutes', 'bedtime', 'wake_time', 'resting_hr', 'avg_breath', 'min_breath', 'notes', 'created_at'],
+  step_logs: ['id', 'date', 'steps', 'distance_km', 'created_at'],
   daily_blocks: ['id', 'date', 'source', 'task', 'title', 'detail', 'minutes', 'spent_minutes', 'is_done', 'plan_item_id', 'subject_id', 'language', 'lesson', 'origin', 'created_at'],
 }
 
@@ -68,6 +72,7 @@ export const BACKUP_SCOPES: { id: string; label: string; tables: TableName[] }[]
   { id: 'pokemon', label: 'Solo Pokémon', tables: ['tcg_decks', 'vgc_teams', 'deck_versions', 'matchup_notes', 'owned_cards', 'collection_snapshots', 'tournaments', 'tournament_rounds', 'pokemon_matches'] },
   { id: 'running', label: 'Solo Running', tables: ['shoes', 'race_goals', 'run_plan', 'runs', 'run_workouts'] },
   { id: 'plan', label: 'Solo Plan Diario e Idiomas', tables: ['planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams'] },
+  { id: 'health', label: 'Solo Salud', tables: ['health_profile', 'weight_logs', 'sleep_logs', 'step_logs'] },
 ]
 
 export const TABLE_LABELS: Record<TableName, string> = {
@@ -108,6 +113,10 @@ export const TABLE_LABELS: Record<TableName, string> = {
   language_writings: 'Redacciones de idiomas',
   language_vocab: 'Vocabulario extra de idiomas',
   language_exams: 'Exámenes de idiomas',
+  health_profile: 'Perfil de salud',
+  weight_logs: 'Pesajes',
+  sleep_logs: 'Noches de sueño',
+  step_logs: 'Pasos diarios',
 }
 
 type Row = Record<string, unknown>

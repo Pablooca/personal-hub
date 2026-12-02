@@ -4,6 +4,7 @@ import { uid } from '../lib/format'
 import type { Account, CalendarEvent, Category, Dataset, Project, ProjectTask, StudyAssessment, StudyFile, StudyPlan, StudyPlanItem, StudyProgram, StudySubject, StudyTest, StudyTopic, Transaction, WorkLog } from '../lib/types'
 import { buildDemoPokemon } from './demoPokemon'
 import { buildDemoRunning } from './demoRunning'
+import { buildDemoHealth } from './demoHealth'
 import { defaultCategories } from '../lib/categories'
 
 /**
@@ -468,7 +469,7 @@ export function buildDemoDataset(today = new Date()): Dataset {
     bills: [{ id: uid(), name: 'Música en streaming', amount: 10.99, category: 'subscriptions', account: 'Cuenta nómina', period: 'monthly', anchor_date: day(-27), notify_days: 1, active: true, created_at: now }],
     ...buildDemoPokemon(today),
     ...buildDemoRunning(today),
-    // The Plan Diario fills itself (defaults + generated blocks) on first open.
+    ...buildDemoHealth(today),
     planner_settings: [],
     daily_blocks: [],
     language_progress: [],

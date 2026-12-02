@@ -418,6 +418,56 @@ export interface LanguageVocab {
   created_at: string
 }
 
+/** Salud: height for the BMI and the personal goals (one row per user). */
+export interface HealthProfile {
+  id: string
+  user_id?: string
+  height_cm: number | null
+  target_weight: number | null
+  step_goal: number
+  sleep_goal_minutes: number
+  created_at: string
+}
+
+/** One weigh-in. */
+export interface WeightLog {
+  id: string
+  user_id?: string
+  date: string // YYYY-MM-DD
+  time: string // HH:MM ('' = unknown)
+  weight_kg: number
+  notes: string
+  created_at: string
+}
+
+/** One night of sleep, keyed by the day you wake up. Stages are optional. */
+export interface SleepLog {
+  id: string
+  user_id?: string
+  date: string // YYYY-MM-DD (wake-up day)
+  total_minutes: number
+  deep_minutes: number | null
+  light_minutes: number | null
+  rem_minutes: number | null
+  bedtime: string // HH:MM
+  wake_time: string // HH:MM
+  resting_hr: number | null
+  avg_breath: number | null
+  min_breath: number | null
+  notes: string
+  created_at: string
+}
+
+/** Steps and distance walked in a day. */
+export interface StepLog {
+  id: string
+  user_id?: string
+  date: string // YYYY-MM-DD
+  steps: number
+  distance_km: number | null
+  created_at: string
+}
+
 /** An exam sat in Idiomas → Exámenes. */
 export interface LanguageExam {
   id: string
@@ -882,6 +932,10 @@ export interface Tables {
   language_writings: LanguageWriting
   language_vocab: LanguageVocab
   language_exams: LanguageExam
+  health_profile: HealthProfile
+  weight_logs: WeightLog
+  sleep_logs: SleepLog
+  step_logs: StepLog
 }
 
 export type TableName = keyof Tables

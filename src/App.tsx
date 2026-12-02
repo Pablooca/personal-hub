@@ -26,6 +26,7 @@ const load = {
   studies: () => import('./views/studies/StudiesView'),
   languages: () => import('./views/languages/LanguagesView'),
   running: () => import('./views/running/RunningView'),
+  health: () => import('./views/health/HealthView'),
   pokemon: () => import('./views/pokemon/PokemonView'),
 }
 const DailyPlanView = lazy(() => load.daily().then((m) => ({ default: m.DailyPlanView })))
@@ -37,6 +38,7 @@ const HoursView = lazy(() => load.hours().then((m) => ({ default: m.HoursView })
 const LanguagesView = lazy(() => load.languages().then((m) => ({ default: m.LanguagesView })))
 const StudiesView = lazy(() => load.studies().then((m) => ({ default: m.StudiesView })))
 const RunningView = lazy(() => load.running().then((m) => ({ default: m.RunningView })))
+const HealthView = lazy(() => load.health().then((m) => ({ default: m.HealthView })))
 const PokemonView = lazy(() => load.pokemon().then((m) => ({ default: m.PokemonView })))
 
 type Mode = { kind: 'loading' } | { kind: 'login' } | { kind: 'demo' } | { kind: 'supabase'; session: Session }
@@ -231,6 +233,7 @@ function Workspace(props: {
             {view === 'hours' && <HoursView />}
             {view === 'finance' && <FinanceView />}
             {view === 'running' && <RunningView />}
+            {view === 'health' && <HealthView />}
             {view === 'pokemon' && <PokemonView />}
             </Suspense>
           </ErrorBoundary>

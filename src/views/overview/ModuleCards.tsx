@@ -3,11 +3,12 @@
  * deliveries and progress per subject) and a KPI strip of the other modules.
  */
 import { useMemo, type ReactNode } from 'react'
-import { ArrowRight, Footprints, GraduationCap, Swords, Clock, FolderKanban } from 'lucide-react'
+import { ArrowRight, Footprints, GraduationCap, HeartPulse, Swords, Clock, FolderKanban } from 'lucide-react'
 import type { ViewId } from '../../components/Shell'
 import { Button, Card, Empty, ProgressBar, cx } from '../../components/ui'
 import { daysUntil, fromDateKey, monthKey, startOfWeek, toDateKey } from '../../lib/dates'
 import { fmtDate } from '../../lib/format'
+import { fmtHm, fmtKg, fmtSigned, nightReport, profileOf, weightRows } from '../../lib/health'
 import { fmtKm } from '../../lib/running'
 import { matchesOf, recordText, tally, winRate } from '../../lib/pokemon/stats'
 import { SEASON } from '../../lib/pokemon/season'
@@ -177,6 +178,29 @@ export function ModulesCard({ onNavigate }: { onNavigate: (v: ViewId) => void })
           value={recordText(t)}
           detail={`${rate === null ? 'sin partidas' : `${Math.round(rate)}% de victorias`} · ${season.length} torneos${next ? ` · próximo ${fmtDate(fromDateKey(next.date), { day: 'numeric', month: 'short' })}` : ''}`}
           onClick={() => onNavigate('pokemon')}
+        />,
+      )
+    }
+    // Health: last weigh-in, last night and steps
+    if (data.weight_logs.length || data.sleep_logs.length || data.step_logs.length) {
+      const profile = profileOf(data.health_profile)
+      const w = weightRows(data.weight_logs, profile.height_cm).at(-1)
+      const night = [...data.sleep_logs].sort((a, b) => b.date.localeCompare(a.date))[0]
+      const steps = data.step_logs.filter((s) => s.date > toDateKey(new Date(now.getTime() - 7 * 86_400_000)) && s.date <= today)
+      const avg = steps.length ? Math.round(steps.reduce((a, s) => a + s.steps, 0) / steps.length) : null
+      const parts = [
+        night ? `sueño ${fmtHm(night.total_minutes)} (nota ${nightReport(night, data.sleep_logs, profile.sleep_goal_minutes).score})` : null,
+        avg !== null ? `${avg.toLocaleString('es-ES')} pasos/día` : null,
+        w?.bmi != null ? `IMC ${fmtKg(w.bmi)}` : null,
+      ].filter(Boolean)
+      out.push(
+        <Kpi
+          key="health"
+          icon={<HeartPulse className="size-4 text-pink-500" />}
+          label="Salud"
+          value={w ? `${fmtKg(w.log.weight_kg)} kg${w.delta !== null ? ` (${fmtSigned(w.delta)})` : ''}` : night ? fmtHm(night.total_minutes) : `${avg?.toLocaleString('es-ES')} pasos`}
+          detail={parts.join(' · ')}
+          onClick={() => onNavigate('health')}
         />,
       )
     }
