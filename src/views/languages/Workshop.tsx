@@ -4,15 +4,13 @@ import { LineChart } from '../../components/LineChart'
 import { Button, Card, Empty, Field, Modal, Stat, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import { deleteFile, getFile, putFile } from '../../lib/blobStore'
-import { weekStartKey } from '../../lib/dailyPlan'
-import { addDaysKey, fmtDay } from '../../lib/studyPlan'
+import { fmtDay } from '../../lib/studyPlan'
 import { fmtBytes } from '../../lib/studies'
 import { LANGUAGE_NAMES, assignedWriting, countWords, parseKey, sectionKey, supportKey, type Chapter, type Course, type Level, type WritingPrompt } from '../../lib/languages'
 import { uid } from '../../lib/format'
 import type { LanguageWriting } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
-import { usePlannerActions } from '../../state/usePlanner'
 import { DeckView, LevelTag, copyText, useLanguageState } from './parts'
 
 const MAX_PDF = 25 * 1024 * 1024
@@ -22,25 +20,15 @@ export interface Draft {
   prompt: WritingPrompt
 }
 
-/** The writing the system assigns this week: the plan's writing block, or the next section's chapter. */
-function useAssigned(course: Course): { chapter: Chapter; level: Level; prompt: WritingPrompt; alternatives: WritingPrompt[]; fromPlan: boolean } | null {
-  const { data } = useData()
+/** The writing the system assigns: the one of the next section's chapter and level. */
+function useAssigned(course: Course): { chapter: Chapter; level: Level; prompt: WritingPrompt; alternatives: WritingPrompt[] } | null {
   const { progress } = useLanguageState(course)
   return useMemo(() => {
-    const today = toDateKey(new Date())
-    const monday = weekStartKey(today)
-    const block = data.daily_blocks.find((b) => b.language === course.language && b.task === 'writing' && b.date >= monday && b.date <= addDaysKey(monday, 6))
-    if (block) {
-      const { chapter, part } = parseKey(block.lesson)
-      const ch = course.chapters.find((c) => c.code === chapter)
-      const a = ch && assignedWriting(ch, part.slice(0, 2) as Level)
-      if (ch && a) return { chapter: ch, level: a.prompt.level, ...a, fromPlan: true }
-    }
     const next = progress?.next
     if (!next) return null
     const a = assignedWriting(next.chapter, next.section.level)
-    return a ? { chapter: next.chapter, level: next.section.level, ...a, fromPlan: false } : null
-  }, [data.daily_blocks, course, progress])
+    return a ? { chapter: next.chapter, level: next.section.level, ...a } : null
+  }, [progress])
 }
 
 export function Workshop({ course, draft, onDraftUsed }: { course: Course; draft: Draft | null; onDraftUsed: () => void }) {
@@ -76,7 +64,7 @@ export function Workshop({ course, draft, onDraftUsed }: { course: Course; draft
         <Card
           title={
             <span className="flex flex-wrap items-center gap-2">
-              <PenLine className="size-4 text-accent" /> Redacción asignada {assigned.fromPlan ? 'esta semana' : 'para tu nivel actual'}
+              <PenLine className="size-4 text-accent" /> Redacción asignada para tu nivel actual
               <LevelTag level={shown.level} />
               <span className="text-xs font-normal text-muted">
                 {assigned.chapter.code.replace('Cap', 'Cap. ')} · {assigned.chapter.title}
@@ -175,7 +163,6 @@ function correctionRequest(course: Course, d: Draft, text: string) {
 
 function WritingForm({ course, draft, onClose }: { course: Course; draft: Draft; onClose: () => void }) {
   const { create, uploadPdf } = useData()
-  const { completeTask } = usePlannerActions()
   const toast = useToast()
   const [text, setText] = useState('')
   const [file, setFile] = useState<File | null>(null)
@@ -218,7 +205,6 @@ function WritingForm({ course, draft, onClose }: { course: Course; draft: Draft;
       storage_path,
       written_on: date,
     })
-    await completeTask(course.language, unit, 'writing')
     setBusy(false)
     toast('success', 'Redacción guardada')
     onClose()

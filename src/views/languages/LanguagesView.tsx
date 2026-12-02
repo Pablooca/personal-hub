@@ -2,15 +2,13 @@ import { useCallback, useMemo, useState } from 'react'
 import { BookOpen, GraduationCap, ListChecks, Loader2, PenLine } from 'lucide-react'
 import { PageHeader } from '../../components/Shell'
 import { Card, ProgressBar, Segmented, cx } from '../../components/ui'
-import { toDateKey } from '../../lib/dates'
-import { LANGUAGE_MINIMUM, fmtMinutes, weekStartKey } from '../../lib/dailyPlan'
 import { LANGUAGE_FLAGS, LANGUAGE_NAMES, PHASES, STATUS_LABELS, courseProgress, parseKey, type Chapter, type Course, type WritingPrompt } from '../../lib/languages'
 import { LANGUAGE_STATUSES, type LanguageId, type LanguageStatus } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useFocusTarget } from '../../state/nav'
-import { lessonStates, useCourses, usePlannerActions, useReplanLanguages } from '../../state/usePlanner'
+import { lessonStates, useCourses, usePlannerActions } from '../../state/usePlanner'
 import { Exams } from './Exams'
-import { LevelTag, useLanguageState, useWeeklyQuota } from './parts'
+import { LevelTag, useLanguageState, useWeeklyActivity } from './parts'
 import { Syllabus } from './Syllabus'
 import { Workshop, type Draft } from './Workshop'
 
@@ -24,8 +22,6 @@ export function LanguagesView() {
   const [focus, setFocus] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const { saveSettings } = usePlannerActions()
-  const replan = useReplanLanguages()
-  const monday = weekStartKey(toDateKey(new Date()))
 
   // From the plan: "de-Cap03-B1#grammar", "de-Cap03-B1#writing", "de-exam#test".
   useFocusTarget(['lesson'], (t) => {
@@ -49,11 +45,9 @@ export function LanguagesView() {
   const clearDraft = useCallback(() => setDraft(null), [])
 
   async function choosePhase(n: number) {
-    await replan(monday)
     await saveSettings({ language_phase: n, language_status: {} })
   }
   async function chooseStatus(l: LanguageId, s: LanguageStatus) {
-    await replan(monday)
     await saveSettings({ language_status: { ...settings.language_status, [l]: s } })
   }
 
@@ -72,7 +66,7 @@ export function LanguagesView() {
             </button>
           ))}
         </div>
-        <p className="mt-2 text-xs text-muted">Al cambiar de fase o de estado se regeneran los bloques de idiomas pendientes de esta semana en el Plan Diario.</p>
+        <p className="mt-2 text-xs text-muted">Los idiomas no entran en el Plan Diario: avanzas a tu ritmo desde aquí y el progreso se ve en el Resumen.</p>
       </Card>
 
       {!courses ? (
@@ -117,7 +111,7 @@ export function LanguagesView() {
 
 function LanguageCard({ course, selected, status, onSelect, onStatus }: { course: Course; selected: boolean; status: LanguageStatus; onSelect: () => void; onStatus: (s: LanguageStatus) => void }) {
   const { data } = useData()
-  const quota = useWeeklyQuota(course.language)
+  const week = useWeeklyActivity(course.language)
   const p = useMemo(() => courseProgress(course, lessonStates(data), data.language_writings.filter((w) => w.language === course.language)), [course, data])
   const exams = data.language_exams.filter((e) => e.language === course.language)
   const examAvg = exams.length ? exams.reduce((a, e) => a + e.score, 0) / exams.length : null
@@ -186,21 +180,10 @@ function LanguageCard({ course, selected, status, onSelect, onStatus }: { course
       </dl>
 
       {status !== 'waiting' && (
-        <div className="mt-3 rounded-lg border border-line p-2.5 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 font-medium">
-              <GraduationCap className="size-3.5" /> Cuota de esta semana
-            </span>
-            <span className="num text-muted">
-              {fmtMinutes(quota.done)} / {fmtMinutes(quota.planned)}
-            </span>
-          </div>
-          <ProgressBar className="mt-1.5" value={quota.planned ? (quota.done / quota.planned) * 100 : 0} label="Cuota semanal" />
-          <p className="mt-1.5 text-muted">
-            Mínimo garantizado: vocabulario {quota.decks >= 1 ? '✓' : `0/1 (${LANGUAGE_MINIMUM.vocab} min)`} · redacción {quota.writings >= 1 ? '✓' : `0/1 (${LANGUAGE_MINIMUM.writing} min)`}
-            {quota.left > 0 && ` · quedan ${fmtMinutes(quota.left)}`}
-          </p>
-        </div>
+        <p className="mt-3 flex items-center gap-1.5 rounded-lg border border-line p-2.5 text-xs text-muted">
+          <GraduationCap className="size-3.5 shrink-0" />
+          Esta semana: {week.sections} apartados · {week.decks} mazos · {week.writings} redacciones
+        </p>
       )}
     </div>
   )

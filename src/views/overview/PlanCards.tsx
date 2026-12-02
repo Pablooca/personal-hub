@@ -4,11 +4,11 @@ import { Button, Card, Check, Empty, ProgressBar, cx } from '../../components/ui
 import { fmtMinutes, settingsOf, totals } from '../../lib/dailyPlan'
 import { LANGUAGE_FLAGS, LANGUAGE_NAMES, PHASES, STATUS_LABELS, courseProgress, languageStatus, type Course } from '../../lib/languages'
 import { useData } from '../../state/data'
-import { useWeeklyQuota } from '../languages/parts'
+import { useWeeklyActivity } from '../languages/parts'
 import { lessonStates, useCourses, usePlanner, usePlannerActions } from '../../state/usePlanner'
 import { SourceBadge } from '../daily/parts'
 
-/** Today's blocks (Master + languages) with a quick checkbox and the minutes left. */
+/** Today's Master blocks with a quick checkbox and the minutes left. */
 export function TodayPlanCard({ onNavigate }: { onNavigate: (v: ViewId) => void }) {
   const { week } = usePlanner()
   const { toggle } = usePlannerActions()
@@ -32,7 +32,7 @@ export function TodayPlanCard({ onNavigate }: { onNavigate: (v: ViewId) => void 
         <span>
           <span className="num font-semibold">{fmtMinutes(t.done)}</span> <span className="text-muted">completados ·</span> <span className="num font-semibold">{fmtMinutes(t.pending)}</span> <span className="text-muted">pendientes</span>
         </span>
-        {week.exam.active && <span className="text-xs text-amber-700 dark:text-amber-400">Semana de exámenes: Idiomas al mínimo</span>}
+        {week.exam.active && <span className="text-xs text-amber-700 dark:text-amber-400">Semana de exámenes</span>}
       </div>
       {list.length === 0 ? (
         <Empty>Hoy no hay bloques: día libre.</Empty>
@@ -56,22 +56,21 @@ export function TodayPlanCard({ onNavigate }: { onNavigate: (v: ViewId) => void 
   )
 }
 
-/** Hours studied this week (real minutes of the plan) against the weekly budget. */
+/** Minutes studied this week (real minutes of the plan) against what was planned. */
 export function WeekHours() {
   const { week } = usePlanner()
   const all = totals(week.list)
-  const master = totals(week.list.filter((e) => e.source === 'master'))
-  const pct = Math.min(100, (all.spent / Math.max(1, week.budget.total)) * 100)
+  const pct = Math.min(100, (all.done / Math.max(1, all.planned)) * 100)
   return (
     <div className="mb-4 rounded-lg border border-line bg-surface-2 px-3 py-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
         <span className="text-muted">Esta semana</span>
         <span>
           <span className="num font-semibold">{fmtMinutes(all.spent)}</span>
-          <span className="text-muted"> de {fmtMinutes(week.budget.total)} · Máster {fmtMinutes(master.spent)}</span>
+          <span className="text-muted"> invertidos · {fmtMinutes(all.done)} de {fmtMinutes(all.planned)} del plan</span>
         </span>
       </div>
-      <ProgressBar className="mt-1.5" value={pct} label="Horas de estudio frente al objetivo semanal" />
+      <ProgressBar className="mt-1.5" value={pct} label="Plan del Máster completado esta semana" />
     </div>
   )
 }
@@ -115,7 +114,7 @@ export function LanguagesSummaryCard({ onNavigate }: { onNavigate: (v: ViewId) =
 
 function LanguageSummary({ course, status }: { course: Course; status: string }) {
   const { data } = useData()
-  const quota = useWeeklyQuota(course.language)
+  const week = useWeeklyActivity(course.language)
   const p = courseProgress(course, lessonStates(data), data.language_writings.filter((w) => w.language === course.language))
   return (
     <li>
@@ -141,8 +140,7 @@ function LanguageSummary({ course, status }: { course: Course; status: string })
       </div>
       <p className="mt-1 text-xs text-muted">
         Redacciones: {p.writings}
-        {p.average !== null ? ` (media ${p.average.toLocaleString('es-ES')}/10)` : ''} · Semana: {fmtMinutes(quota.done)} de {fmtMinutes(quota.planned)}
-        {quota.minimumOk ? ' · mínimo cumplido ✓' : ` · mínimo: vocab ${quota.decks >= 1 ? '✓' : '✗'}, redacción ${quota.writings >= 1 ? '✓' : '✗'}`}
+        {p.average !== null ? ` (media ${p.average.toLocaleString('es-ES')}/10)` : ''} · Esta semana: {week.sections} apartados, {week.decks} mazos, {week.writings} redacciones
       </p>
     </li>
   )

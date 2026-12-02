@@ -3,7 +3,6 @@
  * sections tagged A1 · A2 · B1 · B2 · C1), vocabulary decks for Quizlet, guided
  * writings and an exercise bank for exams. Pure functions, unit-tested.
  */
-import type { LanguageTask } from './dailyPlan.ts'
 import type { LanguageId, LanguageStatus } from './types.ts'
 
 export const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'] as const
@@ -305,76 +304,6 @@ export function assignedWriting(chapter: Chapter, level: Level): { prompt: Writi
   const sorted = [...chapter.writings].sort((a, b) => levelIndex(b.level) - levelIndex(a.level))
   const prompt = sorted.find((p) => levelIndex(p.level) <= levelIndex(level)) ?? chapter.writings[0]
   return { prompt, alternatives: chapter.writings.filter((p) => p !== prompt) }
-}
-
-// ------------------------------------------------------------------ queue for the daily plan
-export const TASK_MINUTES = { grammar: 30, vocab: 25, writing: 40, review: 20, test: 20 } as const
-
-/**
- * Next tasks of each active language, interleaved, and a review per language in
- * maintenance. Per language: grammar, deck, grammar, writing, grammar, exam, then
- * alternating grammar and decks. Done or already planned tasks ("key:task") are skipped.
- */
-export function languageQueue(
-  courses: Course[],
-  status: Record<LanguageId, LanguageStatus>,
-  state: (key: string) => LessonState,
-  hasWriting: (key: string) => boolean,
-  planned: ReadonlySet<string>,
-): { queue: LanguageTask[]; maintenance: LanguageTask[] } {
-  const lists: LanguageTask[][] = []
-  const maintenance: LanguageTask[] = []
-  for (const c of courses) {
-    const st = status[c.language]
-    if (st === 'waiting' || !c.chapters.length) continue
-    const name = LANGUAGE_NAMES[c.language]
-    const grammar: LanguageTask[] = []
-    for (const { chapter, section } of studyOrder(c)) {
-      const key = sectionKey(c.language, chapter.code, section.part)
-      if (state(key).grammar || planned.has(`${key}:grammar`)) continue
-      grammar.push({ language: c.language, lesson: key, task: 'grammar', title: `${name} [${section.level}] · ${chapter.code.replace('Cap', 'Cap. ')} · ${section.title}`, detail: 'Lee el apartado, pásalo a tus apuntes con tus propias tablas y escribe 5 frases propias. Márcalo como estudiado en Idiomas.', minutes: TASK_MINUTES.grammar })
-    }
-    const decks: LanguageTask[] = []
-    for (const ch of c.chapters)
-      for (const d of ch.decks) {
-        const key = deckKey(c.language, ch.code, d.code)
-        if (state(key).vocab || planned.has(`${key}:vocab`)) continue
-        decks.push({ language: c.language, lesson: key, task: 'vocab', title: `${name} · ${ch.code.replace('Cap', 'Cap. ')} · Vocabulario «${d.theme}» → Quizlet`, detail: `Copia el mazo (${d.entries.length} términos) a Quizlet, estúdialo en modo Aprender y márcalo como importado.`, minutes: TASK_MINUTES.vocab })
-      }
-    if (st === 'maintenance') {
-      // Review the last deck studied (or the first one) and sit a short exam every other week.
-      let last: string | null = null
-      for (const ch of c.chapters) for (const d of ch.decks) if (state(deckKey(c.language, ch.code, d.code)).vocab) last = deckKey(c.language, ch.code, d.code)
-      const key = last ?? deckKey(c.language, c.chapters[0].code, c.chapters[0].decks[0]?.code ?? 'D1')
-      if (!planned.has(`${key}:review`))
-        maintenance.push({ language: c.language, lesson: key, task: 'review', title: `${name} · Mantenimiento: repaso de vocabulario y examen corto`, detail: 'Repasa el mazo en Quizlet (modo Aprender) y haz un «Examen inteligente de repaso» de 10 preguntas.', minutes: TASK_MINUTES.review })
-      continue
-    }
-    const list: LanguageTask[] = []
-    const next = studyOrder(c).find((x) => !state(sectionKey(c.language, x.chapter.code, x.section.part)).grammar)
-    if (next) {
-      const wkey = sectionKey(c.language, next.chapter.code, next.section.level)
-      const a = assignedWriting(next.chapter, next.section.level)
-      if (a && !hasWriting(wkey) && !planned.has(`${wkey}:writing`))
-        list.push({ language: c.language, lesson: wkey, task: 'writing', title: `${name} [${a.prompt.level}] · Redacción: ${a.prompt.title}`, detail: `${a.prompt.words[0]}–${a.prompt.words[1]} palabras. Puntos: ${a.prompt.points.join('; ')}. Estructuras obligatorias: ${a.prompt.structures.join('; ')}.`, minutes: TASK_MINUTES.writing })
-    }
-    const testKey = `${c.language}-exam`
-    const test: LanguageTask | null = planned.has(`${testKey}:test`) ? null : { language: c.language, lesson: testKey, task: 'test', title: `${name} · Examen inteligente de repaso (10 preguntas)`, detail: 'Idiomas → Exámenes: prioriza lo estudiado, lo importado en Quizlet y tus fallos anteriores.', minutes: TASK_MINUTES.test }
-    // Interleave: g, v, g, writing, g, test, then g/v alternating.
-    const g = [...grammar]
-    const v = [...decks]
-    const head: (LanguageTask | undefined)[] = [g.shift(), v.shift(), g.shift(), list.shift(), g.shift(), test ?? undefined]
-    for (const t of head) if (t) list.push(t)
-    for (let i = 0; g.length || v.length; i++) {
-      const a = g.shift()
-      if (a) list.push(a)
-      if ((i % 2 === 1 || !a) && v.length) list.push(v.shift()!)
-    }
-    lists.push(list)
-  }
-  const queue: LanguageTask[] = []
-  for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) queue.push(l[i])
-  return { queue, maintenance }
 }
 
 // ------------------------------------------------------------------ exams

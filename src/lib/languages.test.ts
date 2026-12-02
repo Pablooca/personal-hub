@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildExam, courseProgress, deckKey, gradeExam, isCorrect, languageQueue, languageStatus, quizletText, sectionKey, type LessonState } from './languages.ts'
+import { buildExam, courseProgress, deckKey, gradeExam, isCorrect, languageStatus, quizletText, sectionKey, type LessonState } from './languages.ts'
 import { GERMAN } from '../data/languages/german.ts'
 import { FRENCH } from '../data/languages/french.ts'
 
@@ -9,25 +9,6 @@ const none = (): LessonState => ({ grammar: false, vocab: false })
 test('phases: German alone first, manual overrides win', () => {
   assert.deepEqual(languageStatus(1, {}), { de: 'active', fr: 'waiting', it: 'waiting' })
   assert.deepEqual(languageStatus(3, { de: 'active' }), { de: 'active', fr: 'active', it: 'active' })
-})
-
-test('queue: German starts at A2, includes a deck, a writing and the weekly exam, skips what is done', () => {
-  const status = languageStatus(1, {})
-  const { queue } = languageQueue([GERMAN, FRENCH], status, none, () => false, new Set())
-  assert.ok(queue.every((t) => t.language === 'de'), 'French is waiting')
-  const first = queue.find((t) => t.task === 'grammar')!
-  assert.match(first.lesson, /^de-Cap\d\d-A2/)
-  assert.ok(queue.slice(0, 6).some((t) => t.task === 'vocab'))
-  assert.ok(queue.slice(0, 6).some((t) => t.task === 'writing'))
-  assert.ok(queue.some((t) => t.task === 'test'))
-  const done = new Set([first.lesson])
-  const again = languageQueue([GERMAN], status, (k) => ({ grammar: done.has(k), vocab: false }), () => false, new Set()).queue
-  assert.ok(!again.some((t) => t.lesson === first.lesson && t.task === 'grammar'))
-})
-
-test('queue: two active languages are interleaved', () => {
-  const { queue } = languageQueue([GERMAN, FRENCH], languageStatus(2, {}), none, () => false, new Set())
-  assert.deepEqual(queue.slice(0, 2).map((t) => t.language), ['de', 'fr'])
 })
 
 test('progress by level A1–C1', () => {

@@ -285,19 +285,18 @@ function AddWordModal({ language, deck, title, onClose }: { language: LanguageId
   )
 }
 
-/** This week's share of one language: plan blocks, and the guaranteed minimum (1 deck + 1 writing). */
-export function useWeeklyQuota(language: LanguageId) {
+/** What was done this week in one language (no targets: languages go at their own pace). */
+export function useWeeklyActivity(language: LanguageId) {
   const { data } = useData()
   return useMemo(() => {
-    const today = toDateKey(new Date())
-    const monday = weekStartKey(today)
+    const monday = weekStartKey(toDateKey(new Date()))
     const sunday = addDaysKey(monday, 6)
-    const blocks = data.daily_blocks.filter((b) => b.language === language && b.source === 'language' && b.date >= monday && b.date <= sunday)
-    const planned = blocks.reduce((a, b) => a + b.minutes, 0)
-    const done = blocks.filter((b) => b.is_done).reduce((a, b) => a + b.minutes, 0)
-    const decks = data.language_progress.filter((p) => p.language === language && p.quizlet_done && p.completed_on && p.completed_on >= monday && p.completed_on <= sunday).length
-    const writings = data.language_writings.filter((w) => w.language === language && w.written_on >= monday && w.written_on <= sunday).length
-    return { planned, done, left: Math.max(0, planned - done), decks, writings, blocks: blocks.length, minimumOk: decks >= 1 && writings >= 1 }
-  }, [data.daily_blocks, data.language_progress, data.language_writings, language])
+    const inWeek = (d: string | null) => Boolean(d && d >= monday && d <= sunday)
+    const rows = data.language_progress.filter((p) => p.language === language && inWeek(p.completed_on))
+    return {
+      sections: rows.filter((p) => p.grammar_done).length,
+      decks: rows.filter((p) => p.quizlet_done).length,
+      writings: data.language_writings.filter((w) => w.language === language && inWeek(w.written_on)).length,
+    }
+  }, [data.language_progress, data.language_writings, language])
 }
-

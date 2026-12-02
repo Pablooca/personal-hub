@@ -4,20 +4,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toDateKey } from '../lib/dates'
-import {
-  entries,
-  examPressure,
-  loadByDay,
-  planLanguageWeek,
-  rebalance,
-  settingsOf,
-  weekBudget,
-  weekKeys,
-  weekStartKey,
-  type PlanEntry,
-  type Settings,
-} from '../lib/dailyPlan'
-import { languageQueue, languageStatus, type Course, type LessonState } from '../lib/languages'
+import { entries, examPressure, rebalance, settingsOf, weekKeys, weekStartKey, type PlanEntry, type Settings } from '../lib/dailyPlan'
+import { languageStatus, type Course, type LessonState } from '../lib/languages'
 import { addDaysKey, fmtDay } from '../lib/studyPlan'
 import type { Dataset, LanguageId, NewRow, StudyPlan } from '../lib/types'
 import { useData } from './data'
@@ -63,12 +51,9 @@ export function weekOf(d: Dataset, settings: Settings, monday: string, today: st
   const list = entries(d.study_plan_items, d.daily_blocks, days[0], days[6])
   const exam = examPressure(d.study_assessments, monday, localDay)
   const status = languageStatus(settings.language_phase, settings.language_status)
-  const anyLanguage = Object.values(status).some((s) => s !== 'waiting')
-  const master = list.filter((e) => e.source === 'master').reduce((a, e) => a + e.minutes, 0)
-  const budget = weekBudget(settings, master, exam.active, anyLanguage)
   // In exam weeks the subjects with an exam go first in each day.
   const sorted = exam.active ? [...list].sort((a, b) => a.date.localeCompare(b.date) || Number(!exam.subjects.has(b.subject_id ?? '')) - Number(!exam.subjects.has(a.subject_id ?? ''))) : list
-  return { days, list: sorted, exam, budget, status, today }
+  return { days, list: sorted, exam, status, today }
 }
 
 export function usePlanner(today = toDateKey(new Date())) {
@@ -118,9 +103,8 @@ export function usePlannerActions() {
       }
       if (!e.block) return
       await update('daily_blocks', e.block.id, { is_done: done, spent_minutes: spent })
-      if (e.language && (e.task === 'grammar' || e.task === 'vocab')) await syncProgress(e.language, e.lesson, e.task === 'grammar' ? { grammar_done: done } : { quizlet_done: done })
     },
-    [update, ensureMirror, syncProgress],
+    [update, ensureMirror],
   )
 
   const setSpent = useCallback(
@@ -167,71 +151,28 @@ export function usePlannerActions() {
     [data.planner_settings, create, update],
   )
 
-  /**
-   * Idiomas → Plan Diario: completing something in Idiomas ticks the matching
-   * blocks (grammar/vocab/writing by key; an exam ticks this week's exam or review).
-   */
-  const completeTask = useCallback(
-    async (language: LanguageId, lesson: string, task: 'grammar' | 'vocab' | 'writing' | 'test', done = true) => {
-      const today = toDateKey(new Date())
-      const monday = weekStartKey(today)
-      const sunday = addDaysKey(monday, 6)
-      let targets = data.daily_blocks.filter((b) => b.source === 'language' && b.lesson === lesson && b.task === task && b.is_done !== done)
-      if (task === 'test') {
-        const week = data.daily_blocks
-          .filter((b) => b.source === 'language' && b.language === language && (b.task === 'test' || b.task === 'review') && !b.is_done && b.date <= sunday)
-          .sort((a, b) => a.date.localeCompare(b.date))
-        targets = week.slice(0, 1)
-      }
-      for (const b of targets) await update('daily_blocks', b.id, { is_done: done, spent_minutes: done && !b.spent_minutes ? b.minutes : b.spent_minutes })
-    },
-    [data.daily_blocks, update],
-  )
-
-  /** Mark a section studied / a deck imported in Idiomas, and keep the plan in step. */
+  /** Mark a section studied / a deck imported in Idiomas. */
   const setLesson = useCallback(
-    async (language: LanguageId, key: string, kind: 'grammar' | 'vocab', value: boolean) => {
-      await syncProgress(language, key, kind === 'grammar' ? { grammar_done: value } : { quizlet_done: value })
-      await completeTask(language, key, kind, value)
-    },
-    [syncProgress, completeTask],
+    (language: LanguageId, key: string, kind: 'grammar' | 'vocab', value: boolean) => syncProgress(language, key, kind === 'grammar' ? { grammar_done: value } : { quizlet_done: value }),
+    [syncProgress],
   )
 
-  return { toggle, setSpent, setMinutes, move, removeBlock, saveSettings, syncProgress, completeTask, setLesson }
+  return { toggle, setSpent, setMinutes, move, removeBlock, saveSettings, syncProgress, setLesson }
 }
 
 // ------------------------------------------------------------------ autopilot
-const PLANNED_KEY = 'ph-plan-week-'
-const readFlag = (k: string) => {
-  try {
-    return localStorage.getItem(k) === '1'
-  } catch {
-    return false
-  }
-}
-const writeFlag = (k: string) => {
-  try {
-    localStorage.setItem(k, '1')
-  } catch {
-    /* ignore */
-  }
-}
-
 /**
- * Runs in the background (once per day and whenever the settings change):
- * 1. unfinished blocks of past days move to the days left (or next week);
- * 2. the week gets its language blocks if it has none yet.
+ * Runs in the background once per day: unfinished Master tasks of past days
+ * move to the days left (or next week). Languages are not planned any more:
+ * the pending language blocks generated by the old unified plan are removed.
  */
 export function PlannerAutopilot() {
-  const { data, loading, createMany } = useData()
+  const { data, loading, removeMany } = useData()
   const { move } = usePlannerActions()
   const busy = useRef(false)
   const done = useRef('')
   const settings = useMemo(() => settingsOf(data.planner_settings), [data.planner_settings])
-  // Removing this week's generated blocks (re-plan) also wakes it up.
-  const monday0 = weekStartKey(toDateKey(new Date()))
-  const auto = data.daily_blocks.filter((b) => b.source === 'language' && b.origin === 'auto' && b.date >= monday0 && b.date <= addDaysKey(monday0, 6)).length
-  const signature = `${toDateKey(new Date())}|${JSON.stringify(settings)}|${auto === 0}`
+  const signature = `${toDateKey(new Date())}|${JSON.stringify(settings)}`
 
   useEffect(() => {
     if (loading || busy.current || done.current === signature) return
@@ -240,31 +181,14 @@ export function PlannerAutopilot() {
     const monday = weekStartKey(today)
     void (async () => {
       try {
-        // 1. Recalibrate past days (four weeks back is plenty).
+        const stale = data.daily_blocks.filter((b) => b.source === 'language' && !b.is_done).map((b) => b.id)
+        if (stale.length) await removeMany('daily_blocks', stale, { silent: true })
+
+        // Recalibrate past days (four weeks back is plenty).
         const plans = new Map(data.study_plans.map((p) => [p.id, lastDay(p)]))
         const all = entries(data.study_plan_items, data.daily_blocks, addDaysKey(monday, -28), addDaysKey(monday, 13))
         const moves = rebalance(all, today, settings, (e) => (e.item ? (plans.get(e.item.plan_id) ?? null) : null))
         for (const m of moves) await move(m.entry, m.to, 'Reajustada')
-
-        // 2. Language blocks of this week.
-        const flag = `${PLANNED_KEY}${monday}`
-        const week = entries(data.study_plan_items, data.daily_blocks, monday, addDaysKey(monday, 6))
-        const has = week.some((e) => e.source === 'language' && e.block?.origin === 'auto')
-        if (!has && !readFlag(flag)) {
-          const courses = await loadCourses()
-          const status = languageStatus(settings.language_phase, settings.language_status)
-          const planned = new Set(data.daily_blocks.filter((b) => b.source === 'language' && (!b.is_done || b.task === 'writing')).map((b) => `${b.lesson}:${b.task}`))
-          const units = new Set(data.language_writings.map((w) => w.unit))
-          const { queue, maintenance } = languageQueue(courses, status, lessonStates(data), (u) => units.has(u), planned)
-          const exam = examPressure(data.study_assessments, monday, localDay)
-          const master = week.filter((e) => e.source === 'master').reduce((a, e) => a + e.minutes, 0)
-          const budget = weekBudget(settings, master, exam.active, Object.values(status).some((s) => s !== 'waiting'))
-          const moved = new Map(moves.map((m) => [m.entry.key, m.to]))
-          const load = loadByDay(week.map((e) => ({ ...e, date: moved.get(e.key) ?? e.date })))
-          const rows = planLanguageWeek({ monday, today, settings, budget, queue, maintenance, load })
-          if (rows.length) await createMany('daily_blocks', rows)
-          writeFlag(flag)
-        }
         done.current = signature
       } finally {
         busy.current = false
@@ -276,21 +200,3 @@ export function PlannerAutopilot() {
 
   return null
 }
-
-/** Regenerate this week's language blocks now (after changing the phase, for example). */
-export function useReplanLanguages() {
-  const { data, removeMany } = useData()
-  return useCallback(
-    async (monday: string) => {
-      const ids = data.daily_blocks.filter((b) => b.source === 'language' && b.origin === 'auto' && !b.is_done && b.date >= monday && b.date <= addDaysKey(monday, 6)).map((b) => b.id)
-      if (ids.length) await removeMany('daily_blocks', ids, { silent: true })
-      try {
-        localStorage.removeItem(`${PLANNED_KEY}${monday}`)
-      } catch {
-        /* ignore */
-      }
-    },
-    [data.daily_blocks, removeMany],
-  )
-}
-

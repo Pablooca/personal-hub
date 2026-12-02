@@ -7,14 +7,12 @@ import { fmtDay } from '../../lib/studyPlan'
 import { LEVELS, QUESTION_LABELS, buildExam, gradeExam, isCorrect, type Course, type ExamFocus, type ExamResult, type Level, type Question, type QuestionKind } from '../../lib/languages'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
-import { usePlannerActions } from '../../state/usePlanner'
 import { LevelTag, useLanguageState } from './parts'
 
 type LevelMode = 'exact' | 'cumulative'
 
 export function Exams({ course }: { course: Course }) {
   const { data, create } = useData()
-  const { completeTask } = usePlannerActions()
   const toast = useToast()
   const { exams, extra } = useLanguageState(course)
   const [chapters, setChapters] = useState<string[]>([])
@@ -65,7 +63,6 @@ export function Exams({ course }: { course: Course }) {
       failures: r.failures,
       taken_on: toDateKey(new Date()),
     })
-    await completeTask(course.language, `${course.language}-exam`, 'test')
     toast('success', `Examen corregido: ${r.score.toLocaleString('es-ES')} / 10`)
   }
 

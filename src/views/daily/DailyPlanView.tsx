@@ -1,11 +1,9 @@
 import { useMemo, useState, type DragEvent } from 'react'
-import { ChevronLeft, ChevronRight, GraduationCap, Languages, Plus, Settings2, Trash2, Wand2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, GraduationCap, Plus, Settings2, Trash2 } from 'lucide-react'
 import { PageHeader } from '../../components/Shell'
 import { Badge, Button, Card, Check, Empty, Field, Modal, ProgressBar, Segmented, Stat, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import {
-  LANGUAGE_MINIMUM,
-  MAX_WEEKLY_MINUTES,
   WEEKDAY_SHORT,
   fmtMinutes,
   loadByDay,
@@ -15,12 +13,11 @@ import {
   type PlanEntry,
   type Settings,
 } from '../../lib/dailyPlan'
-import { LANGUAGE_FLAGS, LANGUAGE_NAMES } from '../../lib/languages'
 import { addDaysKey, fmtDay, fmtRange } from '../../lib/studyPlan'
-import { LANGUAGES, type BlockTask, type LanguageId } from '../../lib/types'
+import type { BlockTask } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useNav } from '../../state/nav'
-import { usePlanner, usePlannerActions, useReplanLanguages, weekOf } from '../../state/usePlanner'
+import { usePlanner, usePlannerActions, weekOf } from '../../state/usePlanner'
 import { SourceBadge } from './parts'
 
 const TASK_LABELS: Record<BlockTask, string> = { study: 'Estudio', review: 'Repaso', test: 'Test', mock: 'Simulacro', grammar: 'Gramática', vocab: 'Vocabulario', writing: 'Redacción', other: 'Otro' }
@@ -34,7 +31,6 @@ export function DailyPlanView() {
   const [day, setDay] = useState(today)
   const [editing, setEditing] = useState<PlanEntry | 'new' | null>(null)
   const [showSettings, setShowSettings] = useState(false)
-  const replan = useReplanLanguages()
 
   const monday = addDaysKey(weekStartKey(today), offset * 7)
   const week = useMemo(() => (offset === 0 ? current : weekOf(data, settings, monday, today)), [offset, current, data, settings, monday, today])
@@ -42,8 +38,6 @@ export function DailyPlanView() {
   const dayList = week.list.filter((e) => e.date === shownDay)
   const t = totals(week.list)
   const td = totals(dayList)
-  const master = totals(week.list.filter((e) => e.source === 'master'))
-  const lang = totals(week.list.filter((e) => e.source === 'language'))
 
   function goWeek(n: number) {
     const next = offset + n
@@ -71,7 +65,7 @@ export function DailyPlanView() {
               </Button>
             </div>
             <Button size="sm" onClick={() => setShowSettings(true)}>
-              <Settings2 className="size-3.5" /> Presupuesto
+              <Settings2 className="size-3.5" /> Ajustes
             </Button>
             <Button size="sm" variant="primary" onClick={() => setEditing('new')}>
               <Plus className="size-3.5" /> Bloque
@@ -87,33 +81,28 @@ export function DailyPlanView() {
           value={`${fmtMinutes(t.spent)}`}
           hint={
             <span className="block">
-              invertidos de {fmtMinutes(week.budget.total)} presupuestados
-              <ProgressBar className="mt-1.5" value={Math.min(100, (t.spent / Math.max(1, week.budget.total)) * 100)} label="Tiempo invertido esta semana" />
+              invertidos de {fmtMinutes(t.planned)} planificados
+              <ProgressBar className="mt-1.5" value={Math.min(100, (t.done / Math.max(1, t.planned)) * 100)} label="Plan de la semana completado" />
             </span>
           }
         />
-        <Stat label="Reparto" value={`${fmtMinutes(master.planned)} · ${fmtMinutes(lang.planned)}`} hint="Máster · Idiomas planificados" />
+        <Stat label="Pendiente" value={fmtMinutes(t.pending)} hint="del Máster esta semana" />
         <Stat
           label="Modo"
           value={week.exam.active ? 'Exámenes' : 'Normal'}
           tone={week.exam.active ? 'text-amber-700 dark:text-amber-400' : undefined}
-          hint={week.exam.active ? `Idiomas al mínimo: ${LANGUAGE_MINIMUM.vocab} + ${LANGUAGE_MINIMUM.writing} min` : `Tope ${fmtMinutes(settings.max_daily_minutes)} al día`}
+          hint={week.exam.active ? 'Asignaturas con examen primero' : `Tope ${fmtMinutes(settings.max_daily_minutes)} al día`}
         />
       </div>
 
       {week.exam.active && week.exam.next && (
         <p className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-900 dark:text-amber-200">
-          Hay examen del Máster cerca (<strong>{week.exam.next.name}</strong>): sus asignaturas van primero cada día y los idiomas se quedan en el mínimo garantizado (1 tema de vocabulario + 1 redacción corta).
+          Hay examen del Máster cerca (<strong>{week.exam.next.name}</strong>): sus asignaturas van primero cada día.
         </p>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="mt-4">
         <Segmented value={mode} onChange={setMode} options={[{ value: 'day', label: 'Qué toca hoy' }, { value: 'week', label: 'Semana' }]} />
-        {offset >= 0 && (
-          <Button size="sm" variant="ghost" title="Vuelve a generar los bloques de idiomas pendientes de esta semana" onClick={() => void replan(monday)}>
-            <Wand2 className="size-3.5" /> Regenerar idiomas
-          </Button>
-        )}
       </div>
 
       {mode === 'day' ? (
@@ -247,11 +236,6 @@ function EntryRow({ e, days, today, examSubjects, onEdit }: { e: PlanEntry; days
             <GraduationCap className="size-3.5" /> Plan
           </Button>
         )}
-        {e.language && (
-          <Button size="sm" variant="ghost" onClick={() => open({ kind: 'lesson', id: `${e.lesson}#${e.task}` })}>
-            <Languages className="size-3.5" /> {e.task === 'writing' ? 'Ir al taller' : e.task === 'test' || e.task === 'review' ? 'Ir a exámenes' : 'Ver en Idiomas'}
-          </Button>
-        )}
         {!e.item && (
           <Button size="sm" variant="danger" aria-label={`Quitar ${e.title}`} className="ml-auto" onClick={() => void removeBlock(e)}>
             <Trash2 className="size-3.5" />
@@ -337,13 +321,11 @@ function BlockModal({ entry, defaultDay, days, onClose }: { entry: PlanEntry | n
   const { data, create, update } = useData()
   const { setMinutes, setSpent, move, toggle, removeBlock } = usePlannerActions()
   const own = !entry || !entry.item
-  const [source, setSource] = useState(entry?.source ?? 'language')
   const [title, setTitle] = useState(entry?.title ?? '')
   const [detail, setDetail] = useState(entry?.detail ?? '')
   const [minutes, setMinutesText] = useState(String(entry?.minutes ?? 30))
   const [spent, setSpentText] = useState(String(entry?.spent ?? 0))
   const [date, setDate] = useState(entry?.date ?? defaultDay)
-  const [language, setLanguage] = useState<LanguageId>(entry?.language ?? 'de')
   const [subject, setSubject] = useState(entry?.subject_id ?? '')
   const subjects = data.study_subjects.filter((s) => s.status === 'in_progress')
   const m = Number(minutes)
@@ -353,9 +335,9 @@ function BlockModal({ entry, defaultDay, days, onClose }: { entry: PlanEntry | n
     if (!ok) return
     const sp = Math.max(0, Number(spent) || 0)
     if (!entry) {
-      await create('daily_blocks', { date, source, task: 'other', title: title.trim().slice(0, 200), detail: detail.trim(), minutes: m, spent_minutes: sp, is_done: false, plan_item_id: null, subject_id: source === 'master' ? subject || null : null, language: source === 'language' ? language : null, lesson: '', origin: 'manual' })
+      await create('daily_blocks', { date, source: 'master', task: 'other', title: title.trim().slice(0, 200), detail: detail.trim(), minutes: m, spent_minutes: sp, is_done: false, plan_item_id: null, subject_id: subject || null, language: null, lesson: '', origin: 'manual' })
     } else if (own && entry.block) {
-      await update('daily_blocks', entry.block.id, { date, title: title.trim().slice(0, 200), detail: detail.trim(), minutes: m, spent_minutes: sp, ...(entry.block.origin === 'manual' ? { source, language: source === 'language' ? language : null, subject_id: source === 'master' ? subject || null : null } : {}) })
+      await update('daily_blocks', entry.block.id, { date, title: title.trim().slice(0, 200), detail: detail.trim(), minutes: m, spent_minutes: sp, ...(entry.block.origin === 'manual' ? { subject_id: subject || null } : {}) })
     } else {
       if (m !== entry.minutes) await setMinutes(entry, m)
       if (sp !== entry.spent) await setSpent(entry, sp)
@@ -390,24 +372,7 @@ function BlockModal({ entry, defaultDay, days, onClose }: { entry: PlanEntry | n
       }
     >
       <div className="space-y-4">
-        {manual && (
-          <div>
-            <span className="label">Etiqueta</span>
-            <Segmented value={source} onChange={setSource} options={[{ value: 'master', label: 'Máster' }, { value: 'language', label: 'Idioma' }]} />
-          </div>
-        )}
-        {manual && source === 'language' && (
-          <Field label="Idioma">
-            <select className="field" value={language} onChange={(e) => setLanguage(e.target.value as LanguageId)}>
-              {LANGUAGES.map((l) => (
-                <option key={l} value={l}>
-                  {LANGUAGE_FLAGS[l]} {LANGUAGE_NAMES[l]}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-        {manual && source === 'master' && subjects.length > 0 && (
+        {manual && subjects.length > 0 && (
           <Field label="Asignatura (opcional)">
             <select className="field" value={subject} onChange={(e) => setSubject(e.target.value)}>
               <option value="">—</option>
@@ -447,14 +412,13 @@ function BlockModal({ entry, defaultDay, days, onClose }: { entry: PlanEntry | n
 // ------------------------------------------------------------------ settings
 function SettingsModal({ settings, onClose }: { settings: Settings; onClose: () => void }) {
   const { saveSettings } = usePlannerActions()
-  const [weekly, setWeekly] = useState(settings.weekly_minutes)
   const [daily, setDaily] = useState(settings.max_daily_minutes)
   const [days, setDays] = useState<number[]>(settings.study_days)
   return (
     <Modal
       open
       onClose={onClose}
-      title="Presupuesto semanal"
+      title="Ajustes del plan"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -464,7 +428,7 @@ function SettingsModal({ settings, onClose }: { settings: Settings; onClose: () 
             variant="primary"
             disabled={!days.length}
             onClick={() => {
-              void saveSettings({ weekly_minutes: weekly, max_daily_minutes: daily, study_days: [...days].sort() })
+              void saveSettings({ max_daily_minutes: daily, study_days: [...days].sort() })
               onClose()
             }}
           >
@@ -474,20 +438,6 @@ function SettingsModal({ settings, onClose }: { settings: Settings; onClose: () 
       }
     >
       <div className="space-y-5">
-        <div>
-          <span className="label">
-            Horas por semana: <span className="num font-semibold text-fg">{fmtMinutes(weekly)}</span>
-          </span>
-          <input type="range" className="w-full accent-[var(--color-accent,#0284c7)]" min={60} max={MAX_WEEKLY_MINUTES} step={15} value={weekly} onChange={(e) => setWeekly(Number(e.target.value))} aria-label="Minutos por semana" />
-          <p className="mt-1 text-xs text-muted">Tope de 10 h. Lo realista en una semana normal son 6–7 h ({fmtMinutes(390)} por defecto). En semanas de exámenes el Máster ocupa lo que necesite e Idiomas baja al mínimo garantizado.</p>
-          <div className="mt-2 flex gap-1">
-            {[360, 390, 420].map((v) => (
-              <Button key={v} size="sm" variant={weekly === v ? 'secondary' : 'ghost'} onClick={() => setWeekly(v)}>
-                {fmtMinutes(v)}
-              </Button>
-            ))}
-          </div>
-        </div>
         <Field label="Máximo por día (minutos)">
           <input className="field num" type="number" min={15} max={600} step={5} value={daily} onChange={(e) => setDaily(Math.max(15, Math.min(600, Number(e.target.value) || 15)))} />
         </Field>

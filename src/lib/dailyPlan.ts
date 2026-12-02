@@ -1,16 +1,15 @@
 /**
- * Plan Diario: one agenda for the Master and the languages.
+ * Plan Diario: the Master's agenda, day by day. Languages are not planned here:
+ * they go at their own pace from the Idiomas module.
  * Pure functions (dates are YYYY-MM-DD strings) so they can be unit-tested.
  *
  *  - entries: the blocks of a range, Master tasks (from the study plan) and
- *    language / hand-made blocks (daily_blocks) in one list.
- *  - weekBudget: how the weekly minutes are split, with the Master first in exam weeks.
- *  - planLanguageWeek: the language blocks of a week, spread over the days with room.
+ *    hand-made Master blocks (daily_blocks) in one list.
  *  - rebalance: unfinished blocks of past days go to the days left this week
  *    (or next week when no day has room). No alerts: the plan just recalibrates.
  */
 import { addDaysKey, daysBetween } from './studyPlan.ts'
-import type { BlockSource, BlockTask, DailyBlock, LanguageId, NewRow, PlanItemKind, PlannerSettings, StudyAssessment, StudyPlanItem } from './types.ts'
+import type { BlockSource, BlockTask, DailyBlock, LanguageId, PlanItemKind, PlannerSettings, StudyAssessment, StudyPlanItem } from './types.ts'
 
 /** Hard cap: never more than 10 h a week. */
 export const MAX_WEEKLY_MINUTES = 600
@@ -21,10 +20,6 @@ export const DEFAULT_PLANNER: Omit<PlannerSettings, 'id' | 'user_id' | 'created_
   language_phase: 1,
   language_status: {},
 }
-
-/** The guaranteed language minimum of a week: one vocabulary topic + one short writing. */
-export const LANGUAGE_MINIMUM = { vocab: 25, writing: 30 } as const
-export const LANGUAGE_MINIMUM_TOTAL = LANGUAGE_MINIMUM.vocab + LANGUAGE_MINIMUM.writing
 
 /** Minutes a Master task takes when nothing else was recorded. */
 export const MASTER_MINUTES: Record<PlanItemKind, number> = { study: 45, review: 25, test: 25, mock: 75, milestone: 10, goal: 0, buffer: 0, rest: 0 }
@@ -98,7 +93,8 @@ export function entries(items: StudyPlanItem[], blocks: DailyBlock[], from: stri
     })
   }
   for (const b of blocks) {
-    if (b.plan_item_id || b.date < from || b.date > to) continue
+    // Language blocks of the old unified plan are ignored: the plan is only the Master's.
+    if (b.plan_item_id || b.source !== 'master' || b.date < from || b.date > to) continue
     out.push({ key: `block-${b.id}`, date: b.date, source: b.source, task: b.task, title: b.title, detail: b.detail, minutes: b.minutes, spent: b.spent_minutes, done: b.is_done, item: null, block: b, language: b.language, lesson: b.lesson, subject_id: b.subject_id })
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || (a.source === b.source ? 0 : a.source === 'master' ? -1 : 1) || (a.block?.created_at ?? a.item?.created_at ?? '').localeCompare(b.block?.created_at ?? b.item?.created_at ?? ''))
@@ -147,34 +143,7 @@ export function examPressure(assessments: StudyAssessment[], monday: string, loc
   return { active: exams.length > 0, subjects: new Set(exams.map((x) => x.a.subject_id)), next: exams[0]?.a ?? null }
 }
 
-export interface Budget {
-  total: number
-  master: number
-  language: number
-  exam: boolean
-}
-
-/**
- * The week's minutes: the Master takes what its plan asks for; languages get the
- * rest, never less than the guaranteed minimum, and exactly the minimum in exam weeks.
- */
-export function weekBudget(s: Pick<Settings, 'weekly_minutes'>, masterMinutes: number, exam: boolean, anyLanguageActive: boolean): Budget {
-  const total = Math.min(MAX_WEEKLY_MINUTES, s.weekly_minutes)
-  if (!anyLanguageActive) return { total, master: masterMinutes, language: 0, exam }
-  const language = exam ? LANGUAGE_MINIMUM_TOTAL : Math.max(LANGUAGE_MINIMUM_TOTAL, total - masterMinutes)
-  return { total, master: masterMinutes, language, exam }
-}
-
-// ------------------------------------------------------------------ languages
-export interface LanguageTask {
-  language: LanguageId
-  lesson: string
-  task: Extract<BlockTask, 'grammar' | 'vocab' | 'writing' | 'review' | 'test'>
-  title: string
-  detail: string
-  minutes: number
-}
-
+// ------------------------------------------------------------------ days
 /** Days of a week a block can go to: available weekdays, never in the past. */
 export function openDays(monday: string, today: string, studyDays: number[]): string[] {
   const days = weekKeys(monday).filter((d) => d >= today && studyDays.includes(weekdayIndex(d)))
@@ -188,73 +157,6 @@ export function pickDay(days: string[], load: Map<string, number>, minutes: numb
   const fits = days.filter((d) => (load.get(d) ?? 0) + minutes <= maxDaily)
   const pool = fits.length ? fits : days
   return pool.reduce((best, d) => ((load.get(d) ?? 0) < (load.get(best) ?? 0) ? d : best))
-}
-
-/**
- * Language blocks of a week. `queue` = next tasks of the active languages in
- * order (main language first); `maintenance` = one review per language in maintenance.
- * Exam weeks get the minimum: one vocabulary topic and a short writing.
- */
-export function planLanguageWeek(args: {
-  monday: string
-  today: string
-  settings: Pick<Settings, 'max_daily_minutes' | 'study_days'>
-  budget: Budget
-  queue: LanguageTask[]
-  maintenance: LanguageTask[]
-  load: Map<string, number>
-}): NewRow<'daily_blocks'>[] {
-  const { monday, today, settings, budget, queue, maintenance } = args
-  if (budget.language <= 0 || (!queue.length && !maintenance.length)) return []
-  const days = openDays(monday, today, settings.study_days)
-  // Planning mid-week: only the share of the days left, and never more than the room they have.
-  const room = days.reduce((a, d) => a + Math.max(0, settings.max_daily_minutes - (args.load.get(d) ?? 0)), 0)
-  const share = Math.min(1, days.length / Math.max(1, settings.study_days.length))
-  const fullWeek = days.length >= 3
-  let target = Math.min(Math.round(budget.language * share), room)
-  if (fullWeek) target = Math.max(target, Math.min(budget.language, LANGUAGE_MINIMUM_TOTAL))
-  const picked: LanguageTask[] = []
-  if (budget.exam || !fullWeek) {
-    const vocab = queue.find((t) => t.task === 'vocab')
-    const writing = queue.find((t) => t.task === 'writing')
-    if (vocab) picked.push({ ...vocab, minutes: LANGUAGE_MINIMUM.vocab })
-    if (writing && (fullWeek || target >= LANGUAGE_MINIMUM_TOTAL)) picked.push({ ...writing, minutes: LANGUAGE_MINIMUM.writing, detail: `Versión corta${budget.exam ? ' (semana de exámenes)' : ''}. ${writing.detail}` })
-    else {
-      const first = queue[0] ?? maintenance[0]
-      if (first && !picked.length) picked.push(first)
-    }
-  } else {
-    let used = 0
-    for (const t of maintenance) {
-      if (used + t.minutes > target) break
-      picked.push(t)
-      used += t.minutes
-    }
-    for (const t of queue) {
-      if (used + t.minutes > target && picked.some((p) => p.task === 'vocab')) break
-      picked.push(t)
-      used += t.minutes
-    }
-    // Weekly quota: at least one writing even if the queue had not reached the end of the unit.
-    if (!picked.some((p) => p.task === 'writing')) {
-      const w = queue.find((t) => t.task === 'writing')
-      if (w) picked.push(w)
-    }
-  }
-  const load = new Map(args.load)
-  const out: NewRow<'daily_blocks'>[] = []
-  // A topic's tasks keep their order: grammar → vocabulary → writing never go backwards in time.
-  const floor = new Map<string, string>()
-  for (const t of picked) {
-    const unitKey = t.lesson.split('-').slice(0, 2).join('-')
-    const min = floor.get(unitKey) ?? days[0]
-    const day = pickDay(days.filter((d) => d >= (min ?? '')), load, t.minutes, settings.max_daily_minutes) ?? days.at(-1)
-    if (!day) continue
-    load.set(day, (load.get(day) ?? 0) + t.minutes)
-    floor.set(unitKey, day)
-    out.push({ date: day, source: 'language', task: t.task, title: t.title, detail: t.detail, minutes: t.minutes, spent_minutes: 0, is_done: false, plan_item_id: null, subject_id: null, language: t.language, lesson: t.lesson, origin: 'auto' })
-  }
-  return out
 }
 
 // ------------------------------------------------------------------ rebalance
