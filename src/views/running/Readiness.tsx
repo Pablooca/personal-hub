@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, CircleDashed, OctagonAlert, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleDashed, OctagonAlert, Rocket, XCircle } from 'lucide-react'
 import { Card, Empty, cx } from '../../components/ui'
 import { fromDateKey } from '../../lib/dates'
 import { fmtDate } from '../../lib/format'
-import { LIGHT_LABELS, RUN_TYPE_SHORT, fmtDuration, fmtGap, fmtKm, fmtPace, goalPace, type Light, type Readiness as R, type WeekVolume } from '../../lib/running'
+import { LIGHT_LABELS, REST_WEIGHT, RUN_TYPE_SHORT, fmtDuration, fmtGap, fmtKm, fmtPace, goalPace, type Light, type Projection, type Readiness as R, type WeekVolume } from '../../lib/running'
 import type { RaceGoal } from '../../lib/types'
 
 const LIGHT: Record<Light, { icon: typeof CheckCircle2; cls: string; dot: string; text: string }> = {
+  purple: { icon: Rocket, cls: 'border-violet-500/40 bg-violet-500/10', dot: 'bg-violet-500', text: 'text-violet-800 dark:text-violet-300' },
   green: { icon: CheckCircle2, cls: 'border-emerald-500/40 bg-emerald-500/10', dot: 'bg-emerald-500', text: 'text-emerald-800 dark:text-emerald-300' },
   amber: { icon: AlertTriangle, cls: 'border-amber-500/40 bg-amber-500/10', dot: 'bg-amber-500', text: 'text-amber-800 dark:text-amber-300' },
   red: { icon: OctagonAlert, cls: 'border-rose-500/40 bg-rose-500/10', dot: 'bg-rose-500', text: 'text-rose-800 dark:text-rose-300' },
@@ -23,9 +24,20 @@ function verdict(goal: RaceGoal, r: R): string {
     ? p.gap <= 0
       ? `Tu proyección (${fmtDuration(p.time)}) ya está por debajo del objetivo: te sobran ${fmtGap(p.gap)} por km.`
       : `Tu proyección es ${fmtDuration(p.time)}: te faltan ${fmtGap(Math.max(1, p.gap))} por km para rodar a ${fmtPace(goalPace(goal))}.`
-    : 'Aún no hay un esfuerzo continuo reciente para proyectar tu marca.'
+    : 'Aún no hay un esfuerzo reciente (test, rodaje continuo o series cronometradas) para proyectar tu marca.'
   const adh = r.adherence.pct !== null ? ` Llevas el ${pct(r.adherence.pct)} de las sesiones y el ${pct(r.adherence.kmPct)} de los kilómetros.` : ''
   return pace + adh
+}
+
+function Basis({ p }: { p: Projection }) {
+  const { run, basis } = p
+  const when = `del ${fmtDate(fromDateKey(run.date))}`
+  if (!basis.reps) return <>Riegel sobre {fmtKm(basis.km)} km en {fmtDuration(basis.time)} ({run.is_test ? 'test' : RUN_TYPE_SHORT[run.type].toLowerCase()} {when}).</>
+  return (
+    <>
+      Riegel sobre las series {when}: {basis.reps.count} repeticiones, {fmtKm(basis.km)} km a {fmtPace(basis.reps.work_s / basis.km)}/km, más {Math.round(REST_WEIGHT * 100)} % del tiempo de recuperación ({fmtDuration(basis.reps.rest_s)}).
+    </>
+  )
 }
 
 export function Readiness({ goal, r }: { goal: RaceGoal; r: R }) {
@@ -35,7 +47,7 @@ export function Readiness({ goal, r }: { goal: RaceGoal; r: R }) {
     <div className="space-y-4">
       <section className={cx('flex flex-wrap items-center gap-4 rounded-xl border p-5', L.cls)} aria-live="polite">
         <div className="flex gap-1.5 rounded-full border border-line bg-surface p-1.5" aria-hidden>
-          {(['red', 'amber', 'green'] as const).map((l) => (
+          {(['red', 'amber', 'green', 'purple'] as const).map((l) => (
             <span key={l} className={cx('size-5 rounded-full', r.light === l ? LIGHT[l].dot : 'bg-line')} />
           ))}
         </div>
@@ -101,12 +113,11 @@ export function Readiness({ goal, r }: { goal: RaceGoal; r: R }) {
                 {goal.previous_best_s && <Line label="Frente a tu marca" value={`${r.projection.time < goal.previous_best_s ? '−' : '+'}${fmtDuration(Math.abs(r.projection.time - goal.previous_best_s))}`} />}
               </dl>
               <p className="mt-3 text-xs text-muted">
-                Riegel sobre {fmtKm(r.projection.run.distance_km)} km en {fmtDuration(r.projection.run.duration_s)} ({r.projection.run.is_test ? 'test' : RUN_TYPE_SHORT[r.projection.run.type].toLowerCase()} del{' '}
-                {fmtDate(fromDateKey(r.projection.run.date))}). Las series no cuentan: su media incluye las recuperaciones.
+                <Basis p={r.projection} /> Cuenta tu mejor esfuerzo de las últimas 6 semanas: tests, tempos, tiradas, rodajes y series.
               </p>
             </>
           ) : (
-            <Empty>Registra un test o un entrenamiento continuo de al menos 3 km.</Empty>
+            <Empty>Registra un test, un entrenamiento continuo de al menos 3 km o unas series con el tiempo de cada repetición.</Empty>
           )}
         </Card>
 
@@ -143,7 +154,7 @@ export function Readiness({ goal, r }: { goal: RaceGoal; r: R }) {
       {r.volume.weeks.length > 0 && <VolumeChart weeks={r.volume.weeks} />}
 
       <p className="text-xs text-muted">
-        La nota combina proyección de marca (40 %), adherencia (35 %) y sesiones clave (25 %), con 10 puntos menos si hay fatiga alta. Verde desde 80 y ámbar desde 60; nunca es verde con la proyección a más de un 3 % del objetivo. Es una guía, no sustituye a
+        La nota combina proyección de marca (40 %), adherencia (35 %) y sesiones clave (25 %), con 10 puntos menos si hay fatiga alta. Verde desde 80 y ámbar desde 60; nunca es verde con la proyección a más de un 3 % del objetivo. Morado («vas sobrado») cuando, además de estar en verde con 85 o más, tu proyección ya mejora el objetivo en un 2 % o más. Es una guía, no sustituye a
         tu entrenador.
       </p>
     </div>

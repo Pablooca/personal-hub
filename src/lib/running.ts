@@ -1,5 +1,5 @@
 /** Race preparation: paces, plan import and the "am I ready?" engine. Pure functions. */
-import { completion, defaultBlocks, ensureSections, formatWorkout, parseWorkout, repDrift, targetPace } from './workout.ts'
+import { completion, defaultBlocks, ensureSections, formatWorkout, parseWorkout, repDrift, repEffort, targetPace } from './workout.ts'
 import type { RaceGoal, Run, RunPlanSession, RunType, WorkoutBlock } from './types'
 
 export const RUN_TYPE_LABELS: Record<RunType, string> = { easy: 'Rodaje suave', interval: 'Series / intervalos', tempo: 'Tempo / umbral', long: 'Tirada larga', race: 'Test / carrera' }
@@ -230,8 +230,8 @@ export function matchRuns(plan: RunPlanSession[], runs: Run[]): Map<string, Run>
 }
 
 // -------------------------------------------------------------------- engine
-export type Light = 'green' | 'amber' | 'red' | 'none'
-export const LIGHT_LABELS: Record<Light, string> = { green: 'En objetivo / Excelente', amber: 'En progreso / Ajustado', red: 'En riesgo / Déficit', none: 'Faltan datos' }
+export type Light = 'purple' | 'green' | 'amber' | 'red' | 'none'
+export const LIGHT_LABELS: Record<Light, string> = { purple: 'Vas sobrado', green: 'En objetivo', amber: 'Ajustado', red: 'En riesgo', none: 'Faltan datos' }
 
 const KEY_TYPES: RunType[] = ['long', 'interval', 'tempo']
 export const isKey = (t: RunType) => KEY_TYPES.includes(t)
@@ -250,6 +250,8 @@ export interface WeekVolume {
 
 export interface Projection {
   run: Run
+  /** The effort it is based on: the whole run, or only its reps (+ a share of the recoveries). */
+  basis: Effort
   /** Projected time at the goal distance. */
   time: number
   pace: number
@@ -297,18 +299,46 @@ const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, n))
 /** Pace that should be compared with the plan: the fast part if recorded, else the average. */
 export const comparablePace = (r: Run) => r.work_pace_s ?? (r.type === 'interval' ? null : runPace(r))
 
+/**
+ * Share of the recovery between reps that counts as running time. Calibrated so that
+ * classic VO2max sessions (5 × 1000 m / 8 × 800 m with 2–3 min rest at about 5K pace)
+ * project the 5K that pace corresponds to within ~1 %; short reps come out a little
+ * optimistic (≈ 4 % for 10 × 400 m) and reps under a minute are left out.
+ */
+export const REST_WEIGHT = 0.07
+
+export interface Effort {
+  run: Run
+  km: number
+  /** Equivalent continuous time over `km`. */
+  time: number
+  /** From the reps of a structured session rather than the whole run. */
+  reps: { count: number; work_s: number; rest_s: number } | null
+}
+
+/** What a run says about race fitness: its average (not for intervals, which include the rests) and its timed reps. */
+export function efforts(run: Run): Effort[] {
+  const out: Effort[] = []
+  if (run.type !== 'interval') out.push({ run, km: run.distance_km, time: run.duration_s, reps: null })
+  const e = run.blocks.length ? repEffort(run.blocks, run.work_pace_s) : null
+  if (e) out.push({ run, km: e.km, time: e.work_s + e.rest_s * REST_WEIGHT, reps: { count: e.reps, work_s: e.work_s, rest_s: e.rest_s } })
+  return out
+}
+
+/** Riegel projection of every effort of at least `minKm`. */
+export const projections = (runs: readonly Run[], km: number, minKm: number) =>
+  runs.flatMap(efforts).filter((e) => e.km >= minKm).map((e) => ({ effort: e, time: riegel(e.time, e.km, km) }))
+
+export const minEffortKm = (goalKm: number) => Math.max(3, goalKm * 0.2)
+
 export function project(goal: RaceGoal, runs: Run[], today: string): Projection | null {
   const pick = (days: number, minKm: number) =>
-    runs
-      // The average pace of an interval session includes the recoveries: useless for a projection.
-      .filter((r) => r.type !== 'interval' && r.date <= today && daysBetween(r.date, today) <= days && r.distance_km >= minKm)
-      .map((run) => ({ run, time: riegel(run.duration_s, run.distance_km, goal.distance_km) }))
-      .sort((a, b) => a.time - b.time)[0]
-  const solid = pick(42, Math.max(3, goal.distance_km * 0.2))
+    projections(runs.filter((r) => r.date <= today && daysBetween(r.date, today) <= days), goal.distance_km, minKm).sort((a, b) => a.time - b.time)[0]
+  const solid = pick(42, minEffortKm(goal.distance_km))
   const best = solid ?? pick(84, 3)
   if (!best) return null
   const pace = best.time / goal.distance_km
-  return { run: best.run, time: best.time, pace, gap: pace - goalPace(goal), gapPct: (best.time - goal.target_s) / goal.target_s, lowConfidence: !solid }
+  return { run: best.effort.run, basis: best.effort, time: best.time, pace, gap: pace - goalPace(goal), gapPct: (best.time - goal.target_s) / goal.target_s, lowConfidence: !solid }
 }
 
 export function evaluate(goal: RaceGoal, planAll: RunPlanSession[], runsAll: Run[], today: string): Readiness {
@@ -421,6 +451,8 @@ export function evaluate(goal: RaceGoal, planAll: RunPlanSession[], runsAll: Run
   let light: Light = score === null ? 'none' : score >= 80 ? 'green' : score >= 60 ? 'amber' : 'red'
   // A good average never hides a goal pace that is out of reach today, or overreaching.
   if (light === 'green' && ((projection && projection.gapPct > 0.03) || high)) light = 'amber'
+  // Comfortably ahead: the plan is on track and today's fitness already beats the goal by 2 % or more.
+  if (light === 'green' && score! >= 85 && projection && !projection.lowConfidence && projection.gapPct <= -0.02) light = 'purple'
 
   return {
     light, score, daysLeft, weeksLeft,

@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { evaluate, fmtDuration, fmtGap, fmtKm, fmtPace, goalPace, matchRuns, parseDate, parseDuration, parsePace, parsePlan, parseRunType, planToCsv, project, riegel, weekOf } from './running.ts'
-import type { RaceGoal, Run, RunPlanSession, RunType } from './types.ts'
+import { efforts, evaluate, fmtDuration, fmtGap, fmtKm, fmtPace, goalPace, matchRuns, parseDate, parseDuration, parsePace, parsePlan, parseRunType, planToCsv, project, riegel, weekOf } from './running.ts'
+import type { RaceGoal, Run, RunBlock, RunPlanSession, RunType } from './types.ts'
+import { repEffort } from './workout.ts'
 
 const goal: RaceGoal = { id: 'g', name: 'Media', date: '2027-01-31', distance_km: 21.097, previous_best_s: null, target_s: 5700, notes: '', created_at: '2026-11-01T00:00:00Z' }
 let n = 0
@@ -71,7 +72,7 @@ test('runs match their session by link, then by day, preferring the same type', 
   assert.equal(m.has(a.id), false)
 })
 
-test('projection: best recent continuous effort; intervals and old runs do not count', () => {
+test('projection: best recent effort; intervals without timed reps and old runs do not count', () => {
   const today = '2026-11-25'
   const runs = [R('2026-11-10', 'race', 10, 2600, { is_test: true }), R('2026-11-12', 'interval', 10, 2000), R('2026-06-01', 'race', 10, 2300), R('2026-11-14', 'easy', 8, 2700)]
   const p = project(goal, runs, today)!
@@ -79,6 +80,36 @@ test('projection: best recent continuous effort; intervals and old runs do not c
   assert.ok(p.gap > 0 && !p.lowConfidence)
   assert.equal(project(goal, [], today), null)
   assert.ok(project(goal, [R('2026-11-20', 'race', 3, 720)], today)!.lowConfidence)
+})
+
+const rb = (o: Partial<RunBlock>): RunBlock => ({ kind: 'main', reps: 1, reps_max: null, unit: 'm', amount: 1000, recovery_s: null, target_kind: null, target_s: null, done: true, splits: [], ...o })
+
+test('projection: timed reps count, with 7 % of the recoveries; strides and 30/30s do not', () => {
+  const today = '2026-12-06'
+  // Today's session: 4 × 30 s at 5:00/km (30 s rest) + 8 × 800 m at 5:17/km (3 min rest).
+  const blocks = [rb({ kind: 'warmup', unit: 's', amount: 900 }), rb({ reps: 4, unit: 's', amount: 30, recovery_s: 30, splits: [300, 300, 300, 300] }), rb({ reps: 8, amount: 800, recovery_s: 180, splits: Array(8).fill(0.8 * 317) }), rb({ kind: 'cooldown', unit: 's', amount: 600 })]
+  const e = repEffort(blocks)!
+  assert.deepEqual([e.reps, Math.round(e.km * 10) / 10, Math.round(e.work_s), e.rest_s], [8, 6.4, 2029, 1260])
+  const series = R(today, 'interval', 11, 4300, { blocks })
+  const long = R('2026-11-30', 'long', 16, 16 * 380)
+  const p = project({ ...goal, distance_km: 5, target_s: 1680 }, [long, series], today)!
+  assert.equal(p.run.id, series.id)
+  assert.ok(p.basis.reps)
+  // ≈ 27:10 for 5K: in line with 5:17/km being about 5K pace.
+  assert.ok(Math.abs(p.time - 1630) < 10, String(p.time))
+  // The average of the whole session (rests included) is never used.
+  assert.equal(efforts(series).length, 1)
+  // Without splits, the recorded work pace stands in for them.
+  const ticked = repEffort([rb({ reps: 8, amount: 800, recovery_s: 180 })], 317)!
+  assert.equal(Math.round(ticked.work_s), 2029)
+  assert.equal(repEffort([rb({ reps: 6, unit: 's', amount: 20, recovery_s: 60, splits: [200, 200, 200, 200, 200, 200] })]), null)
+})
+
+test('far ahead of the goal with everything on track → purple', () => {
+  const plan = block({ tempo: 270, long: 320 })
+  const runs = plan.filter((p) => p.date < '2026-11-25').map((p) => R(p.date, p.type, p.distance_km, p.distance_km * p.pace_s!, { plan_id: p.id, rpe: 5 }))
+  runs.push(R('2026-11-23', 'race', 10, 2400, { is_test: true, rpe: 7 }))
+  assert.equal(evaluate(goal, plan, runs, '2026-11-25').light, 'purple')
 })
 
 const block = (paces: { tempo: number; long: number }) => {
@@ -94,7 +125,7 @@ const block = (paces: { tempo: number; long: number }) => {
 test('everything done at the planned pace and a projection under the goal → green', () => {
   const plan = block({ tempo: 270, long: 320 })
   const runs = plan.filter((p) => p.date < '2026-11-25').map((p) => R(p.date, p.type, p.distance_km, p.distance_km * p.pace_s!, { plan_id: p.id, rpe: 5 }))
-  runs.push(R('2026-11-23', 'race', 10, 2520, { is_test: true, rpe: 7 }))
+  runs.push(R('2026-11-23', 'race', 10, 2560, { is_test: true, rpe: 7 }))
   const r = evaluate(goal, plan, runs, '2026-11-25')
   assert.equal(r.light, 'green')
   assert.equal(r.adherence.pct, 100)

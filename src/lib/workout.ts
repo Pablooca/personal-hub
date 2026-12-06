@@ -260,6 +260,40 @@ export function workPace(blocks: readonly RunBlock[]): number | null {
   return pace !== null && pace >= 100 && pace <= 1200 ? pace : null
 }
 
+/** Assumed recovery between reps when the block does not say. */
+const DEFAULT_REST_S = 90
+/** Shorter reps (strides, 30/30s…) are speed work: they say nothing reliable about race pace. */
+export const MIN_REP_S = 60
+
+/**
+ * The fast part of a session as actually run: distance and time of the timed main reps,
+ * plus the recoveries between them. Without splits, `workPaceS` (the recorded pace of
+ * the reps) is used for the reps ticked as done. Null when nothing can be measured.
+ */
+export function repEffort(blocks: readonly RunBlock[], workPaceS: number | null = null): { km: number; work_s: number; rest_s: number; reps: number } | null {
+  let km = 0
+  let work = 0
+  let rest = 0
+  let reps = 0
+  for (const b of mains(blocks)) {
+    if (!b.done) continue
+    const timed = b.splits.filter((s): s is number => Boolean(s))
+    const n = timed.length || (workPaceS ? repsDone(b) : 0)
+    if (!n) continue
+    const pace0 = timed.length ? splitPace(b, timed[0]) : workPaceS!
+    if ((b.unit === 's' ? b.amount : (b.amount / 1000) * pace0) < MIN_REP_S) continue
+    for (let i = 0; i < n; i++) {
+      const pace = timed.length ? splitPace(b, timed[i]) : workPaceS!
+      const repKm = b.unit === 'm' ? b.amount / 1000 : b.amount / pace
+      km += repKm
+      work += repKm * pace
+    }
+    rest += (b.recovery_s ?? DEFAULT_REST_S) * (n - 1)
+    reps += n
+  }
+  return km > 0 && work > 0 ? { km, work_s: work, rest_s: rest, reps } : null
+}
+
 /** Reps of a block that were run: timed ones, or the planned minimum when it is just ticked. */
 export const repsDone = (b: RunBlock) => (b.done ? (b.kind === 'hills' ? (b.reps_done ?? b.reps) : b.splits.filter((s) => s).length || b.reps) : 0)
 

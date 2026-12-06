@@ -1,5 +1,5 @@
 /** Personal records, evolution over time and shoe mileage. Pure functions. */
-import { riegel, runPace, weekOf } from './running.ts'
+import { minEffortKm, projections, runPace, weekOf } from './running.ts'
 import { splitPace } from './workout.ts'
 import type { Run, Shoe } from './types'
 
@@ -59,13 +59,14 @@ export const paceTrend = (runs: readonly Run[], type: Run['type']): TrendPoint[]
 
 export const hrTrend = (runs: readonly Run[], type: Run['type']): TrendPoint[] => runs.filter((r) => r.type === type && r.avg_hr).map((run) => ({ date: run.date, value: run.avg_hr!, run })).sort((a, b) => a.date.localeCompare(b.date))
 
-/** For each date with a continuous run: the best Riegel projection over the previous 42 days. */
+/** For each date with a usable effort (continuous run or timed reps): the best projection over the previous 42 days. */
 export function projectionTrend(runs: readonly Run[], km: number): TrendPoint[] {
-  const list = runs.filter((r) => r.type !== 'interval' && r.distance_km >= Math.max(3, km * 0.2)).sort((a, b) => a.date.localeCompare(b.date))
-  return list.map((run) => {
-    const from = new Date(Date.parse(run.date) - 42 * 86_400_000).toISOString().slice(0, 10)
-    const best = list.filter((r) => r.date <= run.date && r.date >= from).map((r) => riegel(r.duration_s, r.distance_km, km)).sort((a, b) => a - b)[0]
-    return { date: run.date, value: Math.round(best), run }
+  const all = projections(runs, km, minEffortKm(km))
+  const dates = [...new Map(all.map((p) => [p.effort.run.date, p.effort.run])).entries()].sort((a, b) => a[0].localeCompare(b[0]))
+  return dates.map(([date, run]) => {
+    const from = new Date(Date.parse(date) - 42 * 86_400_000).toISOString().slice(0, 10)
+    const best = Math.min(...all.filter((p) => p.effort.run.date <= date && p.effort.run.date >= from).map((p) => p.time))
+    return { date, value: Math.round(best), run }
   })
 }
 
