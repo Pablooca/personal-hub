@@ -645,8 +645,10 @@ export interface Tournament {
   format: string
   /** Registered from the start (playing round 1). */
   players: number | null
-  /** Late registrations: they join after round 1 with that round lost. */
+  /** Late registrations in round 1: they join in round 2 at 0-1. */
   late_players: number
+  /** Late registrations in round 2: they join in round 3 at 0-2. */
+  late_players_r2: number
   /** Players that dropped at the end of each round (index 0 = after round 1); null = not noted. */
   round_drops: (number | null)[]
   swiss_rounds: number | null

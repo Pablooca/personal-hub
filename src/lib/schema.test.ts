@@ -16,10 +16,10 @@ function columns(table: string): Set<string> {
   assert.ok(create, `create table for ${table} not found`)
   const cols = new Set<string>()
   for (const line of create[1].split('\n')) {
-    const m = line.match(/^\s+([a-z_]+)\s+(uuid|text|numeric|integer|boolean|timestamptz|date|bigint|jsonb)\b/)
+    const m = line.match(/^\s+([a-z0-9_]+)\s+(uuid|text|numeric|integer|boolean|timestamptz|date|bigint|jsonb)\b/)
     if (m) cols.add(m[1])
   }
-  for (const m of schema.matchAll(new RegExp(`alter table public\\.${table} add column if not exists ([a-z_]+)`, 'g'))) cols.add(m[1])
+  for (const m of schema.matchAll(new RegExp(`alter table public\\.${table} add column if not exists ([a-z0-9_]+)`, 'g'))) cols.add(m[1])
   return cols
 }
 

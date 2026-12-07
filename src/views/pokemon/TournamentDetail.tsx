@@ -6,7 +6,7 @@ import { capitalize, fmtDate } from '../../lib/format'
 import { asymmetricCap, CATEGORY_LABELS, bracketOf, cpForPlacement, cutRoundLabel, eventKind, placementLabel, structureFor } from '../../lib/pokemon/structure'
 import { type SimConfig } from '../../lib/pokemon/simulate'
 import { isMultiPhase, phaseOf, ruleText, standing, swissFormatOf, swissPhases, type PhaseSpan } from '../../lib/pokemon/phases'
-import { fieldSize, isFreeWin, knownDrops, recordText, roundFormat, swissRecord } from '../../lib/pokemon/stats'
+import { fieldSize, isFreeWin, lateList, lateTotal, knownDrops, recordText, roundFormat, swissRecord } from '../../lib/pokemon/stats'
 import type { MatchFormat, RoundPhase, Tournament, TournamentRound } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
@@ -28,7 +28,7 @@ export function simFor(t: Tournament): SimConfig | null {
   const phase = first ? (first.advance?.points ? { rounds: first.rounds!, threshold: first.advance.points } : null) : official?.phase && official.swiss === t.swiss_rounds ? official.phase : null
   return {
     players,
-    late: t.late_players ?? 0,
+    late: lateList(t),
     rounds: t.swiss_rounds,
     tieRate: t.game === 'tcg' && t.swiss_format === 'bo3' ? 0.02 : 0,
     drops: knownDrops(t.round_drops),
@@ -181,7 +181,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Suizo" value={rec.rounds ? recordText(rec) : '—'} hint={`${rec.rounds}${t.swiss_rounds ? ` de ${t.swiss_rounds}` : ''} rondas · ${multi ? `${phases.length} fases` : FORMAT_LABEL[t.swiss_format]}`} />
-        <Stat label="Puntos" value={rec.points} hint={t.players ? `${t.players}${t.late_players ? ` + ${t.late_players} tarde` : ''} inscritos${left !== null && left !== fieldSize(t) ? ` · quedan ${left}` : ''}` : 'Inscritos sin indicar'} />
+        <Stat label="Puntos" value={rec.points} hint={t.players ? `${t.players}${lateTotal(t) ? ` + ${lateTotal(t)} tarde` : ''} inscritos${left !== null && left !== fieldSize(t) ? ` · quedan ${left}` : ''}` : 'Inscritos sin indicar'} />
         <Stat
           label="Top Cut"
           value={t.has_top_cut ? (t.top_cut_format ? FORMAT_LABEL[t.top_cut_format] : '¿BO1 o BO3?') : 'No'}
@@ -285,7 +285,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
                     game: t.game,
                     kind: eventKind(t.category, t.mode),
                     players: fieldSize(t)!,
-                    late: t.late_players ?? 0,
+                    late: lateList(t),
                     drops: t.round_drops ?? [],
                     rounds: t.swiss_rounds,
                     topCut: t.has_top_cut ? t.top_cut_size : 0,

@@ -192,7 +192,7 @@ function normalise<K extends TableName>(table: K, row: Tables[K]): Tables[K] {
   if (table === 'tournaments') {
     const r = row as unknown as Tournament
     // Missing in rows saved before multi-phase Swiss existed.
-    return { ...r, swiss_phases: Array.isArray(r.swiss_phases) ? r.swiss_phases : [], late_players: r.late_players ?? 0, round_drops: Array.isArray(r.round_drops) ? r.round_drops : [] } as unknown as Tables[K]
+    return { ...r, swiss_phases: Array.isArray(r.swiss_phases) ? r.swiss_phases : [], late_players: r.late_players ?? 0, late_players_r2: r.late_players_r2 ?? 0, round_drops: Array.isArray(r.round_drops) ? r.round_drops : [] } as unknown as Tables[K]
   }
   if (table === 'race_goals' || table === 'run_plan' || table === 'runs') {
     const r = row as Tables['runs']

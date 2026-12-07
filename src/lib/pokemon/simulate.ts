@@ -9,8 +9,11 @@ import type { TopCutType } from '../types'
 export interface SimConfig {
   /** Everyone in the event, late registrations included. */
   players: number
-  /** Of them, how many join after round 1 with that round lost (0 points). */
-  late?: number
+  /**
+   * Of them, late registrations: `late[i]` join after round i + 1 with every round so far lost
+   * (0-1 after round 1, 0-2 after round 2…).
+   */
+  late?: number[]
   rounds: number
   /** Probability that a match ends in a tie (TCG BO3 ≈ 0.02; 0 for BO1 and VGC). */
   tieRate: number
@@ -141,8 +144,15 @@ export function applyDrops(counts: Float64Array, n: number, round: number, rnd: 
   }
 }
 
-/** Late registrations, leaving at least two players for round 1. */
-export const lateOf = (cfg: Pick<SimConfig, 'late'>, players: number) => Math.max(0, Math.min(players - 2, Math.floor(cfg.late ?? 0)))
+/** Late registrations per round, leaving at least two players for round 1. */
+export function lateOf(cfg: Pick<SimConfig, 'late'>, players: number): number[] {
+  let room = Math.max(0, players - 2)
+  return (cfg.late ?? []).map((n) => {
+    const k = Math.max(0, Math.min(room, Math.floor(n || 0)))
+    room -= k
+    return k
+  })
+}
 
 /** Seats and the chance of one player tied on `points` getting one of them. */
 export function cutChance(above: number, equal: number, size: number, type: TopCutType, cap: number): number {
@@ -173,7 +183,7 @@ export function simulateSwiss(cfg: SimConfig): SimResult {
 
   for (let s = 0; s < sims; s++) {
     let counts = new Float64Array(1)
-    counts[0] = players - late
+    counts[0] = players - late.reduce((a, b) => a + b, 0)
     for (let r = 1; r <= rounds; r++) {
       counts = playRound(counts, cfg.tieRate, rnd) as Float64Array<ArrayBuffer>
       const known = cfg.drops[r - 1]
@@ -184,8 +194,8 @@ export function simulateSwiss(cfg: SimConfig): SimResult {
         if (n > 0) applyDrops(counts, n, r, rnd)
         if (cfg.phase && r === cfg.phase.rounds) for (let p = 0; p < Math.min(counts.length, cfg.phase.threshold); p++) counts[p] = 0
       } else if (known) applyDrops(counts, known, r, rnd)
-      // Late registrations join now, with round 1 lost (after that round's drops).
-      if (r === 1) counts[0] += late
+      // Late registrations join now with every round lost (after this round's drops).
+      counts[0] += late[r - 1] ?? 0
     }
     let above = 0
     for (let p = size - 1; p >= 0; p--) {

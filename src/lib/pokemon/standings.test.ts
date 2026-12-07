@@ -128,7 +128,7 @@ test('fast enough for a Regional', () => {
 
 test('late registrations join after round 1 with that round lost', () => {
   // 62 full tables + 1 bye in round 1, then 17 late players with a loss.
-  const late: SimConfig = { ...cfg, players: 142, late: 17, rounds: 3, topCut: 0, drops: [4] }
+  const late: SimConfig = { ...cfg, players: 142, late: [17], rounds: 3, topCut: 0, drops: [4] }
   const field = simulateField(late, 40)
   for (const s of field) assert.equal(s.count.reduce((a, b) => a + b, 0), 138)
   // Nobody late can be 3-0: the unbeaten come from the 125 of round 1 (≈ 125 / 8).
@@ -139,4 +139,16 @@ test('late registrations join after round 1 with that round lost', () => {
   near(swiss.active, 138, 0.01)
   // Their lost round lowers the Win % of whoever faces them: every Op Win % stays valid.
   assert.ok(field.every((s) => s.owp.every((l) => l.every((x) => x >= 0.25 && x <= 1))))
+})
+
+test('late registrations in round 2 join at 0-2', () => {
+  // 100 from the start, 10 at 0-1, 6 at 0-2; 4 rounds.
+  const c: SimConfig = { ...cfg, players: 116, late: [10, 6], rounds: 4, topCut: 0, drops: [] }
+  const field = simulateField(c, 40)
+  for (const s of field) assert.equal(s.count.reduce((a, b) => a + b, 0), 116)
+  // 0-2 players can reach 6 points at most; 0-1 players 9 at most: only the 100 can be 4-0 (≈ 100 / 16).
+  const unbeaten = field.reduce((a, s) => a + s.count[12], 0) / field.length
+  near(unbeaten, 100 / 16, 0.8)
+  near(simulateSwiss(c).lines.find((l) => l.points === 12)!.players, unbeaten, 0.8)
+  near(simulateSwiss(c).active, 116, 0.01)
 })

@@ -165,6 +165,7 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
     format: tournament?.format ?? (defaultGame === 'tcg' ? META.format : 'Regulación M-C'),
     players: tournament?.players?.toString() ?? '',
     late: tournament?.late_players ? String(tournament.late_players) : '',
+    late2: tournament?.late_players_r2 ? String(tournament.late_players_r2) : '',
     swiss_rounds: tournament?.swiss_rounds?.toString() ?? '',
     swiss_format: tournament?.swiss_format ?? ('bo3' as MatchFormat),
     phases: (tournament?.swiss_phases ?? []).length > 1 ? tournament!.swiss_phases.map(toDraft) : ([] as PhaseDraft[]),
@@ -185,7 +186,9 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
 
   const players = num(f.players)
   const official = players && players >= MIN_PLAYERS ? structureFor(f.game, eventKind(f.category, f.mode), players) : null
-  const late = num(f.late) ?? 0
+  const late1 = num(f.late) ?? 0
+  const late2 = num(f.late2) ?? 0
+  const late = late1 + late2
   const cpRange = cpForPlacement(f.category, f.bracket, num(f.placement) || null, players ? players + late : null)
   const suggestedCp = cpRange && cpRange.min === cpRange.max ? cpRange.min : null
   const needsFormat = f.has_top_cut && !f.top_cut_format
@@ -247,7 +250,8 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
       format: f.format.trim(),
       players: players && players >= 2 ? players : null,
       // Only sent when it matters, so tournaments still save before the column exists.
-      ...(late || tournament?.late_players ? { late_players: late } : {}),
+      ...(late1 || tournament?.late_players ? { late_players: late1 } : {}),
+      ...(late2 || tournament?.late_players_r2 ? { late_players_r2: late2 } : {}),
       swiss_rounds: multi ? totalRounds(phases) : num(f.swiss_rounds) || null,
       swiss_format: multi ? phases[0].format : f.swiss_format,
       // Only sent when it matters, so tournaments still save before the column exists.
@@ -269,7 +273,7 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
     if (tournament) await update('tournaments', tournament.id, row)
     else {
       const id = uid()
-      const saved = create('tournaments', { ...row, id } as typeof row & { id: string; swiss_phases: SwissPhase[]; late_players: number; round_drops: (number | null)[] })
+      const saved = create('tournaments', { ...row, id } as typeof row & { id: string; swiss_phases: SwissPhase[]; late_players: number; late_players_r2: number; round_drops: (number | null)[] })
       onCreated?.(id)
       await saved
     }
@@ -383,8 +387,11 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
             <Field label="Inscritos">
               <input className="field num" inputMode="numeric" value={f.players} onChange={(e) => set('players', e.target.value)} placeholder="N" />
             </Field>
-            <Field label="Inscritos tarde">
+            <Field label="Tarde en ronda 1 (0-1)">
               <input className="field num" inputMode="numeric" value={f.late} onChange={(e) => set('late', e.target.value)} placeholder="0" aria-describedby="late-hint" />
+            </Field>
+            <Field label="Tarde en ronda 2 (0-2)">
+              <input className="field num" inputMode="numeric" value={f.late2} onChange={(e) => set('late2', e.target.value)} placeholder="0" aria-describedby="late-hint" />
             </Field>
             <Field label="Rondas suizas">
               {multi ? (
@@ -395,7 +402,7 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
             </Field>
           </div>
           <p id="late-hint" className="-mt-2 text-xs text-muted">
-            Inscritos: quienes juegan la ronda 1 (mesas × 2, más el bye si lo hay). Tarde: entran en la ronda 2 con la ronda 1 perdida.
+            Inscritos: quienes juegan la ronda 1 (mesas × 2, más el bye si lo hay). Los que se inscriben tarde en la ronda 1 empiezan a jugar en la 2 con 0-1; los de la ronda 2, en la 3 con 0-2.
             {players && late ? ` En total, ${players + late} jugadores.` : ''}
           </p>
           {official && (

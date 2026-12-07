@@ -18,8 +18,8 @@ export interface CalcSeed {
   topCutType: TopCutType
   format: MatchFormat
   me: MyState
-  /** Late registrations (round 1 lost), included in `players`. */
-  late?: number
+  /** Late registrations per round (index 0 = 0-1 after round 1, 1 = 0-2 after round 2), included in `players`. */
+  late?: number[]
   /** Drops noted at the end of each round. */
   drops?: (number | null)[]
   /** The tournament's own cut after phase one, if it has several Swiss phases. */
@@ -56,7 +56,7 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
   const [cut, setCut] = useState<CutChoice>(() => (!seed ? 'official' : !seed.topCut ? '0' : CUTS.some((c) => c.value === `${seed.topCutType}-${seed.topCut}`) ? `${seed.topCutType}-${seed.topCut}` : 'official'))
   const [format, setFormat] = useState<MatchFormat>(seed?.format ?? 'bo3')
   const [drops, setDrops] = useState<string[]>(() => (seed?.drops ?? []).map((d) => (d === null ? '' : String(d))))
-  const late = Math.min(seed?.late ?? 0, Math.max(0, (int(playersText, 2, 20000) ?? 0) - 2))
+  const late = useMemo(() => seed?.late ?? [], [seed])
   const [dropRate, setDropRate] = useState(0)
   const [me, setMe] = useState<MyState>(seed?.me ?? { wins: 0, losses: 0, ties: 0 })
   const [winPct, setWinPct] = useState(50)

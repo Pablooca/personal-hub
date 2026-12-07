@@ -39,9 +39,10 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
     const rounds = new Int32Array(n) // without byes
     const met = new Int32Array(n)
     const gone = new Uint8Array(n) // 1 dropped · 2 did not reach phase two
-    // The last `late` players join after round 1 with that round lost.
+    // The last players are late registrations: `late[i]` of them join after round i + 1.
     const late = lateOf(cfg, n)
-    let active = Array.from({ length: n - late }, (_, i) => i)
+    let next = n - late.reduce((a, b) => a + b, 0)
+    let active = Array.from({ length: next }, (_, i) => i)
 
     for (let r = 1; r <= R; r++) {
       // Score groups, shuffled inside.
@@ -87,10 +88,13 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
       }
       if (cfg.phase && r === cfg.phase.rounds) for (const p of active) if (!gone[p] && pts[p] < cfg.phase.threshold) gone[p] = 2
       active = active.filter((p) => !gone[p])
-      if (r === 1 && late) {
-        // Late registrations join after round 1's drops; the lost round counts for their Win %.
-        for (let p = n - late; p < n; p++) rounds[p] = 1
-        active = active.concat(Array.from({ length: late }, (_, i) => n - late + i))
+      const joining = late[r - 1] ?? 0
+      if (joining) {
+        // They join after this round's drops; the rounds they lost count for their Win %.
+        const ids = Array.from({ length: joining }, (_, i) => next + i)
+        for (const p of ids) rounds[p] = r
+        active = active.concat(ids)
+        next += joining
       }
     }
 
