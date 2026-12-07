@@ -185,7 +185,7 @@ function TcgStats({ ms, wide, picked, onPick }: Scope) {
       >
         {matrix.cols.length ? (
           <>
-            <MatchupTable matrix={matrix} deckOf={deckOf} deckName={deckName} name={name} />
+            <MatchupGrid matrix={matrix} deckOf={deckOf} deckName={deckName} name={name} />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-2.5 text-xs text-muted">
               <Legend rate={15} label="Desfavorable" />
               <Legend rate={50} label="50 %" />
@@ -208,35 +208,51 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'worst', label: 'Peores primero' },
   { value: 'best', label: 'Mejores primero' },
 ]
-const SHOWN = 12
-/** On a phone only my most played decks get a column. */
-const PHONE_COLS = 3
-const phoneHide = (i: number) => (i >= PHONE_COLS ? 'max-sm:hidden' : '')
+/** About three rows on a wide screen (and on a phone); the rest behind "Ver todos". */
+const SHOWN = 24
+const PHONE_SHOWN = 12
 
 /**
- * Rival decks down the side (that list keeps growing), my decks across (few), so it never
- * needs horizontal scrolling: the total comes first and each of my decks gets a narrow column.
+ * One small tile per rival deck, coloured by my win rate, wrapping in as many columns as fit.
+ * My decks are a switch above instead of columns, and a tile opens its per-deck breakdown.
  */
-function MatchupTable({ matrix, deckOf, deckName, name }: { matrix: Matrix; deckOf: (id: string) => TcgDeck | undefined; deckName: (id: string) => string; name: (c: { id: string; name: string }) => string }) {
+function MatchupGrid({ matrix, deckOf, deckName, name }: { matrix: Matrix; deckOf: (id: string) => TcgDeck | undefined; deckName: (id: string) => string; name: (c: { id: string; name: string }) => string }) {
   const [sort, setSort] = useState<Sort>('played')
+  const [mine, setMine] = useState('')
+  const [open, setOpen] = useState<string | null>(null)
   const [all, setAll] = useState(false)
-  const mine = matrix.rows.length > 1 ? matrix.rows : []
-  const rivals = useMemo(() => {
-    const rate = (c: Matrix['cols'][number]) => winRate(c.total) ?? 50
-    const list = [...matrix.cols]
-    if (sort === 'worst') list.sort((a, b) => rate(a) - rate(b) || played(b.total) - played(a.total))
-    if (sort === 'best') list.sort((a, b) => rate(b) - rate(a) || played(b.total) - played(a.total))
+  const many = matrix.rows.length > 1
+  const row = many && mine ? matrix.rows.find((r) => r.deckId === mine) : undefined
+  const tiles = useMemo(() => {
+    const list = matrix.cols.flatMap((c) => {
+      const t = row ? row.cells.get(c.key) : c.total
+      return t ? [{ c, t }] : []
+    })
+    const rate = (x: { t: Tally }) => winRate(x.t) ?? 50
+    if (sort === 'played') list.sort((a, b) => played(b.t) - played(a.t))
+    if (sort === 'worst') list.sort((a, b) => rate(a) - rate(b) || played(b.t) - played(a.t))
+    if (sort === 'best') list.sort((a, b) => rate(b) - rate(a) || played(b.t) - played(a.t))
     return list
-  }, [matrix.cols, sort])
-  const shown = all ? rivals : rivals.slice(0, SHOWN)
+  }, [matrix.cols, row, sort])
+  const shown = all ? tiles : tiles.slice(0, SHOWN)
+  const detail = open ? matrix.cols.find((c) => c.key === open) : undefined
+
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
-        <span className="text-xs text-muted">
-          {matrix.cols.length} mazos rivales{mine.length ? ` · ${mine.length} mazos míos` : ''}
-          {mine.length > PHONE_COLS && <span className="sm:hidden"> (en el móvil, los {PHONE_COLS} más usados)</span>}
-        </span>
-        <select className="field h-8 w-auto py-0 text-xs" aria-label="Ordenar rivales" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+    <div className="space-y-3 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {many && (
+          <div className="flex min-w-0 basis-full flex-wrap gap-1.5 sm:basis-0 sm:flex-1" role="group" aria-label="Con qué mazo mío">
+            <DeckChip on={!mine} onClick={() => setMine('')} label="Todos mis mazos" t={undefined}>
+              Todos
+            </DeckChip>
+            {matrix.rows.map((r) => (
+              <DeckChip key={r.deckId} on={mine === r.deckId} onClick={() => setMine(mine === r.deckId ? '' : r.deckId)} label={`Solo con ${deckName(r.deckId)}`} t={r.total}>
+                <DeckIcons icons={deckOf(r.deckId)?.icons ?? []} size={22} label={deckName(r.deckId)} />
+              </DeckChip>
+            ))}
+          </div>
+        )}
+        <select className="field ml-auto h-8 w-auto py-0 text-xs" aria-label="Ordenar rivales" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
           {SORTS.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -244,59 +260,70 @@ function MatchupTable({ matrix, deckOf, deckName, name }: { matrix: Matrix; deck
           ))}
         </select>
       </div>
-      <table className="w-full table-fixed border-separate border-spacing-0.5 p-2 text-sm">
-        <thead>
-          <tr>
-            <th className="px-2 pb-1 text-left align-bottom text-xs font-medium text-muted">Rival</th>
-            <th className="w-16 pb-1 align-bottom text-xs font-medium text-muted sm:w-20">Total</th>
-            {mine.map((r, i) => (
-              <th key={r.deckId} className={cx('w-14 pb-1 align-bottom font-normal sm:w-20', phoneHide(i))}>
-                <span className="flex justify-center">
-                  <DeckIcons icons={deckOf(r.deckId)?.icons ?? []} size={28} label={`Con ${deckName(r.deckId)}`} />
-                </span>
-                <span className="sr-only">Con {deckName(r.deckId)}</span>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((c) => (
-            <tr key={c.key}>
-              <th className="px-1 py-1 text-left font-normal" scope="row">
-                <span className="flex min-w-0 items-center gap-2">
-                  <DeckIcons icons={c.icons} size={30} label={name(c)} />
-                  <span className="min-w-0 truncate" title={name(c)}>
-                    {name(c)}
+
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] gap-1 sm:grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] sm:gap-1.5">
+        {shown.map(({ c, t }, i) => {
+          const rate = winRate(t)
+          return (
+            <li key={c.key} className={!all && i >= PHONE_SHOWN ? 'max-sm:hidden' : undefined}>
+              <button
+                type="button"
+                aria-pressed={open === c.key}
+                onClick={() => setOpen(open === c.key ? null : c.key)}
+                className={cx('flex h-full w-full flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-center transition hover:ring-1 hover:ring-line-strong', open === c.key && 'ring-2 ring-accent')}
+                style={{ background: heat(rate) }}
+                title={`${name(c)}: ${recordText(t)} (${fmtRate(rate)})`}
+              >
+                <DeckIcons icons={c.icons} size={24} label={name(c)} />
+                <span className="w-full truncate text-[10px] leading-tight sm:text-[11px]">{name(c)}</span>
+                <span className="num text-sm leading-tight font-semibold">{fmtRate(rate)}</span>
+                <span className="num text-[10px] leading-tight text-muted">{recordText(t)}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+
+      {detail && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm" aria-live="polite">
+          <span className="flex items-center gap-2 font-medium">
+            <DeckIcons icons={detail.icons} size={24} label={name(detail)} /> {name(detail)}
+          </span>
+          <span className="num text-muted">
+            Total {recordText(detail.total)} · {fmtRate(winRate(detail.total))}
+          </span>
+          {many &&
+            matrix.rows.map((r) => {
+              const t = r.cells.get(detail.key)
+              return (
+                t && (
+                  <span key={r.deckId} className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5" style={{ background: heat(winRate(t)) }}>
+                    <DeckIcons icons={deckOf(r.deckId)?.icons ?? []} size={20} label={deckName(r.deckId)} />
+                    <span className="num text-xs">
+                      {recordText(t)} · {fmtRate(winRate(t))}
+                    </span>
                   </span>
-                </span>
-              </th>
-              <Cell t={c.total} title={`Total contra ${name(c)}`} bold />
-              {mine.map((r, i) => (
-                <Cell key={r.deckId} t={r.cells.get(c.key)} title={`${deckName(r.deckId)} contra ${name(c)}`} className={phoneHide(i)} />
-              ))}
-            </tr>
-          ))}
-          {mine.length > 0 && (
-            <tr>
-              <th className="px-2 py-1 text-left text-xs font-medium text-muted" scope="row">
-                Total de cada mazo
-              </th>
-              <td />
-              {mine.map((r, i) => (
-                <Cell key={r.deckId} t={r.total} title={`${deckName(r.deckId)}: total`} bold className={phoneHide(i)} />
-              ))}
-            </tr>
-          )}
-        </tbody>
-      </table>
-      {rivals.length > SHOWN && (
-        <div className="px-4 pb-3">
-          <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>
-            {all ? 'Ver menos' : `Ver los ${rivals.length} mazos rivales`}
-          </Button>
+                )
+              )
+            })}
         </div>
       )}
-    </>
+
+      {tiles.length > PHONE_SHOWN && (
+        <Button size="sm" variant="ghost" className={tiles.length <= SHOWN ? 'sm:hidden' : undefined} onClick={() => setAll(!all)}>
+          {all ? 'Ver menos' : `Ver los ${tiles.length} mazos rivales`}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function DeckChip({ on, onClick, label, t, children }: { on: boolean; onClick: () => void; label: string; t: Tally | undefined; children: ReactNode }) {
+  return (
+    <button type="button" aria-pressed={on} aria-label={label} title={label} onClick={onClick} className={cx('inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs transition', on ? 'border-accent bg-accent/10 font-medium' : 'border-line hover:bg-surface-2')}>
+      {children}
+      {t && <span className="num text-muted">{fmtRate(winRate(t))}</span>}
+    </button>
   )
 }
 
@@ -305,22 +332,6 @@ const Legend = ({ rate, label }: { rate: number; label: string }) => (
     <span className="size-3 rounded" style={{ background: heat(rate) }} /> {label}
   </span>
 )
-
-function Cell({ t, title, bold, className }: { t?: Tally; title: string; bold?: boolean; className?: string }) {
-  const rate = t ? winRate(t) : null
-  return (
-    <td className={cx('h-12 rounded-md text-center', className)} style={{ background: heat(rate) }} title={t && rate !== null ? `${title}: ${recordText(t)} (${fmtRate(rate)})` : `${title}: sin datos`}>
-      {t && rate !== null ? (
-        <>
-          <span className={cx('num block text-sm', bold ? 'font-bold' : 'font-semibold')}>{fmtRate(rate)}</span>
-          <span className="num block text-[10px]">{recordText(t)}</span>
-        </>
-      ) : (
-        <span className="text-faint">·</span>
-      )}
-    </td>
-  )
-}
 
 // ----------------------------------------------------------------------- VGC
 function VgcStats({ ms, wide, picked, onPick }: Scope) {
