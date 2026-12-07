@@ -4,6 +4,7 @@ import { Badge, Button, Empty, cx } from '../../components/ui'
 import { fromDateKey } from '../../lib/dates'
 import { fmtDate } from '../../lib/format'
 import { matchesOf, played, recordText, scored, swissRecord, tally, winRate } from '../../lib/pokemon/stats'
+import { isMultiPhase } from '../../lib/pokemon/phases'
 import { CATEGORY_LABELS, placementLabel } from '../../lib/pokemon/structure'
 import { parseTeam } from '../../lib/pokemon/team'
 import type { PokemonGame, TcgDeck, Tournament, TournamentStatus, VgcTeam } from '../../lib/types'
@@ -127,7 +128,7 @@ export function Tournaments({ game, initialId = null, onCalculator }: { game: Po
                         </span>
                       )}
                       <span>
-                        Suizo {FORMAT_LABEL[t.swiss_format]}
+                        {isMultiPhase(t) ? `Suizo en ${t.swiss_phases.length} fases (${t.swiss_phases.map((p) => `${p.rounds} ${FORMAT_LABEL[p.format]}`).join(' + ')})` : `Suizo ${FORMAT_LABEL[t.swiss_format]}`}
                         {t.has_top_cut && ` · Top Cut ${t.top_cut_format ? FORMAT_LABEL[t.top_cut_format] : 'sin definir'}`}
                       </span>
                     </div>

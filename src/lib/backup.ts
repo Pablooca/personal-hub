@@ -34,7 +34,7 @@ export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   collection_snapshots: ['id', 'date', 'total', 'cards', 'created_at'],
   vgc_teams: ['id', 'name', 'regulation', 'paste', 'notes', 'created_at'],
   tournaments: [
-    'id', 'game', 'name', 'date', 'mode', 'location', 'category', 'format', 'players', 'swiss_rounds', 'swiss_format', 'has_top_cut',
+    'id', 'game', 'name', 'date', 'mode', 'location', 'category', 'format', 'players', 'swiss_rounds', 'swiss_format', 'swiss_phases', 'has_top_cut',
     'top_cut_type', 'top_cut_size', 'top_cut_format', 'made_top_cut', 'deck_id', 'team_id', 'status', 'placement_bracket', 'placement', 'cp', 'notes', 'created_at',
   ],
   tournament_rounds: [

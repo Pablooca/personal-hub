@@ -1,5 +1,6 @@
 /** Match statistics for the Pokémon section. Pure functions over tournaments + rounds. */
 import type { MatchFormat, PokemonMatch, RoundGame, RoundPhase, RoundResult, Tournament, TournamentRound } from '../types'
+import { swissFormatOf } from './phases.ts'
 
 export interface Tally {
   w: number
@@ -38,7 +39,7 @@ export function decided(games: RoundGame[], f: MatchFormat) {
   return games.length >= maxGames(f) || ['win', 'loss'].some((r) => games.filter((g) => g.result === r).length >= need)
 }
 
-export const roundFormat = (t: Tournament, r: Pick<TournamentRound, 'phase'>): MatchFormat => (r.phase === 'top_cut' ? (t.top_cut_format ?? t.swiss_format) : t.swiss_format)
+export const roundFormat = (t: Tournament, r: Pick<TournamentRound, 'phase' | 'number'>): MatchFormat => (r.phase === 'top_cut' ? (t.top_cut_format ?? t.swiss_format) : swissFormatOf(t, r.number))
 
 export interface Match {
   /** Where it was played; a loose match has no mode and is its own "event". */

@@ -5,6 +5,7 @@ import { fromDateKey } from '../../lib/dates'
 import { capitalize, fmtDate } from '../../lib/format'
 import { asymmetricCap, CATEGORY_LABELS, bracketOf, cpForPlacement, cutRoundLabel, eventKind, placementLabel, structureFor } from '../../lib/pokemon/structure'
 import { type SimConfig } from '../../lib/pokemon/simulate'
+import { isMultiPhase, phaseOf, ruleText, standing, swissFormatOf, swissPhases, type PhaseSpan } from '../../lib/pokemon/phases'
 import { isFreeWin, recordText, roundFormat, swissRecord } from '../../lib/pokemon/stats'
 import type { MatchFormat, RoundPhase, Tournament, TournamentRound } from '../../lib/types'
 import { useData } from '../../state/data'
@@ -21,13 +22,16 @@ import { DeckIcons, FORMAT_LABEL, RESULT_STYLES, SpeciesSprite } from './parts'
 export function simFor(t: Tournament): SimConfig | null {
   if (!t.players || !t.swiss_rounds) return null
   const official = structureFor(t.game, eventKind(t.category, t.mode), t.players)
+  // The simulator models one cut after phase one: its points threshold.
+  const first = isMultiPhase(t) ? swissPhases(t)[0] : null
+  const phase = first ? (first.advance?.points ? { rounds: first.rounds!, threshold: first.advance.points } : null) : official?.phase && official.swiss === t.swiss_rounds ? official.phase : null
   return {
     players: t.players,
     rounds: t.swiss_rounds,
     tieRate: t.game === 'tcg' && t.swiss_format === 'bo3' ? 0.02 : 0,
     drops: [],
     dropRate: 0,
-    phase: official?.phase && official.swiss === t.swiss_rounds ? official.phase : null,
+    phase,
     topCut: t.has_top_cut ? (t.top_cut_size ?? 0) : 0,
     topCutType: t.top_cut_type,
     cap: asymmetricCap(t.game),
@@ -53,6 +57,10 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
   const deck = data.tcg_decks.find((d) => d.id === t.deck_id) ?? null
   const team = data.vgc_teams.find((d) => d.id === t.team_id) ?? null
   const swissDone = t.swiss_rounds !== null && swiss.length >= t.swiss_rounds
+  const phases = swissPhases(t)
+  const multi = phases.length > 1
+  /** My points at the end of a phase (or so far). */
+  const pointsAfter = (ph: PhaseSpan) => swissRecord(swiss.filter((r) => ph.to === null || r.number <= ph.to)).points
   const eliminated = cut.some((r) => r.result === 'loss')
 
   const cfg = useMemo(() => simFor(t), [t])
@@ -168,7 +176,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
       </div>
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Suizo" value={rec.rounds ? recordText(rec) : '—'} hint={`${rec.rounds}${t.swiss_rounds ? ` de ${t.swiss_rounds}` : ''} rondas · ${FORMAT_LABEL[t.swiss_format]}`} />
+        <Stat label="Suizo" value={rec.rounds ? recordText(rec) : '—'} hint={`${rec.rounds}${t.swiss_rounds ? ` de ${t.swiss_rounds}` : ''} rondas · ${multi ? `${phases.length} fases` : FORMAT_LABEL[t.swiss_format]}`} />
         <Stat label="Puntos" value={rec.points} hint={t.players ? `${t.players} inscritos` : 'Inscritos sin indicar'} />
         <Stat
           label="Top Cut"
@@ -180,23 +188,36 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-4">
-          <Card
-            title={`Fase suiza · ${FORMAT_LABEL[t.swiss_format]}`}
-            bodyClass="p-0"
-            action={
-              <Button size="sm" variant={swissDone ? 'secondary' : 'primary'} onClick={() => addRound('swiss')}>
-                <Plus className="size-3.5" /> Ronda {next(swiss)}
-              </Button>
-            }
-          >
-            {swiss.length ? (
-              <ul className="divide-y divide-line">{swiss.map(roundRow)}</ul>
-            ) : (
-              <div className="p-4">
-                <Empty>Aún no hay rondas. Añade la primera cuando empiece el torneo.</Empty>
-              </div>
-            )}
-          </Card>
+          {phases.map((ph) => {
+            const list = swiss.filter((r) => phaseOf(t, r.number).index === ph.index)
+            const current = phaseOf(t, next(swiss)).index === ph.index
+            const started = list.length > 0 || current
+            // A later phase I never reached is not worth a card once the event is over.
+            if (ph.index > 0 && !list.length && (t.status === 'finished' || t.status === 'dropped')) return null
+            return (
+              <Card
+                key={ph.index}
+                title={multi ? `Fase suiza ${ph.index + 1} · ${ph.rounds} rondas ${FORMAT_LABEL[ph.format]}` : `Fase suiza · ${FORMAT_LABEL[ph.format]}`}
+                bodyClass="p-0"
+                action={
+                  current && (
+                    <Button size="sm" variant={swissDone ? 'secondary' : 'primary'} onClick={() => addRound('swiss')}>
+                      <Plus className="size-3.5" /> Ronda {next(swiss)}
+                    </Button>
+                  )
+                }
+              >
+                {list.length ? (
+                  <ul className="divide-y divide-line">{list.map(roundRow)}</ul>
+                ) : (
+                  <div className="p-4">
+                    <Empty>{ph.index === 0 ? 'Aún no hay rondas. Añade la primera cuando empiece el torneo.' : started ? 'Empieza esta fase con la siguiente ronda.' : `Empieza en la ronda ${ph.from}.`}</Empty>
+                  </div>
+                )}
+                {ph.advance && (ph.index === 0 || list.length > 0 || current) && <AdvanceNote phase={ph} last={ph.index === phases.length - 1} points={pointsAfter(ph)} remaining={ph.to === null ? null : Math.max(0, ph.to - Math.max(ph.from - 1, ...list.map((r) => r.number)))} />}
+              </Card>
+            )
+          })}
 
           {swiss.some((r) => r.result !== 'bye') && <RivalsCard tournament={t} rounds={swiss} />}
 
@@ -242,7 +263,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
         </div>
 
         <aside className="min-w-0">
-          {(t.status === 'in_progress' || t.status === 'planned') && <RoundTimer id={t.id} format={cut.length || t.made_top_cut ? (t.top_cut_format ?? t.swiss_format) : t.swiss_format} />}
+          {(t.status === 'in_progress' || t.status === 'planned') && <RoundTimer id={t.id} format={cut.length || t.made_top_cut ? (t.top_cut_format ?? t.swiss_format) : swissFormatOf(t, next(swiss))} />}
           <Card title="Posibilidades">
             {cfg ? (
               <ChancesCard tournament={t} cfg={cfg} swiss={swiss} cut={cut} />
@@ -265,6 +286,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
                     topCutType: t.top_cut_type,
                     format: t.swiss_format,
                     me: { wins: rec.w, losses: rec.l, ties: rec.t },
+                    phase: multi ? (cfg?.phase ?? null) : undefined,
                   })
                 }
               >
@@ -332,6 +354,36 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
         </Modal>
       )}
     </>
+  )
+}
+
+/** The advancement rule of a phase and where my points leave me. `remaining` = rounds of the phase still to play. */
+function AdvanceNote({ phase, last, points, remaining }: { phase: PhaseSpan; last: boolean; points: number; remaining: number | null }) {
+  const rule = phase.advance!
+  const s = standing(rule, points)
+  const missing = rule.points !== null ? rule.points - points : null
+  const wins = missing !== null ? Math.ceil(missing / 3) : null
+  const reachable = wins !== null && (remaining === null || wins <= remaining)
+  return (
+    <p className="border-t border-line px-4 py-2.5 text-xs text-muted">
+      {last ? 'Al Top Cut' : 'A la siguiente fase'} pasan quienes tengan {ruleText(rule)}.{' '}
+      {s === 'in' ? (
+        <span className="font-medium text-emerald-700 dark:text-emerald-400">Con {points} puntos estás dentro.</span>
+      ) : s === 'maybe' && missing !== null && missing <= 0 ? (
+        <span className="font-medium">Tienes {points} puntos: entras si no hay más de {rule.max} por encima.</span>
+      ) : remaining === 0 ? (
+        <span className="font-medium">{s === 'out' ? `Te quedaste a ${missing} puntos.` : `Terminaste con ${points} puntos${rule.top ? `: entras solo si quedas en el top ${rule.top}` : ''}.`}</span>
+      ) : wins !== null && reachable ? (
+        <span>
+          Llevas {points}: te faltan {missing} ({wins} {wins === 1 ? 'victoria' : 'victorias'}
+          {remaining !== null && ` en ${remaining} ${remaining === 1 ? 'ronda' : 'rondas'}`}).
+        </span>
+      ) : wins !== null ? (
+        <span className="font-medium">Ya no llegas a {rule.points} puntos{rule.top ? `: dependes de quedar en el top ${rule.top}` : ''}.</span>
+      ) : (
+        <span>Llevas {points} puntos.</span>
+      )}
+    </p>
   )
 }
 

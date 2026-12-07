@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Dataset, TableName, Tables } from '../lib/types'
+import type { Dataset, TableName, Tables, Tournament } from '../lib/types'
 import { TABLES, cascadeRemove, completeDataset, emptyDataset } from './dataset.ts'
 import { buildDemoDataset } from './demoSeed'
 
@@ -188,6 +188,11 @@ function normalise<K extends TableName>(table: K, row: Tables[K]): Tables[K] {
   if (table === 'step_logs') {
     const s = row as Tables['step_logs']
     return { ...s, steps: Number(s.steps), distance_km: num(s.distance_km) } as Tables[K]
+  }
+  if (table === 'tournaments') {
+    const r = row as unknown as Tournament
+    // Missing in rows saved before multi-phase Swiss existed.
+    return { ...r, swiss_phases: Array.isArray(r.swiss_phases) ? r.swiss_phases : [] } as unknown as Tables[K]
   }
   if (table === 'race_goals' || table === 'run_plan' || table === 'runs') {
     const r = row as Tables['runs']

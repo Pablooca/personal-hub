@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Wand2 } from 'lucide-react'
+import { Plus, Trash2, Wand2 } from 'lucide-react'
 import { Button, Field, Modal, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import { uid } from '../../lib/format'
 import { CATEGORY_LABELS, MIN_PLAYERS, PLACEMENT_BRACKETS, bracketLabel, bracketOf, bracketRange, cpForPlacement, eventKind, structureFor } from '../../lib/pokemon/structure'
-import { TOURNAMENT_CATEGORIES, TOURNAMENT_STATUSES, type MatchFormat, type PokemonGame, type Tournament, type TournamentCategory } from '../../lib/types'
+import { cleanPhases, ruleText, totalRounds } from '../../lib/pokemon/phases'
+import { TOURNAMENT_CATEGORIES, TOURNAMENT_STATUSES, type MatchFormat, type PokemonGame, type SwissPhase, type Tournament, type TournamentCategory } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import { META } from './data'
@@ -39,6 +40,75 @@ export function TopCutFormatQuestion({ value, onChange, swiss, category, invalid
             ? 'Lo habitual online: suizas a BO1 y Top Cut a BO3. Confírmalo con la organización.'
             : 'Confírmalo con la organización antes de empezar.'}
       </p>
+    </div>
+  )
+}
+
+/** A phase as typed in the form (numbers as text). */
+interface PhaseDraft {
+  rounds: string
+  format: MatchFormat
+  points: string
+  top: string
+  max: string
+}
+const str = (n: number | null | undefined) => (n == null ? '' : String(n))
+const toDraft = (p: SwissPhase): PhaseDraft => ({ rounds: String(p.rounds), format: p.format, points: str(p.advance?.points), top: str(p.advance?.top), max: str(p.advance?.max) })
+const fromDrafts = (list: PhaseDraft[]): SwissPhase[] =>
+  cleanPhases(list.map((d) => ({ rounds: num(d.rounds) ?? 0, format: d.format, advance: { points: num(d.points), top: num(d.top), max: num(d.max) } })))
+
+/** Multi-phase Swiss: rounds, format and who advances, phase by phase. */
+function PhasesEditor({ value, onChange, hasCut }: { value: PhaseDraft[]; onChange: (v: PhaseDraft[]) => void; hasCut: boolean }) {
+  const set = (i: number, patch: Partial<PhaseDraft>) => onChange(value.map((p, j) => (j === i ? { ...p, ...patch } : p)))
+  return (
+    <div className="space-y-3">
+      {value.map((p, i) => {
+        const last = i === value.length - 1
+        const rule = fromDrafts([{ ...p, rounds: '1' }])[0]?.advance
+        return (
+          <div key={i} className="space-y-3 rounded-lg border border-line p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold">Fase suiza {i + 1}</span>
+              {value.length > 2 && (
+                <Button type="button" size="icon" variant="ghost" aria-label={`Quitar la fase ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))}>
+                  <Trash2 className="size-3.5" />
+                </Button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Rondas">
+                <input className="field num" inputMode="numeric" value={p.rounds} onChange={(e) => set(i, { rounds: e.target.value })} placeholder="8" />
+              </Field>
+              <div>
+                <span className="label">Formato</span>
+                <Choice<MatchFormat> label={`Formato de la fase ${i + 1}`} value={p.format} onChange={(v) => set(i, { format: v })} options={[{ value: 'bo1', label: 'BO1' }, { value: 'bo3', label: 'BO3' }]} />
+              </div>
+            </div>
+            {(!last || hasCut) && (
+              <>
+                <p className="text-xs font-medium text-muted">{last ? 'Pasan al Top Cut' : `Pasan a la fase ${i + 2}`}</p>
+                <div className="grid grid-cols-3 gap-3">
+                  <Field label="Puntos ≥">
+                    <input className="field num" inputMode="numeric" value={p.points} onChange={(e) => set(i, { points: e.target.value })} placeholder="16" />
+                  </Field>
+                  <Field label="Máximo">
+                    <input className="field num" inputMode="numeric" value={p.max} onChange={(e) => set(i, { max: e.target.value })} placeholder="—" />
+                  </Field>
+                  <Field label="O el top">
+                    <input className="field num" inputMode="numeric" value={p.top} onChange={(e) => set(i, { top: e.target.value })} placeholder="8" />
+                  </Field>
+                </div>
+                <p className="text-xs text-muted">{rule ? `Pasan quienes tengan ${ruleText(rule)}.` : 'Sin regla: indica los puntos, el top o ambos («lo que sea mayor»).'}</p>
+              </>
+            )}
+          </div>
+        )
+      })}
+      {value.length < 5 && (
+        <Button type="button" size="sm" onClick={() => onChange([...value, { rounds: '', format: value[value.length - 1]?.format ?? 'bo1', points: '', top: '', max: '' }])}>
+          <Plus className="size-3.5" /> Añadir fase
+        </Button>
+      )}
     </div>
   )
 }
@@ -96,6 +166,7 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
     players: tournament?.players?.toString() ?? '',
     swiss_rounds: tournament?.swiss_rounds?.toString() ?? '',
     swiss_format: tournament?.swiss_format ?? ('bo3' as MatchFormat),
+    phases: (tournament?.swiss_phases ?? []).length > 1 ? tournament!.swiss_phases.map(toDraft) : ([] as PhaseDraft[]),
     has_top_cut: tournament?.has_top_cut ?? false,
     top_cut_type: tournament?.top_cut_type ?? ('standard' as Tournament['top_cut_type']),
     top_cut_size: tournament?.top_cut_size?.toString() ?? '8',
@@ -116,6 +187,23 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
   const cpRange = cpForPlacement(f.category, f.bracket, num(f.placement) || null, players)
   const suggestedCp = cpRange && cpRange.min === cpRange.max ? cpRange.min : null
   const needsFormat = f.has_top_cut && !f.top_cut_format
+  const multi = f.phases.length > 1
+  const phases = multi ? fromDrafts(f.phases) : []
+  const badPhases = multi && phases.length < 2
+
+  function setMulti(on: boolean) {
+    if (on === multi) return
+    if (!on) return setF((x) => ({ ...x, phases: [], swiss_rounds: String(totalRounds(phases) || x.swiss_rounds), swiss_format: x.phases[0]?.format ?? x.swiss_format }))
+    const total = num(f.swiss_rounds)
+    const first = total && total > 3 ? Math.ceil(total * 0.7) : null
+    setF((x) => ({
+      ...x,
+      phases: [
+        { rounds: str(first), format: x.swiss_format, points: '', top: '', max: '' },
+        { rounds: first && total ? String(total - first) : '', format: x.swiss_format, points: '', top: '', max: '' },
+      ],
+    }))
+  }
 
   function setMode(mode: Tournament['mode']) {
     setF((x) => ({
@@ -130,6 +218,12 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
     setF((x) => ({
       ...x,
       swiss_rounds: String(official.swiss),
+      phases: official.phase
+        ? [
+            { rounds: String(official.phase.rounds), format: x.phases[0]?.format ?? x.swiss_format, points: String(official.phase.threshold), top: '', max: '' },
+            { rounds: String(official.swiss - official.phase.rounds), format: x.phases[1]?.format ?? x.swiss_format, points: '', top: '', max: '' },
+          ]
+        : [],
       has_top_cut: official.topCut > 0,
       top_cut_size: official.topCut ? String(official.topCut) : x.top_cut_size,
       top_cut_type: official.topCutType,
@@ -140,6 +234,7 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
     setTried(true)
     if (!f.name.trim()) return toast('error', 'Ponle un nombre al torneo.')
     if (needsFormat) return toast('error', 'Indica si el Top Cut se juega a BO1 o a BO3.')
+    if (badPhases) return toast('error', 'Indica las rondas de cada fase suiza.')
     const row = {
       game: f.game,
       name: f.name.trim(),
@@ -149,8 +244,10 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
       category: f.category,
       format: f.format.trim(),
       players: players && players >= 2 ? players : null,
-      swiss_rounds: num(f.swiss_rounds) || null,
-      swiss_format: f.swiss_format,
+      swiss_rounds: multi ? totalRounds(phases) : num(f.swiss_rounds) || null,
+      swiss_format: multi ? phases[0].format : f.swiss_format,
+      // Only sent when it matters, so tournaments still save before the column exists.
+      ...(multi || (tournament?.swiss_phases ?? []).length ? { swiss_phases: phases } : {}),
       has_top_cut: f.has_top_cut,
       top_cut_type: f.top_cut_type,
       top_cut_size: f.has_top_cut ? num(f.top_cut_size) : null,
@@ -168,7 +265,7 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
     if (tournament) await update('tournaments', tournament.id, row)
     else {
       const id = uid()
-      const saved = create('tournaments', { ...row, id })
+      const saved = create('tournaments', { ...row, id } as typeof row & { id: string; swiss_phases: SwissPhase[] })
       onCreated?.(id)
       await saved
     }
@@ -283,7 +380,11 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
               <input className="field num" inputMode="numeric" value={f.players} onChange={(e) => set('players', e.target.value)} placeholder="N" />
             </Field>
             <Field label="Rondas suizas">
-              <input className="field num" inputMode="numeric" value={f.swiss_rounds} onChange={(e) => set('swiss_rounds', e.target.value)} placeholder="—" />
+              {multi ? (
+                <input className="field num" value={totalRounds(phases) || '—'} readOnly aria-describedby="phases-total" />
+              ) : (
+                <input className="field num" inputMode="numeric" value={f.swiss_rounds} onChange={(e) => set('swiss_rounds', e.target.value)} placeholder="—" />
+              )}
             </Field>
           </div>
           {official && (
@@ -307,16 +408,37 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
             </div>
           )}
           <div>
-            <span className="label">Formato de las rondas suizas</span>
-            <Choice<MatchFormat> label="Formato de las rondas suizas" value={f.swiss_format} onChange={(v) => set('swiss_format', v)} options={[{ value: 'bo1', label: 'BO1' }, { value: 'bo3', label: 'BO3' }]} />
+            <span className="label">Fases suizas</span>
+            <Choice<'one' | 'many'>
+              label="Fases suizas"
+              value={multi ? 'many' : 'one'}
+              onChange={(v) => setMulti(v === 'many')}
+              options={[
+                { value: 'one', label: 'Una fase', hint: 'Lo habitual' },
+                { value: 'many', label: 'Varias fases', hint: 'Con corte entre fases' },
+              ]}
+            />
           </div>
+          {multi ? (
+            <>
+              <PhasesEditor value={f.phases} onChange={(v) => set('phases', v)} hasCut={f.has_top_cut} />
+              <p id="phases-total" className="text-xs text-muted">
+                Las rondas se numeran seguidas: {fromDrafts(f.phases).map((_, i, l) => `fase ${i + 1}, rondas ${totalRounds(l.slice(0, i)) + 1}–${totalRounds(l.slice(0, i + 1))}`).join(' · ') || '—'}.
+              </p>
+            </>
+          ) : (
+            <div>
+              <span className="label">Formato de las rondas suizas</span>
+              <Choice<MatchFormat> label="Formato de las rondas suizas" value={f.swiss_format} onChange={(v) => set('swiss_format', v)} options={[{ value: 'bo1', label: 'BO1' }, { value: 'bo3', label: 'BO3' }]} />
+            </div>
+          )}
           <div>
             <span className="label">¿Hay Top Cut?</span>
             <Choice<'yes' | 'no'> label="¿Hay Top Cut?" value={f.has_top_cut ? 'yes' : 'no'} onChange={(v) => set('has_top_cut', v === 'yes')} options={[{ value: 'no', label: 'Solo suizo' }, { value: 'yes', label: 'Suizo + Top Cut' }]} />
           </div>
           {f.has_top_cut && (
             <div className="space-y-4 rounded-lg border border-line p-3">
-              <TopCutFormatQuestion value={f.top_cut_format} onChange={(v) => set('top_cut_format', v)} swiss={f.swiss_format} category={f.category} invalid={tried && needsFormat} />
+              <TopCutFormatQuestion value={f.top_cut_format} onChange={(v) => set('top_cut_format', v)} swiss={multi ? f.phases[0].format : f.swiss_format} category={f.category} invalid={tried && needsFormat} />
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Tamaño">
                   <select className="field" value={f.top_cut_size} onChange={(e) => set('top_cut_size', e.target.value)}>

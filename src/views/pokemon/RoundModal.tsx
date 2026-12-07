@@ -2,7 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ClipboardPaste, Plus, Search, Trash2, X } from 'lucide-react'
 import { Button, Field, Modal, cx } from '../../components/ui'
 import { cutRoundLabel } from '../../lib/pokemon/structure'
-import { decided, isFreeWin, maxGames, resultFromGames, rivalKey, scored } from '../../lib/pokemon/stats'
+import { isMultiPhase, phaseOf } from '../../lib/pokemon/phases'
+import { decided, isFreeWin, maxGames, resultFromGames, rivalKey, roundFormat, scored } from '../../lib/pokemon/stats'
 import { NATURES, natureLabel, natureOf, parseTeam } from '../../lib/pokemon/team'
 import type { MatchFormat, RivalPokemon, RoundGame, RoundPhase, RoundResult, Tournament, TournamentRound, VgcTeam } from '../../lib/types'
 import { useData } from '../../state/data'
@@ -125,7 +126,7 @@ export function RoundModal({
   const { create, update, remove } = useData()
   const champions = useChampions()
   const tcg = t.game === 'tcg'
-  const format: MatchFormat = phase === 'top_cut' ? (t.top_cut_format ?? t.swiss_format) : t.swiss_format
+  const format: MatchFormat = roundFormat(t, { phase, number })
 
   const [games, setGames] = useState<RoundGame[]>(round?.games ?? [])
   const [result, setResult] = useState<RoundResult | null>(round?.result ?? null)
@@ -183,7 +184,7 @@ export function RoundModal({
     else await create('tournament_rounds', { ...row, opponent_record: null })
   }
 
-  const title = phase === 'swiss' ? `Ronda ${number}` : cutRoundLabel(t.top_cut_size, number)
+  const title = phase === 'swiss' ? `Ronda ${number}${isMultiPhase(t) ? ` · Fase ${phaseOf(t, number).index + 1}` : ''}` : cutRoundLabel(t.top_cut_size, number)
 
   return (
     <Modal

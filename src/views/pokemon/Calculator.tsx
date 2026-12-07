@@ -18,6 +18,8 @@ export interface CalcSeed {
   topCutType: TopCutType
   format: MatchFormat
   me: MyState
+  /** The tournament's own cut after phase one, if it has several Swiss phases. */
+  phase?: { rounds: number; threshold: number } | null
 }
 
 const KINDS: { value: EventKind; label: string }[] = [
@@ -59,7 +61,7 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
   const rounds = int(roundsText, 1, 20) ?? official?.swiss ?? 0
   const tieRate = game === 'tcg' && format === 'bo3' ? 0.02 : 0
   const [type, size] = cut === 'official' ? [official?.topCutType ?? 'standard', official?.topCut ?? 0] : cut === '0' ? (['standard', 0] as const) : ([cut.split('-')[0] as TopCutType, Number(cut.split('-')[1])] as const)
-  const phase = official?.phase && rounds === official.swiss ? official.phase : null
+  const phase = seed?.phase && rounds === seed.rounds ? seed.phase : official?.phase && rounds === official.swiss ? official.phase : null
   const playedRounds = Math.min(rounds, me.wins + me.losses + me.ties)
   const knownDrops = useMemo(() => {
     // A blank field means "nothing known": rounds after the last filled one use the estimate.

@@ -512,6 +512,24 @@ export type RoundResult = (typeof ROUND_RESULTS)[number]
 export type RoundPhase = 'swiss' | 'top_cut'
 export type TopCutType = 'standard' | 'asymmetric'
 
+/**
+ * Who goes on after a Swiss phase: "players with `points` or more (max `max`) OR the top `top`,
+ * whichever is higher". Any part may be missing.
+ */
+export interface AdvanceRule {
+  points: number | null
+  top: number | null
+  max: number | null
+}
+
+/** One Swiss phase of a multi-phase event (e.g. 8 rounds BO1, then 3 more for those with 16+ points). */
+export interface SwissPhase {
+  rounds: number
+  format: MatchFormat
+  /** Who advances to the next phase (or to the top cut, after the last one). */
+  advance: AdvanceRule | null
+}
+
 export interface TcgDeck {
   id: string
   user_id?: string
@@ -628,6 +646,8 @@ export interface Tournament {
   players: number | null
   swiss_rounds: number | null
   swiss_format: MatchFormat
+  /** Empty = a single Swiss phase of `swiss_rounds` at `swiss_format`. */
+  swiss_phases: SwissPhase[]
   has_top_cut: boolean
   top_cut_type: TopCutType
   top_cut_size: number | null

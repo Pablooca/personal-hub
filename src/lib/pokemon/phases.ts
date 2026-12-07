@@ -1,0 +1,80 @@
+/** Multi-phase Swiss: which phase a round belongs to, who advances, and how to say it. Pure. */
+import type { AdvanceRule, MatchFormat, SwissPhase, Tournament } from '../types'
+
+export interface PhaseSpan extends Omit<SwissPhase, 'rounds'> {
+  index: number
+  /** null = unknown length (single phase without a set number of rounds). */
+  rounds: number | null
+  /** First and last round number (1-based, continuous across phases). */
+  from: number
+  to: number | null
+}
+
+/** The Swiss phases of a tournament; a plain tournament is one phase. */
+export function swissPhases(t: Pick<Tournament, 'swiss_phases' | 'swiss_rounds' | 'swiss_format'>): PhaseSpan[] {
+  const list = t.swiss_phases ?? []
+  if (list.length < 2) {
+    const one = list[0]
+    const rounds = one?.rounds ?? t.swiss_rounds
+    return [{ index: 0, rounds, format: one?.format ?? t.swiss_format, advance: one?.advance ?? null, from: 1, to: rounds }]
+  }
+  let from = 1
+  return list.map((p, index) => {
+    const span = { ...p, index, from, to: from + p.rounds - 1 }
+    from += p.rounds
+    return span
+  })
+}
+
+export const isMultiPhase = (t: Pick<Tournament, 'swiss_phases'>) => (t.swiss_phases?.length ?? 0) > 1
+
+/** Phase of Swiss round `number`; rounds past the end belong to the last phase. */
+export function phaseOf(t: Pick<Tournament, 'swiss_phases' | 'swiss_rounds' | 'swiss_format'>, number: number): PhaseSpan {
+  const list = swissPhases(t)
+  return list.find((p) => p.to === null || number <= p.to) ?? list[list.length - 1]
+}
+
+export const swissFormatOf = (t: Pick<Tournament, 'swiss_phases' | 'swiss_rounds' | 'swiss_format'>, number: number): MatchFormat => phaseOf(t, number).format
+
+export const totalRounds = (phases: readonly Pick<SwissPhase, 'rounds'>[]) => phases.reduce((a, p) => a + p.rounds, 0)
+
+/** How many players advance: "points or more (max M) OR top N, whichever is higher". `standings` = points of every player still in. */
+export function advancing(rule: AdvanceRule, standings: readonly number[]): number {
+  const byPoints = rule.points === null ? 0 : Math.min(standings.filter((p) => p >= rule.points!).length, rule.max ?? Infinity)
+  return Math.min(standings.length, Math.max(byPoints, rule.top ?? 0))
+}
+
+/**
+ * Where my points leave me against a rule:
+ *  - 'in': the points alone qualify (and no cap can leave me out),
+ *  - 'maybe': it depends on the rest (the top N, or the cap on the points),
+ *  - 'out': nothing in the rule can include me — only when it is points-only.
+ */
+export function standing(rule: AdvanceRule, points: number): 'in' | 'maybe' | 'out' {
+  if (rule.points !== null && points >= rule.points) return rule.max === null ? 'in' : 'maybe'
+  if (rule.top !== null) return 'maybe'
+  return rule.points === null ? 'maybe' : 'out'
+}
+
+/** "16 puntos o más, o el top 8 (lo que sea mayor)", "24 puntos o más (máx. 8), o el top 8…", "el top 8". */
+export function ruleText(rule: AdvanceRule): string {
+  const pts = rule.points !== null ? `${rule.points} puntos o más${rule.max !== null ? ` (máx. ${rule.max})` : ''}` : ''
+  const top = rule.top !== null ? `el top ${rule.top}` : ''
+  if (pts && top) return `${pts}, o ${top} si son más`
+  return pts || top
+}
+
+export const emptyRule = (): AdvanceRule => ({ points: null, top: null, max: null })
+export const hasRule = (r: AdvanceRule | null): r is AdvanceRule => r !== null && (r.points !== null || r.top !== null)
+
+/** Rule-preserving cleanup before saving: positive integers only, no empty rules, at most 5 phases. */
+export function cleanPhases(list: readonly SwissPhase[]): SwissPhase[] {
+  const int = (n: number | null) => (n === null || !Number.isFinite(n) || n <= 0 ? null : Math.floor(n))
+  return list
+    .slice(0, 5)
+    .filter((p) => int(p.rounds))
+    .map((p) => {
+      const advance = p.advance && { points: int(p.advance.points), top: int(p.advance.top), max: int(p.advance.max) }
+      return { rounds: int(p.rounds)!, format: p.format, advance: hasRule(advance) ? advance : null }
+    })
+}

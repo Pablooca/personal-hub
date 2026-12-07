@@ -229,10 +229,13 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut }: { tournament: To
           </p>
         </div>
       )}
-      <div className={cx(bestCut && 'mt-4')}>
-        <div className="eyebrow mb-1">Puesto final del torneo</div>
-        <Rows rows={KS.map((k) => ({ label: k === 2 ? `Top 2 (${bestCut ? 'final' : bracketLabel(2).toLowerCase()})` : `Top ${k}`, value: res.final.get(k)! }))} />
-      </div>
+      {/* With a top cut the final place is decided in the bracket: during the Swiss only the cut matters. */}
+      {!bestCut && (
+        <div>
+          <div className="eyebrow mb-1">Puesto final del torneo</div>
+          <Rows rows={KS.map((k) => ({ label: k === 2 ? `Top 2 (${bracketLabel(2).toLowerCase()})` : `Top ${k}`, value: res.final.get(k)! }))} />
+        </div>
+      )}
       {bestCut && (
         <div className="mt-4">
           <div className="eyebrow mb-1">Clasificación tras el suizo</div>
