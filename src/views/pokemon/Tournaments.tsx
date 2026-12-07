@@ -3,7 +3,7 @@ import { CalendarDays, Globe, MapPin, Plus, Trophy, Users } from 'lucide-react'
 import { Badge, Button, Empty, cx } from '../../components/ui'
 import { fromDateKey } from '../../lib/dates'
 import { fmtDate } from '../../lib/format'
-import { matchesOf, played, recordText, scored, swissRecord, tally, winRate } from '../../lib/pokemon/stats'
+import { fieldSize, matchesOf, played, recordText, scored, swissRecord, tally, winRate } from '../../lib/pokemon/stats'
 import { isMultiPhase } from '../../lib/pokemon/phases'
 import { CATEGORY_LABELS, placementLabel } from '../../lib/pokemon/structure'
 import { parseTeam } from '../../lib/pokemon/team'
@@ -124,7 +124,7 @@ export function Tournaments({ game, initialId = null, onCalculator }: { game: Po
                       <span>{CATEGORY_LABELS[t.category]}</span>
                       {t.players && (
                         <span className="inline-flex items-center gap-1">
-                          <Users className="size-3.5" /> {t.players}
+                          <Users className="size-3.5" /> {fieldSize(t)}
                         </span>
                       )}
                       <span>

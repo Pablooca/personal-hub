@@ -125,3 +125,18 @@ test('fast enough for a Regional', () => {
   chances(c, simulateField(c), won(3), opts)
   assert.ok(performance.now() - t < 4000)
 })
+
+test('late registrations join after round 1 with that round lost', () => {
+  // 62 full tables + 1 bye in round 1, then 17 late players with a loss.
+  const late: SimConfig = { ...cfg, players: 142, late: 17, rounds: 3, topCut: 0, drops: [4] }
+  const field = simulateField(late, 40)
+  for (const s of field) assert.equal(s.count.reduce((a, b) => a + b, 0), 138)
+  // Nobody late can be 3-0: the unbeaten come from the 125 of round 1 (≈ 125 / 8).
+  const unbeaten = field.reduce((a, s) => a + s.count[9], 0) / field.length
+  assert.ok(unbeaten < 17.2, String(unbeaten))
+  const swiss = simulateSwiss(late)
+  near(swiss.lines.find((l) => l.points === 9)!.players, unbeaten, 0.8)
+  near(swiss.active, 138, 0.01)
+  // Their lost round lowers the Win % of whoever faces them: every Op Win % stays valid.
+  assert.ok(field.every((s) => s.owp.every((l) => l.every((x) => x >= 0.25 && x <= 1))))
+})

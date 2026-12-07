@@ -6,7 +6,7 @@ import { capitalize, fmtDate } from '../../lib/format'
 import { asymmetricCap, CATEGORY_LABELS, bracketOf, cpForPlacement, cutRoundLabel, eventKind, placementLabel, structureFor } from '../../lib/pokemon/structure'
 import { type SimConfig } from '../../lib/pokemon/simulate'
 import { isMultiPhase, phaseOf, ruleText, standing, swissFormatOf, swissPhases, type PhaseSpan } from '../../lib/pokemon/phases'
-import { isFreeWin, recordText, roundFormat, swissRecord } from '../../lib/pokemon/stats'
+import { fieldSize, isFreeWin, knownDrops, recordText, roundFormat, swissRecord } from '../../lib/pokemon/stats'
 import type { MatchFormat, RoundPhase, Tournament, TournamentRound } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
@@ -20,16 +20,18 @@ import { DeckIcons, FORMAT_LABEL, RESULT_STYLES, SpeciesSprite } from './parts'
 
 /** Simulator settings that match a tournament. */
 export function simFor(t: Tournament): SimConfig | null {
-  if (!t.players || !t.swiss_rounds) return null
-  const official = structureFor(t.game, eventKind(t.category, t.mode), t.players)
+  const players = fieldSize(t)
+  if (!players || !t.swiss_rounds) return null
+  const official = structureFor(t.game, eventKind(t.category, t.mode), t.players ?? players)
   // The simulator models one cut after phase one: its points threshold.
   const first = isMultiPhase(t) ? swissPhases(t)[0] : null
   const phase = first ? (first.advance?.points ? { rounds: first.rounds!, threshold: first.advance.points } : null) : official?.phase && official.swiss === t.swiss_rounds ? official.phase : null
   return {
-    players: t.players,
+    players,
+    late: t.late_players ?? 0,
     rounds: t.swiss_rounds,
     tieRate: t.game === 'tcg' && t.swiss_format === 'bo3' ? 0.02 : 0,
-    drops: [],
+    drops: knownDrops(t.round_drops),
     dropRate: 0,
     phase,
     topCut: t.has_top_cut ? (t.top_cut_size ?? 0) : 0,
@@ -58,6 +60,8 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
   const team = data.vgc_teams.find((d) => d.id === t.team_id) ?? null
   const swissDone = t.swiss_rounds !== null && swiss.length >= t.swiss_rounds
   const phases = swissPhases(t)
+  // Still playing: everyone, minus the drops noted (a phase cut is not counted here).
+  const left = t.players ? fieldSize(t)! - knownDrops(t.round_drops).reduce((a, b) => a + b, 0) : null
   const multi = phases.length > 1
   /** My points at the end of a phase (or so far). */
   const pointsAfter = (ph: PhaseSpan) => swissRecord(swiss.filter((r) => ph.to === null || r.number <= ph.to)).points
@@ -177,7 +181,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Suizo" value={rec.rounds ? recordText(rec) : '—'} hint={`${rec.rounds}${t.swiss_rounds ? ` de ${t.swiss_rounds}` : ''} rondas · ${multi ? `${phases.length} fases` : FORMAT_LABEL[t.swiss_format]}`} />
-        <Stat label="Puntos" value={rec.points} hint={t.players ? `${t.players} inscritos` : 'Inscritos sin indicar'} />
+        <Stat label="Puntos" value={rec.points} hint={t.players ? `${t.players}${t.late_players ? ` + ${t.late_players} tarde` : ''} inscritos${left !== null && left !== fieldSize(t) ? ` · quedan ${left}` : ''}` : 'Inscritos sin indicar'} />
         <Stat
           label="Top Cut"
           value={t.has_top_cut ? (t.top_cut_format ? FORMAT_LABEL[t.top_cut_format] : '¿BO1 o BO3?') : 'No'}
@@ -280,7 +284,9 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
                     name: t.name,
                     game: t.game,
                     kind: eventKind(t.category, t.mode),
-                    players: t.players!,
+                    players: fieldSize(t)!,
+                    late: t.late_players ?? 0,
+                    drops: t.round_drops ?? [],
                     rounds: t.swiss_rounds,
                     topCut: t.has_top_cut ? t.top_cut_size : 0,
                     topCutType: t.top_cut_type,
@@ -429,7 +435,7 @@ function FinishModal({ tournament: t, onClose }: { tournament: Tournament; onClo
   const [cp, setCp] = useState(t.cp?.toString() ?? '')
   const [dropped, setDropped] = useState(t.status === 'dropped')
   const place = Number(placement) > 0 ? Math.floor(Number(placement)) : null
-  const range = cpForPlacement(t.category, bracket, place, t.players)
+  const range = cpForPlacement(t.category, bracket, place, fieldSize(t))
   const auto = range && range.min === range.max ? range.min : null
   return (
     <Modal
@@ -471,7 +477,7 @@ function FinishModal({ tournament: t, onClose }: { tournament: Tournament; onClo
             Ese puesto abarca entre {range.min} y {range.max} CP: indica la posición exacta para calcularlos.
           </p>
         )}
-        {auto !== null && <p className="text-xs text-muted">Según la tabla 2027 y {t.players} inscritos corresponden {auto} CP. Si lo dejas vacío se guarda ese valor.</p>}
+        {auto !== null && <p className="text-xs text-muted">Según la tabla 2027 y {fieldSize(t)} inscritos corresponden {auto} CP. Si lo dejas vacío se guarda ese valor.</p>}
         <label className="flex min-h-9 items-center gap-2 text-sm">
           <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={dropped} onChange={(e) => setDropped(e.target.checked)} /> Abandoné antes de terminar
         </label>

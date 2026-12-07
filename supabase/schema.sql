@@ -802,6 +802,9 @@ create table if not exists public.tournament_rounds (
 
 -- Upgrade path: final placement by bracket (champion, finalist, top 4…) besides the exact position.
 alter table public.tournaments add column if not exists placement_bracket integer;
+-- Late registrations (round 1 lost) and drops noted at the end of each round.
+alter table public.tournaments add column if not exists late_players integer not null default 0 check (late_players between 0 and 100000);
+alter table public.tournaments add column if not exists round_drops jsonb not null default '[]'::jsonb check (jsonb_typeof(round_drops) = 'array');
 -- Multi-phase Swiss: [{ rounds, format, advance: { points, top, max } }]. Empty = one phase.
 alter table public.tournaments add column if not exists swiss_phases jsonb not null default '[]'::jsonb check (jsonb_typeof(swiss_phases) = 'array');
 alter table public.tournaments drop constraint if exists tournaments_placement_bracket_check;

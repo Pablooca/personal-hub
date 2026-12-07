@@ -39,6 +39,19 @@ export function decided(games: RoundGame[], f: MatchFormat) {
   return games.length >= maxGames(f) || ['win', 'loss'].some((r) => games.filter((g) => g.result === r).length >= need)
 }
 
+/** Everyone who played: registered from the start plus late registrations (null = unknown). */
+export const fieldSize = (t: Pick<Tournament, 'players' | 'late_players'>) => (t.players ? t.players + (t.late_players ?? 0) : null)
+
+/** Drops noted per round as the simulator wants them: blanks inside count as 0, trailing blanks are unknown. */
+export function knownDrops(list: readonly (number | null)[] | undefined): number[] {
+  const l = list ?? []
+  let last = -1
+  l.forEach((d, i) => {
+    if (d !== null && d !== undefined) last = i
+  })
+  return l.slice(0, last + 1).map((d) => Math.max(0, Math.floor(d ?? 0)))
+}
+
 export const roundFormat = (t: Tournament, r: Pick<TournamentRound, 'phase' | 'number'>): MatchFormat => (r.phase === 'top_cut' ? (t.top_cut_format ?? t.swiss_format) : swissFormatOf(t, r.number))
 
 export interface Match {

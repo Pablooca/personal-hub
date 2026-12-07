@@ -18,6 +18,10 @@ export interface CalcSeed {
   topCutType: TopCutType
   format: MatchFormat
   me: MyState
+  /** Late registrations (round 1 lost), included in `players`. */
+  late?: number
+  /** Drops noted at the end of each round. */
+  drops?: (number | null)[]
   /** The tournament's own cut after phase one, if it has several Swiss phases. */
   phase?: { rounds: number; threshold: number } | null
 }
@@ -51,7 +55,8 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
   const [roundsText, setRounds] = useState(seed?.rounds ? String(seed.rounds) : '')
   const [cut, setCut] = useState<CutChoice>(() => (!seed ? 'official' : !seed.topCut ? '0' : CUTS.some((c) => c.value === `${seed.topCutType}-${seed.topCut}`) ? `${seed.topCutType}-${seed.topCut}` : 'official'))
   const [format, setFormat] = useState<MatchFormat>(seed?.format ?? 'bo3')
-  const [drops, setDrops] = useState<string[]>([])
+  const [drops, setDrops] = useState<string[]>(() => (seed?.drops ?? []).map((d) => (d === null ? '' : String(d))))
+  const late = Math.min(seed?.late ?? 0, Math.max(0, (int(playersText, 2, 20000) ?? 0) - 2))
   const [dropRate, setDropRate] = useState(0)
   const [me, setMe] = useState<MyState>(seed?.me ?? { wins: 0, losses: 0, ties: 0 })
   const [winPct, setWinPct] = useState(50)
@@ -73,11 +78,11 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
   const cfg = useMemo<SimConfig | null>(
     () =>
       players >= MIN_PLAYERS && rounds > 0
-        ? { players, rounds, tieRate, drops: knownDrops, dropRate: dropRate / 100, phase, topCut: size, topCutType: type, cap: asymmetricCap(game), sims: 600 }
+        ? { players, late, rounds, tieRate, drops: knownDrops, dropRate: dropRate / 100, phase, topCut: size, topCutType: type, cap: asymmetricCap(game), sims: 600 }
         : null,
     // `phase` is a fresh object each render; its values depend on these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [players, rounds, tieRate, knownDrops, dropRate, phase?.rounds, phase?.threshold, size, type, game],
+    [players, late, rounds, tieRate, knownDrops, dropRate, phase?.rounds, phase?.threshold, size, type, game],
   )
   const deferred = useDeferredValue(cfg)
   const sim = useMemo(() => (deferred ? simulateSwiss(deferred) : null), [deferred])

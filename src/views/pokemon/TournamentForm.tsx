@@ -164,6 +164,7 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
     category: tournament?.category ?? ('league_cup' as TournamentCategory),
     format: tournament?.format ?? (defaultGame === 'tcg' ? META.format : 'Regulación M-C'),
     players: tournament?.players?.toString() ?? '',
+    late: tournament?.late_players ? String(tournament.late_players) : '',
     swiss_rounds: tournament?.swiss_rounds?.toString() ?? '',
     swiss_format: tournament?.swiss_format ?? ('bo3' as MatchFormat),
     phases: (tournament?.swiss_phases ?? []).length > 1 ? tournament!.swiss_phases.map(toDraft) : ([] as PhaseDraft[]),
@@ -184,7 +185,8 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
 
   const players = num(f.players)
   const official = players && players >= MIN_PLAYERS ? structureFor(f.game, eventKind(f.category, f.mode), players) : null
-  const cpRange = cpForPlacement(f.category, f.bracket, num(f.placement) || null, players)
+  const late = num(f.late) ?? 0
+  const cpRange = cpForPlacement(f.category, f.bracket, num(f.placement) || null, players ? players + late : null)
   const suggestedCp = cpRange && cpRange.min === cpRange.max ? cpRange.min : null
   const needsFormat = f.has_top_cut && !f.top_cut_format
   const multi = f.phases.length > 1
@@ -244,6 +246,8 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
       category: f.category,
       format: f.format.trim(),
       players: players && players >= 2 ? players : null,
+      // Only sent when it matters, so tournaments still save before the column exists.
+      ...(late || tournament?.late_players ? { late_players: late } : {}),
       swiss_rounds: multi ? totalRounds(phases) : num(f.swiss_rounds) || null,
       swiss_format: multi ? phases[0].format : f.swiss_format,
       // Only sent when it matters, so tournaments still save before the column exists.
@@ -265,7 +269,7 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
     if (tournament) await update('tournaments', tournament.id, row)
     else {
       const id = uid()
-      const saved = create('tournaments', { ...row, id } as typeof row & { id: string; swiss_phases: SwissPhase[] })
+      const saved = create('tournaments', { ...row, id } as typeof row & { id: string; swiss_phases: SwissPhase[]; late_players: number; round_drops: (number | null)[] })
       onCreated?.(id)
       await saved
     }
@@ -379,6 +383,9 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
             <Field label="Inscritos">
               <input className="field num" inputMode="numeric" value={f.players} onChange={(e) => set('players', e.target.value)} placeholder="N" />
             </Field>
+            <Field label="Inscritos tarde">
+              <input className="field num" inputMode="numeric" value={f.late} onChange={(e) => set('late', e.target.value)} placeholder="0" aria-describedby="late-hint" />
+            </Field>
             <Field label="Rondas suizas">
               {multi ? (
                 <input className="field num" value={totalRounds(phases) || '—'} readOnly aria-describedby="phases-total" />
@@ -387,6 +394,10 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
               )}
             </Field>
           </div>
+          <p id="late-hint" className="-mt-2 text-xs text-muted">
+            Inscritos: quienes juegan la ronda 1 (mesas × 2, más el bye si lo hay). Tarde: entran en la ronda 2 con la ronda 1 perdida.
+            {players && late ? ` En total, ${players + late} jugadores.` : ''}
+          </p>
           {official && (
             <div className="rounded-lg border border-line bg-surface-2 p-3 text-sm">
               <div className="text-xs text-muted">{official.variant}</div>

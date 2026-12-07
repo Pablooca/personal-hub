@@ -3,7 +3,7 @@ import { Check, RotateCcw, UserMinus } from 'lucide-react'
 import { Card, cx } from '../../components/ui'
 import type { SimConfig } from '../../lib/pokemon/simulate'
 import { bracketChances, chances, currentOwp, estimatedRival, recordRounds, recordsBefore, rivalWinPct, simulateField } from '../../lib/pokemon/standings'
-import { recordText } from '../../lib/pokemon/stats'
+import { knownDrops, recordText } from '../../lib/pokemon/stats'
 import { bracketLabel } from '../../lib/pokemon/structure'
 import type { RivalRecord, Tournament, TournamentRound } from '../../lib/types'
 import { useData } from '../../state/data'
@@ -178,23 +178,55 @@ const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 // ------------------------------------------------------------------ chances
 const KS = [8, 4, 2] as const
 
+/** Drops noted at the end of each round played, saved with the tournament. */
+function DropsByRound({ tournament: t, played }: { tournament: Tournament; played: number }) {
+  const { update } = useData()
+  const saved = t.round_drops ?? []
+  const [text, setText] = useState<string[]>(() => saved.map((d) => (d === null ? '' : String(d))))
+  if (!played) return <p className="mt-4 text-xs text-muted">Al acabar cada ronda podrás apuntar cuántos jugadores han abandonado.</p>
+  const commit = () => {
+    const list = text.slice(0, Math.max(played, saved.length)).map((v) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.floor(Number(v)))))
+    while (list.length && list[list.length - 1] === null) list.pop()
+    if (JSON.stringify(list) !== JSON.stringify(saved)) void update('tournaments', t.id, { round_drops: list })
+  }
+  const total = knownDrops(saved).reduce((a, b) => a + b, 0)
+  return (
+    <fieldset className="mt-4">
+      <legend className="label">Abandonos al acabar cada ronda</legend>
+      <div className="grid grid-cols-4 gap-2">
+        {Array.from({ length: played }, (_, i) => (
+          <label key={i} className="block">
+            <span className="block text-[11px] text-muted">R{i + 1}</span>
+            <input
+              className="field num h-9 px-2"
+              inputMode="numeric"
+              value={text[i] ?? ''}
+              placeholder="—"
+              aria-label={`Abandonos tras la ronda ${i + 1}`}
+              onChange={(e) => {
+                const v = e.target.value
+                setText((x) => Array.from({ length: Math.max(x.length, i + 1) }, (_, j) => (j === i ? v : (x[j] ?? ''))))
+              }}
+              onBlur={commit}
+            />
+          </label>
+        ))}
+      </div>
+      <p className="mt-1.5 text-xs text-muted">
+        {total ? `${total} abandonos en total. ` : ''}Una ronda en blanco cuenta como 0. Se guarda al salir de la casilla.
+      </p>
+    </fieldset>
+  )
+}
+
 export function ChancesCard({ tournament: t, cfg, swiss, cut }: { tournament: Tournament; cfg: SimConfig; swiss: TournamentRound[]; cut: TournamentRound[] }) {
   const [winPct, setWinPct] = useState(50)
-  const [drops, setDrops] = useState('')
   const played = swiss.length
   const left = Math.max(0, cfg.rounds - played)
   const inBracket = t.made_top_cut || cut.length > 0
 
-  const dropped = Math.min(cfg.players - 2, Math.max(0, Math.floor(Number(drops) || 0)))
-  // Field: only depends on the event (and on drops), not on my results.
-  const fieldCfg = useMemo<SimConfig>(() => {
-    if (!dropped || !played) return cfg
-    // Spread what is known over the rounds already played.
-    const upTo = Math.min(played, cfg.rounds)
-    const list = Array.from({ length: upTo }, (_, i) => Math.floor(((i + 1) * dropped) / upTo) - Math.floor((i * dropped) / upTo))
-    return { ...cfg, drops: list }
-  }, [cfg, dropped, played])
-  const deferredCfg = useDeferredValue(fieldCfg)
+  // Field: only depends on the event (players, late registrations, drops), not on my results.
+  const deferredCfg = useDeferredValue(cfg)
   const field = useMemo(() => (inBracket ? null : simulateField(deferredCfg)), [deferredCfg, inBracket])
   const mine = useMemo(() => toMine(swiss.slice(0, cfg.rounds)), [swiss, cfg.rounds])
   const deferredMine = useDeferredValue(mine)
@@ -268,10 +300,7 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut }: { tournament: To
         </div>
       </dl>
       <WinSlider value={winPct} onChange={setWinPct} label="Probabilidad de ganar cada ronda" />
-      <label className="mt-3 block">
-        <span className="label">Abandonos hasta ahora (opcional)</span>
-        <input className="field num" inputMode="numeric" value={drops} disabled={!played} placeholder="0" onChange={(e) => setDrops(e.target.value)} />
-      </label>
+      <DropsByRound tournament={t} played={Math.min(played, cfg.rounds)} />
       <p className="mt-3 text-xs text-muted">Simulación con desempate por Op Win %. No conoce los resultados del resto de mesas, así que es una estimación.</p>
     </>
   )

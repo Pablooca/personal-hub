@@ -4,7 +4,7 @@
  */
 import type { RivalRecord, RoundResult, TopCutType } from '../types'
 import { scored } from './stats.ts'
-import { mulberry32, type SimConfig } from './simulate.ts'
+import { lateOf, mulberry32, type SimConfig } from './simulate.ts'
 
 /** Handbook 5.3.3.1: wins ÷ rounds, 25 %–100 % (75 % after dropping); byes are ignored. */
 export function winPct(wins: number, rounds: number, dropped = false): number {
@@ -39,7 +39,9 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
     const rounds = new Int32Array(n) // without byes
     const met = new Int32Array(n)
     const gone = new Uint8Array(n) // 1 dropped · 2 did not reach phase two
-    let active = Array.from({ length: n }, (_, i) => i)
+    // The last `late` players join after round 1 with that round lost.
+    const late = lateOf(cfg, n)
+    let active = Array.from({ length: n - late }, (_, i) => i)
 
     for (let r = 1; r <= R; r++) {
       // Score groups, shuffled inside.
@@ -85,6 +87,11 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
       }
       if (cfg.phase && r === cfg.phase.rounds) for (const p of active) if (!gone[p] && pts[p] < cfg.phase.threshold) gone[p] = 2
       active = active.filter((p) => !gone[p])
+      if (r === 1 && late) {
+        // Late registrations join after round 1's drops; the lost round counts for their Win %.
+        for (let p = n - late; p < n; p++) rounds[p] = 1
+        active = active.concat(Array.from({ length: late }, (_, i) => n - late + i))
+      }
     }
 
     const size = R * 3 + 1

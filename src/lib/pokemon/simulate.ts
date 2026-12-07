@@ -7,7 +7,10 @@
 import type { TopCutType } from '../types'
 
 export interface SimConfig {
+  /** Everyone in the event, late registrations included. */
   players: number
+  /** Of them, how many join after round 1 with that round lost (0 points). */
+  late?: number
   rounds: number
   /** Probability that a match ends in a tie (TCG BO3 ≈ 0.02; 0 for BO1 and VGC). */
   tieRate: number
@@ -138,6 +141,9 @@ export function applyDrops(counts: Float64Array, n: number, round: number, rnd: 
   }
 }
 
+/** Late registrations, leaving at least two players for round 1. */
+export const lateOf = (cfg: Pick<SimConfig, 'late'>, players: number) => Math.max(0, Math.min(players - 2, Math.floor(cfg.late ?? 0)))
+
 /** Seats and the chance of one player tied on `points` getting one of them. */
 export function cutChance(above: number, equal: number, size: number, type: TopCutType, cap: number): number {
   if (!size || equal <= 0) return 0
@@ -154,6 +160,7 @@ export function cutChance(above: number, equal: number, size: number, type: TopC
 export function simulateSwiss(cfg: SimConfig): SimResult {
   const rounds = Math.max(1, Math.min(30, Math.floor(cfg.rounds)))
   const players = Math.max(2, Math.floor(cfg.players))
+  const late = lateOf(cfg, players)
   const sims = cfg.sims ?? 600
   const rnd = mulberry32(cfg.seed ?? 20261125)
   const size = rounds * 3 + 1
@@ -166,7 +173,7 @@ export function simulateSwiss(cfg: SimConfig): SimResult {
 
   for (let s = 0; s < sims; s++) {
     let counts = new Float64Array(1)
-    counts[0] = players
+    counts[0] = players - late
     for (let r = 1; r <= rounds; r++) {
       counts = playRound(counts, cfg.tieRate, rnd) as Float64Array<ArrayBuffer>
       const known = cfg.drops[r - 1]
@@ -177,6 +184,8 @@ export function simulateSwiss(cfg: SimConfig): SimResult {
         if (n > 0) applyDrops(counts, n, r, rnd)
         if (cfg.phase && r === cfg.phase.rounds) for (let p = 0; p < Math.min(counts.length, cfg.phase.threshold); p++) counts[p] = 0
       } else if (known) applyDrops(counts, known, r, rnd)
+      // Late registrations join now, with round 1 lost (after that round's drops).
+      if (r === 1) counts[0] += late
     }
     let above = 0
     for (let p = size - 1; p >= 0; p--) {

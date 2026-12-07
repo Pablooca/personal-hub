@@ -643,7 +643,12 @@ export interface Tournament {
   location: string
   category: TournamentCategory
   format: string
+  /** Registered from the start (playing round 1). */
   players: number | null
+  /** Late registrations: they join after round 1 with that round lost. */
+  late_players: number
+  /** Players that dropped at the end of each round (index 0 = after round 1); null = not noted. */
+  round_drops: (number | null)[]
   swiss_rounds: number | null
   swiss_format: MatchFormat
   /** Empty = a single Swiss phase of `swiss_rounds` at `swiss_format`. */
