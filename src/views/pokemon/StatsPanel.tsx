@@ -1,12 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { BarChart3, ChevronDown } from 'lucide-react'
-import { Card, Empty, Segmented, Stat, cx } from '../../components/ui'
+import { Button, Card, Empty, Segmented, Stat, cx } from '../../components/ui'
 import {
   diceTally, emptyTally, extremes, groupTally, matchesOf, matchupMatrix, ownMons, played, recordText, rivalMons, tally, turnTally, winRate,
   type Match, type MonStats, type OwnMonStats, type Tally,
 } from '../../lib/pokemon/stats'
 import { natureLabel, parseTeam } from '../../lib/pokemon/team'
-import type { PokemonGame } from '../../lib/types'
+import type { PokemonGame, TcgDeck } from '../../lib/types'
 import { useData } from '../../state/data'
 import { ARCHETYPE } from './data'
 import { OwnFilter, ownId, useOwnFilter } from './OwnFilter'
@@ -185,50 +185,7 @@ function TcgStats({ ms, wide, picked, onPick }: Scope) {
       >
         {matrix.cols.length ? (
           <>
-            <div className="scrollbar-thin relative overflow-x-auto" tabIndex={0} role="region" aria-label="Matriz de emparejamientos">
-              <table className="border-separate border-spacing-0.5 p-2 text-sm">
-                <thead>
-                  <tr>
-                    <th className="sticky left-0 z-10 bg-surface px-2 text-left text-xs font-medium text-muted">Mi mazo ↓ · Rival →</th>
-                    {matrix.cols.map((c) => (
-                      <th key={c.key} className="min-w-16 px-1 pb-1 align-bottom font-normal">
-                        <DeckIcons icons={c.icons} size={32} label={name(c)} />
-                        <span className="sr-only">{name(c)}</span>
-                        <span className="block max-w-20 truncate text-[10px] text-faint" aria-hidden title={name(c)}>
-                          {name(c)}
-                        </span>
-                      </th>
-                    ))}
-                    <th className="px-2 text-xs font-medium text-muted">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {matrix.rows.map((row) => (
-                    <tr key={row.deckId}>
-                      <th className="sticky left-0 z-10 bg-surface px-2 py-1 text-left font-normal">
-                        <span className="flex items-center gap-2">
-                          <DeckIcons icons={deckOf(row.deckId)?.icons ?? []} size={32} label={deckName(row.deckId)} />
-                          <span className="hidden max-w-40 truncate sm:inline">{deckName(row.deckId)}</span>
-                        </span>
-                      </th>
-                      {matrix.cols.map((c) => (
-                        <Cell key={c.key} t={row.cells.get(c.key)} title={`${deckName(row.deckId)} contra ${name(c)}`} />
-                      ))}
-                      <Cell t={row.total} title={`${deckName(row.deckId)}: total`} bold />
-                    </tr>
-                  ))}
-                  {matrix.rows.length > 1 && (
-                    <tr>
-                      <th className="sticky left-0 z-10 bg-surface px-2 py-1 text-left text-xs font-medium text-muted">Total</th>
-                      {matrix.cols.map((c) => (
-                        <Cell key={c.key} t={c.total} title={`Total contra ${name(c)}`} bold />
-                      ))}
-                      <td />
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <MatchupTable matrix={matrix} deckOf={deckOf} deckName={deckName} name={name} />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-2.5 text-xs text-muted">
               <Legend rate={15} label="Desfavorable" />
               <Legend rate={50} label="50 %" />
@@ -244,16 +201,115 @@ function TcgStats({ ms, wide, picked, onPick }: Scope) {
   )
 }
 
+type Matrix = ReturnType<typeof matchupMatrix>
+type Sort = 'played' | 'worst' | 'best'
+const SORTS: { value: Sort; label: string }[] = [
+  { value: 'played', label: 'Más jugados' },
+  { value: 'worst', label: 'Peores primero' },
+  { value: 'best', label: 'Mejores primero' },
+]
+const SHOWN = 12
+/** On a phone only my most played decks get a column. */
+const PHONE_COLS = 3
+const phoneHide = (i: number) => (i >= PHONE_COLS ? 'max-sm:hidden' : '')
+
+/**
+ * Rival decks down the side (that list keeps growing), my decks across (few), so it never
+ * needs horizontal scrolling: the total comes first and each of my decks gets a narrow column.
+ */
+function MatchupTable({ matrix, deckOf, deckName, name }: { matrix: Matrix; deckOf: (id: string) => TcgDeck | undefined; deckName: (id: string) => string; name: (c: { id: string; name: string }) => string }) {
+  const [sort, setSort] = useState<Sort>('played')
+  const [all, setAll] = useState(false)
+  const mine = matrix.rows.length > 1 ? matrix.rows : []
+  const rivals = useMemo(() => {
+    const rate = (c: Matrix['cols'][number]) => winRate(c.total) ?? 50
+    const list = [...matrix.cols]
+    if (sort === 'worst') list.sort((a, b) => rate(a) - rate(b) || played(b.total) - played(a.total))
+    if (sort === 'best') list.sort((a, b) => rate(b) - rate(a) || played(b.total) - played(a.total))
+    return list
+  }, [matrix.cols, sort])
+  const shown = all ? rivals : rivals.slice(0, SHOWN)
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+        <span className="text-xs text-muted">
+          {matrix.cols.length} mazos rivales{mine.length ? ` · ${mine.length} mazos míos` : ''}
+          {mine.length > PHONE_COLS && <span className="sm:hidden"> (en el móvil, los {PHONE_COLS} más usados)</span>}
+        </span>
+        <select className="field h-8 w-auto py-0 text-xs" aria-label="Ordenar rivales" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+          {SORTS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <table className="w-full table-fixed border-separate border-spacing-0.5 p-2 text-sm">
+        <thead>
+          <tr>
+            <th className="px-2 pb-1 text-left align-bottom text-xs font-medium text-muted">Rival</th>
+            <th className="w-16 pb-1 align-bottom text-xs font-medium text-muted sm:w-20">Total</th>
+            {mine.map((r, i) => (
+              <th key={r.deckId} className={cx('w-14 pb-1 align-bottom font-normal sm:w-20', phoneHide(i))}>
+                <span className="flex justify-center">
+                  <DeckIcons icons={deckOf(r.deckId)?.icons ?? []} size={28} label={`Con ${deckName(r.deckId)}`} />
+                </span>
+                <span className="sr-only">Con {deckName(r.deckId)}</span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((c) => (
+            <tr key={c.key}>
+              <th className="px-1 py-1 text-left font-normal" scope="row">
+                <span className="flex min-w-0 items-center gap-2">
+                  <DeckIcons icons={c.icons} size={30} label={name(c)} />
+                  <span className="min-w-0 truncate" title={name(c)}>
+                    {name(c)}
+                  </span>
+                </span>
+              </th>
+              <Cell t={c.total} title={`Total contra ${name(c)}`} bold />
+              {mine.map((r, i) => (
+                <Cell key={r.deckId} t={r.cells.get(c.key)} title={`${deckName(r.deckId)} contra ${name(c)}`} className={phoneHide(i)} />
+              ))}
+            </tr>
+          ))}
+          {mine.length > 0 && (
+            <tr>
+              <th className="px-2 py-1 text-left text-xs font-medium text-muted" scope="row">
+                Total de cada mazo
+              </th>
+              <td />
+              {mine.map((r, i) => (
+                <Cell key={r.deckId} t={r.total} title={`${deckName(r.deckId)}: total`} bold className={phoneHide(i)} />
+              ))}
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {rivals.length > SHOWN && (
+        <div className="px-4 pb-3">
+          <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>
+            {all ? 'Ver menos' : `Ver los ${rivals.length} mazos rivales`}
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}
+
 const Legend = ({ rate, label }: { rate: number; label: string }) => (
   <span className="inline-flex items-center gap-1.5">
     <span className="size-3 rounded" style={{ background: heat(rate) }} /> {label}
   </span>
 )
 
-function Cell({ t, title, bold }: { t?: Tally; title: string; bold?: boolean }) {
+function Cell({ t, title, bold, className }: { t?: Tally; title: string; bold?: boolean; className?: string }) {
   const rate = t ? winRate(t) : null
   return (
-    <td className="h-12 min-w-16 rounded-md text-center" style={{ background: heat(rate) }} title={t && rate !== null ? `${title}: ${recordText(t)} (${fmtRate(rate)})` : `${title}: sin datos`}>
+    <td className={cx('h-12 rounded-md text-center', className)} style={{ background: heat(rate) }} title={t && rate !== null ? `${title}: ${recordText(t)} (${fmtRate(rate)})` : `${title}: sin datos`}>
       {t && rate !== null ? (
         <>
           <span className={cx('num block text-sm', bold ? 'font-bold' : 'font-semibold')}>{fmtRate(rate)}</span>
