@@ -204,9 +204,9 @@ function TcgStats({ ms, wide, picked, onPick }: Scope) {
 type Matrix = ReturnType<typeof matchupMatrix>
 type Sort = 'played' | 'worst' | 'best'
 const SORTS: { value: Sort; label: string }[] = [
+  { value: 'best', label: 'Mejor récord primero' },
+  { value: 'worst', label: 'Peor récord primero' },
   { value: 'played', label: 'Más jugados' },
-  { value: 'worst', label: 'Peores primero' },
-  { value: 'best', label: 'Mejores primero' },
 ]
 /** About three rows on a wide screen (and on a phone); the rest behind "Ver todos". */
 const SHOWN = 24
@@ -217,7 +217,7 @@ const PHONE_SHOWN = 12
  * My decks are a switch above instead of columns, and a tile opens its per-deck breakdown.
  */
 function MatchupGrid({ matrix, deckOf, deckName, name }: { matrix: Matrix; deckOf: (id: string) => TcgDeck | undefined; deckName: (id: string) => string; name: (c: { id: string; name: string }) => string }) {
-  const [sort, setSort] = useState<Sort>('played')
+  const [sort, setSort] = useState<Sort>('best')
   const [mine, setMine] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [all, setAll] = useState(false)
