@@ -285,25 +285,25 @@ export function WinBar({ label, tally, hint }: { label: ReactNode; tally: Tally;
         {n ? recordText(tally) : 'sin datos'} <span className="ml-1.5 inline-block w-11 text-sm font-semibold text-fg">{fmtRate(rate)}</span>
       </span>
       <span className="relative col-span-2 block h-1.5 rounded-full bg-line" aria-hidden>
-        {rate !== null && <span className={cx('absolute inset-y-0 left-0 rounded-full', rate >= 50 ? 'bg-sky-500' : 'bg-rose-500')} style={{ width: `${Math.max(2, rate)}%` }} />}
+        {rate !== null && <span className={cx('absolute inset-y-0 left-0 rounded-full', rate >= 50 ? 'bg-emerald-500' : 'bg-rose-500')} style={{ width: `${Math.max(2, rate)}%` }} />}
         <span className="absolute -inset-y-0.5 left-1/2 w-px bg-line-strong" />
       </span>
     </div>
   )
 }
 
-/** Diverging cell: blue above 50 %, red below, neutral at 50 %. */
+/** Diverging cell: green above 50 %, red below, neutral at 50 %. */
 export function heat(rate: number | null): string | undefined {
   if (rate === null) return undefined
   const d = Math.min(1, Math.abs(rate - 50) / 50)
   if (d < 0.02) return 'color-mix(in oklab, var(--line) 70%, transparent)'
-  return `color-mix(in oklab, ${rate > 50 ? '#0ea5e9' : '#f43f5e'} ${Math.round(14 + d * 44)}%, transparent)`
+  return `color-mix(in oklab, ${rate > 50 ? '#10b981' : '#f43f5e'} ${Math.round(14 + d * 44)}%, transparent)`
 }
 
 export const RESULT_STYLES = {
-  win: { label: 'Victoria', short: 'V', cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30' },
+  win: { label: 'Victoria', short: 'V', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' },
   loss: { label: 'Derrota', short: 'D', cls: 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/30' },
-  tie: { label: 'Empate', short: 'E', cls: 'bg-surface-2 text-muted border-line-strong' },
+  tie: { label: 'Empate', short: 'E', cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30' },
   bye: { label: 'Bye', short: 'B', cls: 'bg-surface-2 text-muted border-line-strong' },
   no_show: { label: 'No Show', short: 'NS', cls: 'bg-surface-2 text-muted border-line-strong' },
 } as const
