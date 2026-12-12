@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Download, FileUp, Loader2, Plus, Trash2, Upload, Wand2 } from 'lucide-react'
+import { AlertTriangle, CalendarClock, Download, FileUp, Loader2, Plus, Trash2, Upload, Wand2 } from 'lucide-react'
 import { Button, Field, Modal, cx } from '../../components/ui'
 import { loadJsPdf, readPdfStart } from '../../lib/cdn'
 import { toDateKey } from '../../lib/dates'
 import { downloadText } from '../../lib/download'
-import { WEIGHT, overdue, parseSyllabusIndex, replan, scheduleModule, splitByPages, type DayInfo, type Move, type SyllabusTopic } from '../../lib/planner'
+import { WEIGHT, christmasBreak, deferPlan, overdue, parseSyllabusIndex, replan, scheduleModule, splitByPages, type DayInfo, type Move, type SyllabusTopic } from '../../lib/planner'
 import { addDaysKey, fmtDay } from '../../lib/studyPlan'
 import type { Dataset, StudyPlan, StudyPlanItem, StudyProgram, StudySubject } from '../../lib/types'
 import { useData } from '../../state/data'
@@ -71,6 +71,10 @@ export function ReplanBar({ plan, items }: { plan: StudyPlan; items: StudyPlanIt
   const [preview, setPreview] = useState<Move[] | null>(null)
   const [busy, setBusy] = useState(false)
   const ran = useRef(false)
+  const [defer, setDefer] = useState<string | null>(null)
+  const [resume, setResume] = useState<string | null>(null)
+  const xmas = useMemo(() => christmasBreak(dayInfo(data).classDays, today), [data, today])
+  const newYear = `${Number(today.slice(5, 7)) >= 2 ? Number(today.slice(0, 4)) + 1 : today.slice(0, 4)}-01-01`
 
   const compute = () => replan(items, today, lastDay(plan), dayInfo(data))
   async function apply(moves: Move[]) {
@@ -115,15 +119,58 @@ export function ReplanBar({ plan, items }: { plan: StudyPlan; items: StudyPlanIt
           />
           Reajustar solo cada día
         </label>
-        <Button size="sm" variant={late.length ? 'primary' : 'secondary'} disabled={!late.length || busy} onClick={() => setPreview(compute())}>
+        <Button size="sm" onClick={() => setDefer(xmas && xmas > today ? xmas : newYear)}>
+          <CalendarClock className="size-3.5" /> Empezar más tarde…
+        </Button>
+        <Button size="sm" variant={late.length ? 'primary' : 'secondary'} disabled={!late.length || busy} onClick={() => (setResume(null), setPreview(compute()))}>
           <Wand2 className="size-3.5" /> Auto-reajustar planning
         </Button>
       </div>
+      {defer !== null && (
+        <Modal
+          open
+          onClose={() => setDefer(null)}
+          title="Empezar el plan más tarde"
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setDefer(null)}>
+                Cancelar
+              </Button>
+              <Button
+                variant="primary"
+                disabled={!defer || defer <= today || defer > lastDay(plan)}
+                onClick={() => {
+                  setResume(defer)
+                  setPreview(deferPlan(items, defer, lastDay(plan), dayInfo(data)))
+                  setDefer(null)
+                }}
+              >
+                Ver qué se mueve
+              </Button>
+            </>
+          }
+        >
+          <p className="mb-3 text-sm text-muted">Las tareas sin hacer de antes de esa fecha (también las atrasadas) se reparten desde ese día hasta el {fmtDay(lastDay(plan))}, por huecos y sin romper el orden de cada tema. Hasta entonces el Plan Diario queda libre.</p>
+          <div className="mb-3 flex flex-wrap gap-2">
+            {xmas && xmas > today && (
+              <Button size="sm" variant={defer === xmas ? 'primary' : 'secondary'} onClick={() => setDefer(xmas)}>
+                Vacaciones de Navidad ({fmtDay(xmas)})
+              </Button>
+            )}
+            <Button size="sm" variant={defer === newYear ? 'primary' : 'secondary'} onClick={() => setDefer(newYear)}>
+              1 de enero
+            </Button>
+          </div>
+          <Field label="Empezar el">
+            <input type="date" className="field" value={defer} min={addDaysKey(today, 1)} max={lastDay(plan)} onChange={(e) => setDefer(e.target.value)} />
+          </Field>
+        </Modal>
+      )}
       {preview && (
         <Modal
           open
           onClose={() => setPreview(null)}
-          title="Reajustar el planning"
+          title={resume ? `Empezar el ${fmtDay(resume)}` : 'Reajustar el planning'}
           footer={
             <>
               <Button variant="ghost" onClick={() => setPreview(null)}>
@@ -135,6 +182,7 @@ export function ReplanBar({ plan, items }: { plan: StudyPlan; items: StudyPlanIt
             </>
           }
         >
+          {resume && !preview.length && <p className="mb-3 text-sm">No hay tareas sin hacer antes de esa fecha.</p>}
           <p className="mb-3 text-sm text-muted">
             Primero se usan los días colchón y después los días con más hueco, sin pasar del {fmtDay(lastDay(plan))} ni tocar los exámenes. Los días de clase y de descanso reciben poco.
           </p>

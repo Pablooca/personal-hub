@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { capacity, overdue, parseSyllabusIndex, replan, scheduleModule, splitByPages } from './planner.ts'
+import { capacity, christmasBreak, deferPlan, overdue, parseSyllabusIndex, replan, scheduleModule, splitByPages } from './planner.ts'
 import type { StudyPlanItem } from './types.ts'
 
 let n = 0
@@ -102,4 +102,26 @@ test('module schedule: every topic gets underlining, first pass, test and review
 test('split by pages keeps the order and balances the groups', () => {
   const g = splitByPages([{ pages: 10 }, { pages: 10 }, { pages: 10 }, { pages: 30 }], 2)
   assert.deepEqual(g.map((x) => x.length), [3, 1])
+})
+
+test('christmasBreak: the day after the last class before the gap around 25 December', () => {
+  const classes = new Set(['2026-12-15', '2026-12-17', '2027-01-12', '2027-01-14'])
+  assert.equal(christmasBreak(classes, '2026-12-12'), '2026-12-18')
+  assert.equal(christmasBreak(new Set(['2026-12-15']), '2026-12-12'), null)
+  assert.equal(christmasBreak(new Set(['2026-12-22', '2026-12-27']), '2026-12-12'), null)
+})
+
+test('deferPlan: nothing left before the resume day, order of a topic kept', () => {
+  const items = [
+    item({ id: 'a', date: '2026-12-14', topic_id: 't1', kind: 'study' }),
+    item({ id: 'b', date: '2026-12-20', topic_id: 't1', kind: 'test' }),
+    item({ id: 'c', date: '2026-12-10', kind: 'review' }),
+    item({ id: 'd', date: '2026-12-15', kind: 'study', is_done: true }),
+    item({ id: 'e', date: '2027-01-10', kind: 'study' }),
+  ]
+  const moves = deferPlan(items, '2027-01-01', '2027-03-01', { classDays: new Set() })
+  assert.deepEqual(moves.map((m) => m.id).sort(), ['a', 'b', 'c'])
+  assert.ok(moves.every((m) => m.to >= '2027-01-01'))
+  const to = new Map(moves.map((m) => [m.id, m.to]))
+  assert.ok(to.get('a')! <= to.get('b')!)
 })
