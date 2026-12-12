@@ -34,7 +34,7 @@ export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   vgc_teams: ['id', 'name', 'regulation', 'paste', 'notes', 'created_at'],
   tournaments: [
     'id', 'game', 'name', 'date', 'mode', 'location', 'category', 'format', 'players', 'late_players', 'late_players_r2', 'round_drops', 'swiss_rounds', 'swiss_format', 'swiss_phases', 'has_top_cut',
-    'top_cut_type', 'top_cut_size', 'top_cut_format', 'made_top_cut', 'deck_id', 'team_id', 'status', 'placement_bracket', 'placement', 'cp', 'notes', 'created_at',
+    'top_cut_type', 'top_cut_size', 'top_cut_format', 'final_format', 'made_top_cut', 'deck_id', 'team_id', 'status', 'placement_bracket', 'placement', 'cp', 'notes', 'created_at',
   ],
   tournament_rounds: [
     'id', 'tournament_id', 'phase', 'number', 'result', 'games', 'won_dice', 'went_first', 'opponent_name', 'opponent_archetype',

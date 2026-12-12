@@ -6,7 +6,7 @@ import { capitalize, fmtDate } from '../../lib/format'
 import { asymmetricCap, CATEGORY_LABELS, bracketOf, cpForPlacement, cutRoundLabel, eventKind, placementLabel, structureFor } from '../../lib/pokemon/structure'
 import { type SimConfig } from '../../lib/pokemon/simulate'
 import { isMultiPhase, phaseOf, ruleText, standing, swissFormatOf, swissPhases, type PhaseSpan } from '../../lib/pokemon/phases'
-import { fieldSize, isFreeWin, lateList, lateTotal, knownDrops, recordText, roundFormat, swissRecord } from '../../lib/pokemon/stats'
+import { cutFormatOf, fieldSize, isFreeWin, lateList, lateTotal, knownDrops, recordText, roundFormat, swissRecord } from '../../lib/pokemon/stats'
 import type { MatchFormat, RoundPhase, Tournament, TournamentRound } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
@@ -184,7 +184,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
         <Stat label="Puntos" value={rec.points} hint={t.players ? `${t.players}${lateTotal(t) ? ` + ${lateTotal(t)} tarde` : ''} inscritos${left !== null && left !== fieldSize(t) ? ` · quedan ${left}` : ''}` : 'Inscritos sin indicar'} />
         <Stat
           label="Top Cut"
-          value={t.has_top_cut ? (t.top_cut_format ? FORMAT_LABEL[t.top_cut_format] : '¿BO1 o BO3?') : 'No'}
+          value={t.has_top_cut ? (t.top_cut_format ? `${FORMAT_LABEL[t.top_cut_format]}${t.final_format && t.final_format !== t.top_cut_format ? ` · final ${FORMAT_LABEL[t.final_format]}` : ''}` : '¿BO1 o BO3?') : 'No'}
           hint={t.has_top_cut ? `Top ${t.top_cut_size ?? '—'}${t.top_cut_type === 'asymmetric' ? ' asimétrico' : ''}${t.made_top_cut ? ' · clasificado' : ''}` : 'Solo rondas suizas'}
         />
         <Stat label="Resultado" value={<span className="text-lg sm:text-xl">{placementLabel(t) ?? '—'}</span>} hint={t.cp !== null ? `${t.cp} CP` : 'CP sin registrar'} icon={<Trophy className="size-4" />} />
@@ -227,7 +227,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
 
           {(t.made_top_cut || cut.length > 0) && (
             <Card
-              title={`Top Cut · ${t.top_cut_format ? FORMAT_LABEL[t.top_cut_format] : 'formato sin definir'}`}
+              title={`Top Cut · ${t.top_cut_format ? FORMAT_LABEL[t.top_cut_format] : 'formato sin definir'}${t.final_format && t.final_format !== t.top_cut_format ? ` (final ${FORMAT_LABEL[t.final_format]})` : ''}`}
               bodyClass="p-0"
               action={
                 !eliminated && (
@@ -267,7 +267,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
         </div>
 
         <aside className="min-w-0">
-          {(t.status === 'in_progress' || t.status === 'planned') && <RoundTimer id={t.id} format={cut.length || t.made_top_cut ? (t.top_cut_format ?? t.swiss_format) : swissFormatOf(t, next(swiss))} />}
+          {(t.status === 'in_progress' || t.status === 'planned') && <RoundTimer id={t.id} format={cut.length || t.made_top_cut ? cutFormatOf(t, cut.length + 1) : swissFormatOf(t, next(swiss))} />}
           <Card title="Posibilidades">
             {cfg ? (
               <ChancesCard tournament={t} cfg={cfg} swiss={swiss} cut={cut} />

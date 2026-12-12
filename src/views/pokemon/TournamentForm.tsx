@@ -173,6 +173,7 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
     top_cut_type: tournament?.top_cut_type ?? ('standard' as Tournament['top_cut_type']),
     top_cut_size: tournament?.top_cut_size?.toString() ?? '8',
     top_cut_format: tournament?.top_cut_format ?? (null as MatchFormat | null),
+    final_format: tournament?.final_format ?? (null as MatchFormat | null),
     deck_id: tournament?.deck_id ?? '',
     team_id: tournament?.team_id ?? '',
     status: tournament?.status ?? ('planned' as Tournament['status']),
@@ -260,6 +261,7 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
       top_cut_type: f.top_cut_type,
       top_cut_size: f.has_top_cut ? num(f.top_cut_size) : null,
       top_cut_format: f.has_top_cut ? f.top_cut_format : null,
+      final_format: f.has_top_cut && f.final_format && f.final_format !== f.top_cut_format ? f.final_format : null,
       made_top_cut: f.has_top_cut ? (tournament?.made_top_cut ?? false) : false,
       deck_id: f.game === 'tcg' && f.deck_id ? f.deck_id : null,
       team_id: f.game === 'vgc' && f.team_id ? f.team_id : null,
@@ -457,6 +459,21 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
           {f.has_top_cut && (
             <div className="space-y-4 rounded-lg border border-line p-3">
               <TopCutFormatQuestion value={f.top_cut_format} onChange={(v) => set('top_cut_format', v)} swiss={multi ? f.phases[0].format : f.swiss_format} category={f.category} invalid={tried && needsFormat} />
+              {f.top_cut_format && (
+                <div>
+                  <span className="label">¿Y la final?</span>
+                  <Choice<MatchFormat>
+                    label="Formato de la final"
+                    value={f.final_format ?? f.top_cut_format}
+                    onChange={(v) => set('final_format', v)}
+                    options={[
+                      { value: 'bo1', label: f.top_cut_format === 'bo1' ? 'También BO1' : 'BO1' },
+                      { value: 'bo3', label: f.top_cut_format === 'bo3' ? 'También BO3' : 'BO3' },
+                    ]}
+                  />
+                  <p className="mt-1 text-xs text-muted">Algunos torneos online juegan el Top Cut a BO1 y solo la final a BO3.</p>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Tamaño">
                   <select className="field" value={f.top_cut_size} onChange={(e) => set('top_cut_size', e.target.value)}>

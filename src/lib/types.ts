@@ -659,6 +659,8 @@ export interface Tournament {
   top_cut_size: number | null
   /** Asked explicitly, never assumed: null until the player answers. */
   top_cut_format: MatchFormat | null
+  /** Format of the final when it differs from the rest of the top cut; null = same as top_cut_format. */
+  final_format?: MatchFormat | null
   made_top_cut: boolean
   deck_id: string | null
   team_id: string | null

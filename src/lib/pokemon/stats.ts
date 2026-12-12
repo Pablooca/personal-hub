@@ -55,7 +55,12 @@ export function knownDrops(list: readonly (number | null)[] | undefined): number
   return l.slice(0, last + 1).map((d) => Math.max(0, Math.floor(d ?? 0)))
 }
 
-export const roundFormat = (t: Tournament, r: Pick<TournamentRound, 'phase' | 'number'>): MatchFormat => (r.phase === 'top_cut' ? (t.top_cut_format ?? t.swiss_format) : swissFormatOf(t, r.number))
+/** Is top cut round `number` the final of a cut of `size`? */
+export const isFinalRound = (size: number | null, number: number) => !!size && 2 ** Math.ceil(Math.log2(Math.max(2, size))) / 2 ** (number - 1) === 2
+/** Format of top cut round `number`: the final can differ (Top 8 at BO1, final at BO3). */
+export const cutFormatOf = (t: Pick<Tournament, 'top_cut_format' | 'final_format' | 'top_cut_size' | 'swiss_format'>, number: number): MatchFormat =>
+  t.final_format && isFinalRound(t.top_cut_size, number) ? t.final_format : (t.top_cut_format ?? t.swiss_format)
+export const roundFormat = (t: Tournament, r: Pick<TournamentRound, 'phase' | 'number'>): MatchFormat => (r.phase === 'top_cut' ? cutFormatOf(t, r.number) : swissFormatOf(t, r.number))
 
 export interface Match {
   /** Where it was played; a loose match has no mode and is its own "event". */

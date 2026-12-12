@@ -129,7 +129,7 @@ export function Tournaments({ game, initialId = null, onCalculator, since }: { g
                       )}
                       <span>
                         {isMultiPhase(t) ? `Suizo en ${t.swiss_phases.length} fases (${t.swiss_phases.map((p) => `${p.rounds} ${FORMAT_LABEL[p.format]}`).join(' + ')})` : `Suizo ${FORMAT_LABEL[t.swiss_format]}`}
-                        {t.has_top_cut && ` · Top Cut ${t.top_cut_format ? FORMAT_LABEL[t.top_cut_format] : 'sin definir'}`}
+                        {t.has_top_cut && ` · Top ${t.top_cut_size ?? ''} ${t.top_cut_format ? FORMAT_LABEL[t.top_cut_format] : 'sin definir'}${t.final_format && t.final_format !== t.top_cut_format ? `, final ${FORMAT_LABEL[t.final_format]}` : ''}`}
                       </span>
                     </div>
                   </div>

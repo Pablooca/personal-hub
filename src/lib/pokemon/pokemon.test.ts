@@ -7,7 +7,7 @@ import { EXAMPLE_DECK, EXAMPLE_TEAM } from './examples.ts'
 import { finalStats, formatTeam, parseTeam, pokepasteId } from './team.ts'
 import { bracketOf, bracketRange, cpFor, cpForPlacement, cutRoundLabel, placementLabel, recordFor, structureFor } from './structure.ts'
 import { cutChance, mulberry32, myChance, myFinalPoints, playRound, scenarios, simulateSwiss, type SimConfig } from './simulate.ts'
-import { decided, diceTally, matchesOf, matchupMatrix, ownMons, resultFromGames, rivalKey, rivalMons, swissRecord, turnTally, winRate } from './stats.ts'
+import { cutFormatOf, decided, diceTally, matchesOf, matchupMatrix, ownMons, resultFromGames, rivalKey, rivalMons, swissRecord, turnTally, winRate } from './stats.ts'
 import type { Tournament, TournamentRound } from '../types.ts'
 
 const json = (f: string) => JSON.parse(readFileSync(new URL(`../../data/pokemon/${f}`, import.meta.url), 'utf8'))
@@ -330,4 +330,11 @@ test('VGC picks recorded game by game', () => {
   assert.deepEqual(own.get('Glimmora')!.versus.get('Raichu'), { w: 2, l: 0, t: 0 })
   assert.equal(own.get('Glimmora')!.versus.get('Tinkaton'), undefined)
   assert.equal(Math.round(own.get('Garchomp')!.usage), 33)
+})
+
+test('cutFormatOf: Top 8 at BO1 with a BO3 final', () => {
+  const t = { top_cut_format: 'bo1' as const, final_format: 'bo3' as const, top_cut_size: 8, swiss_format: 'bo1' as const }
+  assert.deepEqual([1, 2, 3].map((n) => cutFormatOf(t, n)), ['bo1', 'bo1', 'bo3'])
+  assert.equal(cutFormatOf({ ...t, final_format: null }, 3), 'bo1')
+  assert.equal(cutFormatOf({ ...t, top_cut_size: 4 }, 2), 'bo3')
 })

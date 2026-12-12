@@ -809,6 +809,8 @@ alter table public.tournaments add column if not exists late_players integer not
 alter table public.tournaments add column if not exists late_players_r2 integer not null default 0 check (late_players_r2 between 0 and 100000);
 alter table public.tournaments add column if not exists round_drops jsonb not null default '[]'::jsonb check (jsonb_typeof(round_drops) = 'array');
 -- Multi-phase Swiss: [{ rounds, format, advance: { points, top, max } }]. Empty = one phase.
+-- Format of the final when it differs from the rest of the top cut (e.g. Top 8 at BO1, final at BO3); null = same.
+alter table public.tournaments add column if not exists final_format text check (final_format is null or final_format in ('bo1', 'bo3'));
 alter table public.tournaments add column if not exists swiss_phases jsonb not null default '[]'::jsonb check (jsonb_typeof(swiss_phases) = 'array');
 alter table public.tournaments drop constraint if exists tournaments_placement_bracket_check;
 alter table public.tournaments add constraint tournaments_placement_bracket_check check (placement_bracket in (1, 2, 4, 8, 16, 32, 64, 128, 256, 1024));
