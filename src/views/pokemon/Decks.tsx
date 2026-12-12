@@ -296,8 +296,8 @@ function DeckEditor({ deck, onClose, onDeleted }: { deck: TcgDeck | null; onClos
   const { data, create, update, remove } = useData()
   const meta = useMeta()
   const [archetype, setArchetype] = useState(deck?.archetype ?? '')
-  /** New deck: is it a new version of one I already have? null = not answered yet. */
-  const [isVersion, setIsVersion] = useState<'yes' | 'no' | null>(deck ? 'no' : null)
+  /** Is it a version of another of my decks? null = not answered yet (new decks only). */
+  const [isVersion, setIsVersion] = useState<'yes' | 'no' | null>(deck ? (deck.parent_id ? 'yes' : 'no') : null)
   const [parentId, setParentId] = useState(deck?.parent_id ?? '')
   const [changelog, setChangelog] = useState(deck?.changelog ?? '')
   const parent = data.tcg_decks.find((d) => d.id === parentId) ?? null
@@ -325,6 +325,19 @@ function DeckEditor({ deck, onClose, onDeleted }: { deck: TcgDeck | null; onClos
     if (!name.trim()) setName(`${par.name.replace(/\s*·?\s*v\d+$/i, '')} v${nextVersion(data.tcg_decks, id)}`)
   }
   const autoChange = parent && text.trim() ? changelogOf(parent.list_text, text) : ''
+  /** Decks that cannot be the parent: itself and its own descendants (no loops). */
+  const banned = useMemo(() => {
+    const out = new Set<string>(deck ? [deck.id] : [])
+    let grew = true
+    while (grew) {
+      grew = false
+      for (const d of data.tcg_decks) if (d.parent_id && out.has(d.parent_id) && !out.has(d.id)) (out.add(d.id), (grew = true))
+    }
+    return out
+  }, [data.tcg_decks, deck])
+  const others = data.tcg_decks.filter((d) => !banned.has(d.id))
+  // Version it will get: the one it has when the parent does not change, else the next free one.
+  const newVersion = parent ? (deck && deck.parent_id === parent.id && deck.version ? deck.version : nextVersion(others, parent.id)) : null
 
   async function save() {
     if (!name.trim()) return toast('error', 'Ponle un nombre al mazo.')
@@ -333,13 +346,18 @@ function DeckEditor({ deck, onClose, onDeleted }: { deck: TcgDeck | null; onClos
     if (isVersion === 'yes' && !parent) return toast('error', 'Elige de qué mazo es versión.')
     const row = { name: name.trim(), format: format.trim(), list_text: text.trim(), notes, icons: shownIcons, archetype }
     onClose()
+    // The parent becomes v1 of the family when it was not versioned yet.
+    if (isVersion === 'yes' && parent && !parent.version) await update('tcg_decks', parent.id, { version: 1 })
     if (deck) {
       await saveVersion(deck, row.list_text, change.trim(), toDateKey(new Date()))
-      await update('tcg_decks', deck.id, { ...row, changelog: changelog.trim() })
+      const hasChildren = data.tcg_decks.some((d) => d.parent_id === deck.id)
+      const tree =
+        isVersion === 'yes' && parent
+          ? { parent_id: parent.id, version: newVersion, changelog: (changelog.trim() || autoChange).slice(0, 2000) }
+          : { parent_id: null, version: hasChildren ? 1 : null, changelog: '' }
+      await update('tcg_decks', deck.id, { ...row, ...tree })
     } else if (isVersion === 'yes' && parent) {
-      // The parent becomes v1 of the family when it was not versioned yet.
-      if (!parent.version) await update('tcg_decks', parent.id, { version: 1 })
-      await create('tcg_decks', { ...row, is_built: true, parent_id: parent.id, version: nextVersion(data.tcg_decks, parent.id), changelog: (changelog.trim() || autoChange).slice(0, 2000) })
+      await create('tcg_decks', { ...row, is_built: true, parent_id: parent.id, version: newVersion, changelog: (changelog.trim() || autoChange).slice(0, 2000) })
     } else await create('tcg_decks', { ...row, is_built: true, parent_id: null, version: null, changelog: '' })
     if (!p.valid) toast('error', `Guardado, pero la lista no es legal: ${p.errors[0]}`)
   }
@@ -368,18 +386,18 @@ function DeckEditor({ deck, onClose, onDeleted }: { deck: TcgDeck | null; onClos
     >
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[400px_minmax(0,1fr)]">
         <div className="space-y-4">
-          {!deck && data.tcg_decks.length > 0 && (
+          {others.length > 0 && (
             <div>
-              <span className="label">¿Esta lista es una nueva versión de otro mazo que ya tienes registrado?</span>
-              <Choice<'yes' | 'no'> label="¿Nueva versión?" value={isVersion} onChange={setIsVersion} options={[{ value: 'yes', label: 'Sí, es una versión nueva' }, { value: 'no', label: 'No, es un mazo nuevo' }]} />
+              <span className="label">{deck ? '¿Esta lista es una versión de otro mazo tuyo?' : '¿Esta lista es una nueva versión de otro mazo que ya tienes registrado?'}</span>
+              <Choice<'yes' | 'no'> label="¿Nueva versión?" value={isVersion} onChange={setIsVersion} options={[{ value: 'yes', label: deck ? 'Sí, es versión de otro' : 'Sí, es una versión nueva' }, { value: 'no', label: deck ? 'No, es un mazo propio' : 'No, es un mazo nuevo' }]} />
             </div>
           )}
-          {isVersion === 'yes' && !deck && (
+          {isVersion === 'yes' && (
             <div className="space-y-3 rounded-xl border border-accent/40 bg-accent/5 p-3">
               <Field label="Versión de">
                 <select className="field" value={parentId} onChange={(e) => pickParent(e.target.value)}>
                   <option value="">Elige el mazo anterior…</option>
-                  {data.tcg_decks.map((d) => (
+                  {others.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name}
                       {d.version ? ` (v${d.version})` : ''}
@@ -390,7 +408,7 @@ function DeckEditor({ deck, onClose, onDeleted }: { deck: TcgDeck | null; onClos
               {parent && (
                 <>
                   <p className="text-sm">
-                    Se guardará como <span className="font-semibold">v{nextVersion(data.tcg_decks, parent.id)}</span> de la familia de {familyOf(data.tcg_decks, parent.id)[0]?.name ?? parent.name}.
+                    Será la <span className="font-semibold">v{newVersion}</span> de la familia de {familyOf(data.tcg_decks, parent.id)[0]?.name ?? parent.name} (la anterior es {parent.name}{parent.version ? ` · v${parent.version}` : ' · pasa a ser v1'}).
                   </p>
                   <Field label="Qué cartas cambian respecto a la versión anterior">
                     <input className="field" value={changelog} maxLength={2000} onChange={(e) => setChangelog(e.target.value)} placeholder={autoChange || 'Pega la lista y se rellena solo'} />
@@ -399,11 +417,6 @@ function DeckEditor({ deck, onClose, onDeleted }: { deck: TcgDeck | null; onClos
                 </>
               )}
             </div>
-          )}
-          {deck?.version && (
-            <Field label={`Cambios de la ${versionTag(deck)} respecto a la anterior`}>
-              <input className="field" value={changelog} maxLength={2000} onChange={(e) => setChangelog(e.target.value)} />
-            </Field>
           )}
           <Field label="Arquetipo del meta (Road to Birmingham)">
             <Combobox
