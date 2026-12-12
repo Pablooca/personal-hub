@@ -284,9 +284,10 @@ function Causes({ ev }: { ev: Evaluation }) {
 // ---------------------------------------------------------------- volume
 function Volume({ deck }: { deck: TcgDeck }) {
   const { data } = useData()
-  const { family, from } = useBirmingham()
+  const { family, from, ms } = useBirmingham()
   const ids = new Set(family ? familyOf(data.tcg_decks, deck.id).map((d) => d.id) : [deck.id])
-  const games = data.pokemon_matches.filter((m) => m.game === 'tcg' && m.deck_id && ids.has(m.deck_id) && m.date >= from)
+  // Ladder games and tournament rounds alike.
+  const games = ms.filter((m) => m.t.game === 'tcg' && m.t.deck_id && ids.has(m.t.deck_id) && m.t.date >= from).map((m) => ({ date: m.t.date }))
   const today = toDateKey(new Date())
   const weeks = Array.from({ length: 6 }, (_, i) => {
     const d = new Date(`${weekOf(today)}T12:00:00Z`)

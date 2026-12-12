@@ -33,7 +33,7 @@ const KIND_CLS: Record<PlanDay['kind'], string> = {
 /** The first screen: today's training goals, the week-by-week road map and the testing pool comparison. */
 export function TodayPanel({ onRegister }: { onRegister: () => void }) {
   const { data } = useData()
-  const { from } = useBirmingham()
+  const { from, ms } = useBirmingham()
   const today = toDateKey(new Date())
   const pool = data.tcg_decks.filter((d) => d.testing === 'active')
   const plan = useMemo(() => trainingPlan(today < TRAINING_START ? today : TRAINING_START, { ...DEFAULT_PLAN, pool: Math.max(1, pool.length) }), [today, pool.length])
@@ -43,9 +43,10 @@ export function TodayPanel({ onRegister }: { onRegister: () => void }) {
   const [done, setDone] = useState(readDone)
   const played = useMemo(() => {
     const m = new Map<string, number>()
-    for (const g of data.pokemon_matches) if (g.game === 'tcg' && g.date >= from) m.set(g.date, (m.get(g.date) ?? 0) + 1)
+    // Ladder games and tournament rounds count the same toward the day's volume.
+    for (const g of ms) if (g.t.game === 'tcg' && g.t.date >= from) m.set(g.t.date, (m.get(g.t.date) ?? 0) + 1)
     return m
-  }, [data.pokemon_matches, from])
+  }, [ms, from])
   const day = plan.find((d) => d.date === picked) ?? plan.find((d) => d.date >= today) ?? plan[0]
   const phase = PHASES[day.phase]
   const toggle = (i: number) => {

@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { BarChart3, BookOpen, CalendarDays, Dices, Dumbbell, Loader2, PlayCircle, Plus, Target } from 'lucide-react'
+import { BarChart3, BookOpen, CalendarDays, Dices, Dumbbell, Loader2, PlayCircle, Plus, Target, Trophy } from 'lucide-react'
 import { PageHeader } from '../../components/Shell'
-import { Button, cx } from '../../components/ui'
+import { Button, Modal, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import { daysBetween } from '../../lib/studyPlan'
 import { useData } from '../../state/data'
+import { Calculator, type CalcSeed } from '../pokemon/Calculator'
 import { MatchModal } from '../pokemon/MatchModal'
+import { Tournaments } from '../pokemon/Tournaments'
 import { BlueprintsPanel } from './BlueprintsPanel'
 import { BirminghamProvider, useBirmingham } from './context'
 import { Day2Panel } from './Day2Panel'
@@ -18,10 +20,11 @@ import { TodayPanel } from './TodayPanel'
 import { TrainingPanel } from './TrainingPanel'
 import { useMeta } from './useMeta'
 
-type Tab = 'today' | 'training' | 'replays' | 'day2' | 'impact' | 'blueprints' | 'meta'
+type Tab = 'today' | 'training' | 'tournaments' | 'replays' | 'day2' | 'impact' | 'blueprints' | 'meta'
 const TABS: { id: Tab; label: string; icon: typeof Dumbbell }[] = [
   { id: 'today', label: 'Hoy', icon: CalendarDays },
   { id: 'training', label: 'Entreno', icon: Dumbbell },
+  { id: 'tournaments', label: 'Torneos', icon: Trophy },
   { id: 'replays', label: 'Replays', icon: PlayCircle },
   { id: 'day2', label: 'Day 2', icon: Dices },
   { id: 'impact', label: 'Impacto', icon: Target },
@@ -35,6 +38,7 @@ export function BirminghamView() {
   // Always opens on today's plan.
   const [tab, setTab] = useState<Tab>('today')
   const [registering, setRegistering] = useState<number | null>(null)
+  const [calc, setCalc] = useState<CalcSeed | null>(null)
   const today = toDateKey(new Date())
   const left = daysBetween(today, BIRMINGHAM_DAY1)
   const register = () => setRegistering(0)
@@ -82,15 +86,21 @@ export function BirminghamView() {
       ) : (
         <BirminghamProvider file={file}>
           <TabGuide tab={tab} />
-          {tab !== 'today' && <MetaStrip />}
+          {tab !== 'today' && tab !== 'tournaments' && <MetaStrip />}
           {tab === 'today' && <TodayPanel onRegister={register} />}
           {tab === 'training' && <TrainingPanel onRegister={register} />}
+          {tab === 'tournaments' && <TournamentsTab onCalculator={setCalc} />}
           {tab === 'replays' && <ReplayPanel onRegister={register} />}
           {tab === 'day2' && <Day2Panel />}
           {tab === 'impact' && <ImpactPanel />}
           {tab === 'blueprints' && <BlueprintsPanel />}
           {tab === 'meta' && <MetaTable />}
         </BirminghamProvider>
+      )}
+      {calc && (
+        <Modal open full onClose={() => setCalc(null)} title={`Calculadora · ${calc.name}`}>
+          <Calculator key={calc.key} seed={calc} />
+        </Modal>
       )}
       {registering !== null && (
         <MatchModal
@@ -122,6 +132,12 @@ function TabGuide({ tab }: { tab: Tab }) {
       return (
         <Guide id="training" title="Entreno: el análisis profundo del mazo que estás probando">
           <p>Probabilidad real de Day 2, winrate ponderado por el meta de torneo, consistencia, auto-derrotas, rendimiento empezando 1.º o 2.º, puntos ciegos y volumen. Elige el mazo en el pool; registra cada partida pegando su log.{since}</p>
+        </Guide>
+      )
+    case 'tournaments':
+      return (
+        <Guide id="tournaments" title="Torneos: los que juegas durante la preparación, online o presenciales">
+          <p>Registra cada torneo (League Challenge, Cup, online de Limitless…) con su modalidad, mazo y rondas. Sus rondas cuentan como partidas del entreno con ese mazo y también en Pokémon. Aquí solo salen los torneos desde el inicio del entreno; el historial completo sigue en Pokémon → Torneos.</p>
         </Guide>
       )
     case 'replays':
@@ -165,4 +181,10 @@ function MetaStrip() {
       {meta.events.length} torneos del formato actual · {meta.players.toLocaleString('es-ES')} Máster · {meta.decks.length} arquetipos · Limitless Labs, {file.updated} · corte real: {rounds} rondas, {need}+ pts · uso proyectado con más peso para los torneos recientes
     </p>
   )
+}
+
+/** Tournaments of the preparation (from the training start), with the same form as Pokémon. */
+function TournamentsTab({ onCalculator }: { onCalculator: (s: CalcSeed) => void }) {
+  const { from } = useBirmingham()
+  return <Tournaments game="tcg" since={from === '2000-01-01' ? undefined : from} onCalculator={onCalculator} />
 }

@@ -39,7 +39,7 @@ export function OwnIcons({ deck, team, size = 32 }: { deck?: TcgDeck | null; tea
 
 const ORDER: Record<TournamentStatus, number> = { in_progress: 0, planned: 1, finished: 2, dropped: 2 }
 
-export function Tournaments({ game, initialId = null, onCalculator }: { game: PokemonGame; initialId?: string | null; onCalculator: (s: CalcSeed) => void }) {
+export function Tournaments({ game, initialId = null, onCalculator, since }: { game: PokemonGame; initialId?: string | null; onCalculator: (s: CalcSeed) => void; /** Only tournaments from this day (Road to Birmingham training). */ since?: string }) {
   const { data } = useData()
   const [editing, setEditing] = useState<Tournament | 'new' | null>(null)
   const [openId, setOpenId] = useState<string | null>(initialId)
@@ -48,9 +48,9 @@ export function Tournaments({ game, initialId = null, onCalculator }: { game: Po
   const all = useMemo(
     () =>
       data.tournaments
-        .filter((t) => t.game === game)
+        .filter((t) => t.game === game && (!since || t.date >= since))
         .sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.status === 'planned' ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date))),
-    [data.tournaments, game],
+    [data.tournaments, game, since],
   )
   const own = useOwnFilter(game, all)
   const list = all.filter(own.matches)
@@ -66,7 +66,7 @@ export function Tournaments({ game, initialId = null, onCalculator }: { game: Po
 
   return (
     <>
-      <CpCard game={game} />
+      {!since && <CpCard game={game} />}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">
           {list.length} {list.length === 1 ? 'torneo' : 'torneos'}
@@ -93,7 +93,7 @@ export function Tournaments({ game, initialId = null, onCalculator }: { game: Po
 
       {list.length === 0 ? (
         <Empty icon={<Trophy className="size-6 text-faint" />}>
-          <p>Aún no hay torneos de {game.toUpperCase()}.</p>
+          <p>{since ? `Aún no hay torneos desde el ${since.slice(8)}/${since.slice(5, 7)}. Registra los online o presenciales que juegues.` : `Aún no hay torneos de ${game.toUpperCase()}.`}</p>
           <Button className="mt-1" onClick={() => setEditing('new')}>
             <Plus className="size-4" /> Registrar el primero
           </Button>
