@@ -39,3 +39,5 @@ supabase/.branches/
 
 # Local notes with real commands/secrets — never commit
 comando*.txt
+
+.claude/worktrees/

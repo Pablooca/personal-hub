@@ -85,27 +85,6 @@ export function replan(items: StudyPlanItem[], today: string, last: string, info
   return moves
 }
 
-/**
- * Start (or restart) the plan on `resume`: every unfinished task dated before it
- * is spread from that day on with the same rules as `replan`.
- */
-export const deferPlan = (items: StudyPlanItem[], resume: string, last: string, info: DayInfo) => replan(items, resume, last, info)
-
-/**
- * First day of the Christmas break of the class calendar: the day after the last
- * class before the longest gap (≥ 7 days) that contains 25 December. Null when the
- * calendar has no such gap.
- */
-export function christmasBreak(classDays: ReadonlySet<string>, today: string): string | null {
-  const year = Number(today.slice(5, 7)) >= 2 ? Number(today.slice(0, 4)) : Number(today.slice(0, 4)) - 1
-  const xmas = `${year}-12-25`
-  const days = [...classDays].sort()
-  const before = days.filter((d) => d < xmas).pop()
-  const after = days.find((d) => d > xmas)
-  if (!before || !after || daysBetween(before, after) < 7) return null
-  return addDaysKey(before, 1)
-}
-
 // ------------------------------------------------------------------ syllabus
 export interface SyllabusTopic {
   code: string
