@@ -110,15 +110,16 @@ export function TrainingPanel({ onRegister }: { onRegister: () => void }) {
           <Plus className="size-4" /> Registrar partida
         </Button>
       </div>
-      {deck && <Cockpit ev={evaluate(deck)} deck={deck} />}
+      {deck && <Cockpit ev={evaluate(deck)} deck={deck} onRegister={onRegister} />}
     </div>
   )
 }
 
 // ---------------------------------------------------------------- one candidate
-function Cockpit({ ev, deck }: { ev: Evaluation; deck: TcgDeck }) {
-  const { meta, shares, need, rounds } = useBirmingham()
+function Cockpit({ ev, deck, onRegister }: { ev: Evaluation; deck: TcgDeck; onRegister: () => void }) {
+  const { meta, shares, need, rounds, from } = useBirmingham()
   const s = ev.stats
+  if (s.games === 0) return <NoGames deck={deck} from={from} onRegister={onRegister} />
   const blind = blindSpots(shares, s)
   const cov = coverage(shares, s)
   const firstWr = rate3(s.first)
@@ -158,6 +159,24 @@ function Cockpit({ ev, deck }: { ev: Evaluation; deck: TcgDeck }) {
     </div>
   )
 }
+
+/** Training starts from zero: no statistic until the first game is registered. */
+function NoGames({ deck, from, onRegister }: { deck: TcgDeck; from: string; onRegister: () => void }) {
+  const o = openingOf(deck.list_text)
+  return (
+    <Card>
+      <div className="flex flex-col items-center gap-3 py-8 text-center">
+        <p className="text-base font-semibold">Sin partidas con {deckLabel(deck)} desde el {fmtDay(from)}</p>
+        <p className="max-w-xl text-sm text-muted">El entreno empieza de cero: las estadísticas (probabilidad de Day 2, winrate, consistencia, 1.º/2.º, puntos ciegos) aparecen con tu primera partida registrada. Las partidas anteriores siguen contando en Pokémon, no aquí.</p>
+        <p className="text-xs text-faint">De la lista (no depende de partidas): {pct(o.chance * 100, 0)} de abrir con algún Básico ({o.basics} en el mazo).</p>
+        <Button variant="primary" onClick={onRegister}>
+          <Plus className="size-4" /> Registrar partida
+        </Button>
+      </div>
+    </Card>
+  )
+}
+const fmtDay = (d: string) => (d === '2000-01-01' ? 'el principio' : `${d.slice(8)}/${d.slice(5, 7)}`)
 
 // ---------------------------------------------------------------- blind spots
 function BlindSpots({ spots, games, deck }: { spots: BlindSpot[]; games: number; deck: TcgDeck }) {
@@ -333,18 +352,20 @@ function Recent({ deck }: { deck: TcgDeck }) {
 
 // ---------------------------------------------------------------- comparison
 export function CompareTable({ decks }: { decks: TcgDeck[] }) {
-  const { evaluate, meta, shares, need, rounds } = useBirmingham()
+  const { evaluate, meta, shares, need, rounds, from } = useBirmingham()
   const evs = useMemo(() => decks.map((d) => evaluate(d)), [decks, evaluate])
-  const best = [...evs].sort((a, b) => b.mc.day2 - a.mc.day2)
+  const played = evs.filter((e) => e.stats.games > 0)
+  const best = [...played].sort((a, b) => b.mc.day2 - a.mc.day2)
   const [top, second] = best
-  const thin = evs.filter((e) => e.stats.games < SAMPLE_TARGET / 2)
+  const thin = played.filter((e) => e.stats.games < SAMPLE_TARGET / 2)
   const verdict =
     !top
-      ? ''
+      ? `Aún no hay partidas con los mazos del pool desde el ${fmtDay(from)}. El veredicto y las estadísticas aparecen en cuanto registres las primeras.`
       : second && top.mc.day2 - second.mc.day2 < 0.03
         ? `Empate técnico entre ${top.deck.name} y ${second.deck.name} (${pct(top.mc.day2 * 100)} frente a ${pct(second.mc.day2 * 100)}). Decide por los puntos ciegos y por la consistencia.`
         : `${top.deck.name} es el candidato con más opciones de Day 2: ${pct(top.mc.day2 * 100)}${second ? `, ${pct((top.mc.day2 - second.mc.day2) * 100)} más que ${second.deck.name}` : ''}.`
-  const row = (label: string, cell: (e: Evaluation) => ReactNode, hint?: string) => (
+  // Without games there is nothing to show but what comes from the list itself.
+  const row = (label: string, cell: (e: Evaluation) => ReactNode, hint?: string, fromList = false) => (
     <tr className="border-t border-line">
       <th scope="row" className="py-2 pr-3 text-left text-xs font-medium text-muted">
         {label}
@@ -352,7 +373,7 @@ export function CompareTable({ decks }: { decks: TcgDeck[] }) {
       </th>
       {evs.map((e) => (
         <td key={e.deck.id} className="num px-2 py-2 text-right text-sm">
-          {cell(e)}
+          {fromList || e.stats.games > 0 ? cell(e) : <span className="text-faint">—</span>}
         </td>
       ))}
     </tr>
@@ -389,15 +410,15 @@ export function CompareTable({ decks }: { decks: TcgDeck[] }) {
             {row('Day 2 cómodo', (e) => pct(e.mc.comfy * 100), `${need + 3}+ puntos`)}
             {row('True Tournament WR', (e) => pct(e.trueWr), 'ponderado por el Day 1')}
             {row('WR en ladder', (e) => `${pct(e.rawWr, 0)} (${rec3Text(e.stats.all)})`)}
-            {row('Muestra', (e) => (
+            {row('Partidas', (e) => (
               <span className="inline-block w-24">
                 {e.stats.games}/{SAMPLE_TARGET}
                 <Bar className="mt-1" value={(e.stats.games / SAMPLE_TARGET) * 100} tone={e.stats.games >= SAMPLE_TARGET ? 'good' : 'accent'} />
               </span>
-            ))}
+            ), `desde el ${fmtDay(from)}`, true)}
             {row('Consistencia', (e) => pct(consistencyIndex(e.stats), 0), 'sin brick, mulligan ni misplay')}
             {row('Auto-derrotas', (e) => pct(selfDefeatRate(e.stats), 0), 'de las derrotas etiquetadas')}
-            {row('Básico en mano inicial', (e) => { const o = openingOf(e.deck.list_text); return `${pct(o.chance * 100, 0)} (${o.basics})` }, 'cálculo hipergeométrico')}
+            {row('Básico en mano inicial', (e) => { const o = openingOf(e.deck.list_text); return `${pct(o.chance * 100, 0)} (${o.basics})` }, 'de la lista, no de partidas', true)}
             {row('1.º / 2.º', (e) => `${pct(rate3(e.stats.first), 0)} / ${pct(rate3(e.stats.second), 0)}`)}
             {row('Volatilidad', (e) => e.volatility.toLocaleString('es-ES', { maximumFractionDigits: 1 }), 'dispersión de emparejamientos')}
             {row('Puntos ciegos', (e) => {

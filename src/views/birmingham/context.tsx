@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { aggregate, fieldAt, outcome, structureOf, type MetaDeck, type Structure, type MetaFile, type MetaScope, type Outcome, type Scope } from '../../lib/pokemon/meta'
-import { monteCarlo, projectField, volatility, type McResult } from '../../lib/pokemon/montecarlo'
+import { monteCarlo, volatility, type McResult } from '../../lib/pokemon/montecarlo'
 import { matchesOf, type Match } from '../../lib/pokemon/stats'
 import { rate3, trainStats, trueWinrate, type TrainStats } from '../../lib/pokemon/training'
 import type { TcgDeck } from '../../lib/types'
@@ -45,14 +45,8 @@ interface Ctx {
   /** First day counted as Birmingham training. */
   from: string
   meta: MetaScope
-  scope: Scope
-  setScope: (s: Scope) => void
   rounds: number
   need: number
-  setStructure: (rounds: number, need: number) => void
-  /** Projected Day 1 share of some archetypes for Birmingham (%). */
-  pinned: Map<string, number>
-  setPinned: (p: Map<string, number>) => void
   /** Field expected in each round (with the projection applied). */
   fields: Map<string, number>[]
   /** Day 1 shares of the expected field. */
@@ -76,15 +70,14 @@ export function BirminghamProvider({ file, children }: { file: MetaFile; childre
   const { data, source } = useData()
   const real = useMemo(() => structureOf(file), [file])
   const from = trainingStart(source !== 'supabase')
-  const [scope, setScopeS] = useState<Scope>(() => (read<string>('ph-bham-scope', 'DRI') === 'ALL' ? 'ALL' : 'DRI'))
-  const [structure, setStructureS] = useState<{ rounds: number; need: number }>(() => read('ph-bham-structure-v2', { rounds: real.rounds, need: real.need }))
-  const [pinnedObj, setPinnedObj] = useState<Record<string, number>>(() => read('ph-bham-pinned', {}))
+  // Fixed by the data: the real structure of this season and the current format, weighted by recency.
+  const structure = { rounds: real.rounds, need: real.need }
+  const scope: Scope = file.current === 'DRI' || file.current === 'ALL' ? (file.current as Scope) : 'DRI'
   const [deckPref, setDeckPref] = useState<string>(() => read('ph-bham-deck', ''))
   const [family, setFamilyS] = useState<boolean>(() => read('ph-bham-family', false))
   const meta = useMemo(() => aggregate(file, scope), [file, scope])
-  const pinned = useMemo(() => new Map(Object.entries(pinnedObj).filter(([id]) => meta.decks.some((d) => d.id === id))), [pinnedObj, meta])
-  const fields = useMemo(() => Array.from({ length: structure.rounds }, (_, i) => (pinned.size ? projectField(fieldAt(meta, i, structure.rounds), pinned) : fieldAt(meta, i, structure.rounds))), [meta, structure.rounds, pinned])
-  const shares = useMemo(() => (pinned.size ? projectField(new Map(meta.decks.map((d) => [d.id, d.p1])), pinned) : new Map(meta.decks.map((d) => [d.id, d.p1]))), [meta, pinned])
+  const fields = useMemo(() => Array.from({ length: structure.rounds }, (_, i) => fieldAt(meta, i, structure.rounds)), [meta, structure.rounds])
+  const shares = useMemo(() => new Map(meta.decks.map((d) => [d.id, d.p1])), [meta])
   const ms = useMemo(() => matchesOf(data.tournaments, data.tournament_rounds, data.pokemon_matches), [data.tournaments, data.tournament_rounds, data.pokemon_matches])
 
   const pool = data.tcg_decks.filter((d) => d.testing === 'active')
@@ -111,14 +104,7 @@ export function BirminghamProvider({ file, children }: { file: MetaFile; childre
   }
 
   const value: Ctx = {
-    file, real, from, meta, scope, rounds: structure.rounds, need: structure.need, pinned, fields, shares, ms, deckId, family, evaluate,
-    setScope: (s) => (setScopeS(s), write('ph-bham-scope', s)),
-    setStructure: (rounds, need) => (setStructureS({ rounds, need }), write('ph-bham-structure-v2', { rounds, need })),
-    setPinned: (p) => {
-      const o = Object.fromEntries(p)
-      setPinnedObj(o)
-      write('ph-bham-pinned', o)
-    },
+    file, real, from, meta, rounds: structure.rounds, need: structure.need, fields, shares, ms, deckId, family, evaluate,
     setDeckId: (id) => (setDeckPref(id), write('ph-bham-deck', id)),
     setFamily: (v) => (setFamilyS(v), write('ph-bham-family', v)),
   }

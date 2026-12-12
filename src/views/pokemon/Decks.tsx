@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Copy, ExternalLink, Layers, Pencil, Plus, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Copy, ExternalLink, GitBranch, Layers, Pencil, Plus, Trash2, XCircle } from 'lucide-react'
 import { Badge, Button, Empty, Field, Modal, Segmented, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import { DECK_SECTIONS, DECK_SIZE, formatDeck, isBasicEnergy, parseDeck, type DeckCard, type DeckSection, type ParsedDeck } from '../../lib/pokemon/deck'
@@ -11,7 +11,7 @@ import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import { useAllocation } from './Collection'
 import { MatchupNotes, Owned, Versions, useSaveVersion } from './DeckExtras'
-import { familyOf, nextVersion, versionTag } from '../../lib/pokemon/family'
+import { descendants, families, familyOf, nextVersion, renumber, versionTag } from '../../lib/pokemon/family'
 import { diffLists } from '../../lib/pokemon/season'
 import { useMeta } from '../birmingham/useMeta'
 import { Choice, Combobox } from './parts'
@@ -36,32 +36,18 @@ export function suggestIcons(deck: ParsedDeck): string[] {
 export function Decks({ initialId = null }: { initialId?: string | null }) {
   const { data, create } = useData()
   const [openId, setOpenId] = useState<string | null>(initialId)
-  const [editing, setEditing] = useState<TcgDeck | 'new' | null>(null)
+  const [editing, setEditing] = useState<TcgDeck | 'new' | { versionOf: TcgDeck } | null>(null)
+  const [organizing, setOrganizing] = useState(false)
+  const groups = useMemo(() => families(data.tcg_decks), [data.tcg_decks])
   const open = data.tcg_decks.find((d) => d.id === openId)
   const records = useMemo(() => {
     const ms = matchesOf(data.tournaments, data.tournament_rounds, data.pokemon_matches)
     return new Map(data.tcg_decks.map((d) => [d.id, tally(ms.filter((m) => m.t.deck_id === d.id))]))
   }, [data.tournaments, data.tournament_rounds, data.pokemon_matches, data.tcg_decks])
 
-  return (
-    <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">Listas de 60 cartas en formato PTCG Live o Limitless.</p>
-        <Button variant="primary" onClick={() => setEditing('new')}>
-          <Plus className="size-4" /> Nuevo mazo
-        </Button>
-      </div>
-
-      {data.tcg_decks.length === 0 ? (
-        <Empty icon={<Layers className="size-6 text-faint" />}>
-          <p>Aún no hay mazos.</p>
-          <Button className="mt-1" onClick={() => void create('tcg_decks', { ...EXAMPLE_DECK, icons: [...EXAMPLE_DECK.icons], archetype: '', parent_id: null, version: null, changelog: '' })}>
-            Cargar el mazo de ejemplo
-          </Button>
-        </Empty>
-      ) : (
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {data.tcg_decks.map((d) => {
+  const deckGrid = (decks: TcgDeck[]) => (
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {decks.map((d) => {
             const p = parse(d.list_text)
             const rec = records.get(d.id) ?? emptyTally()
             return (
@@ -100,13 +86,57 @@ export function Decks({ initialId = null }: { initialId?: string | null }) {
               </li>
             )
           })}
-        </ul>
+    </ul>
+  )
+
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted">Listas de 60 cartas en formato PTCG Live o Limitless.</p>
+        <div className="flex flex-wrap gap-2">
+          {data.tcg_decks.length > 1 && (
+            <Button onClick={() => setOrganizing(true)}>
+              <GitBranch className="size-4" /> Organizar versiones
+            </Button>
+          )}
+          <Button variant="primary" onClick={() => setEditing('new')}>
+            <Plus className="size-4" /> Nuevo mazo
+          </Button>
+        </div>
+      </div>
+
+      {data.tcg_decks.length === 0 ? (
+        <Empty icon={<Layers className="size-6 text-faint" />}>
+          <p>Aún no hay mazos.</p>
+          <Button className="mt-1" onClick={() => void create('tcg_decks', { ...EXAMPLE_DECK, icons: [...EXAMPLE_DECK.icons], archetype: '', parent_id: null, version: null, changelog: '' })}>
+            Cargar el mazo de ejemplo
+          </Button>
+        </Empty>
+      ) : (
+        <div className="space-y-4">
+          {groups.filter((g) => g.length > 1).map((g) => (
+            <section key={g[0].id}>
+              <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted">
+                <GitBranch className="size-3.5" /> Familia de {g[0].name} · {g.length} versiones
+              </p>
+              {deckGrid(g)}
+            </section>
+          ))}
+          {groups.some((g) => g.length === 1) && (
+            <section>
+              {groups.some((g) => g.length > 1) && <p className="mb-2 text-xs font-medium text-muted">Mazos sin versiones</p>}
+              {deckGrid(groups.filter((g) => g.length === 1).map((g) => g[0]))}
+            </section>
+          )}
+        </div>
       )}
 
-      {open && !editing && <DeckViewer deck={open} onClose={() => setOpenId(null)} onEdit={() => setEditing(open)} />}
+      {open && !editing && <DeckViewer deck={open} onClose={() => setOpenId(null)} onEdit={() => setEditing(open)} onNewVersion={() => setEditing({ versionOf: open })} />}
+      {organizing && <VersionOrganizer onClose={() => setOrganizing(false)} />}
       {editing && (
         <DeckEditor
-          deck={editing === 'new' ? null : editing}
+          deck={editing === 'new' || 'versionOf' in editing ? null : editing}
+          versionOf={editing !== 'new' && 'versionOf' in editing ? editing.versionOf : null}
           onClose={() => setEditing(null)}
           onDeleted={() => {
             setEditing(null)
@@ -233,7 +263,7 @@ function DeckContents({ deck, mode }: { deck: ParsedDeck; mode: 'cards' | 'list'
   )
 }
 
-function DeckViewer({ deck, onClose, onEdit }: { deck: TcgDeck; onClose: () => void; onEdit: () => void }) {
+function DeckViewer({ deck, onClose, onEdit, onNewVersion }: { deck: TcgDeck; onClose: () => void; onEdit: () => void; onNewVersion: () => void }) {
   const toast = useToast()
   const { update } = useData()
   const [mode, setMode] = useState<'cards' | 'list' | 'owned' | 'versions' | 'notes'>('cards')
@@ -261,6 +291,9 @@ function DeckViewer({ deck, onClose, onEdit }: { deck: TcgDeck; onClose: () => v
         <>
           <Button className="mr-auto" onClick={() => void copy()}>
             <Copy className="size-4" /> Copiar lista
+          </Button>
+          <Button onClick={onNewVersion}>
+            <GitBranch className="size-4" /> Nueva versión
           </Button>
           <Button variant="primary" onClick={onEdit}>
             <Pencil className="size-4" /> Editar
@@ -292,23 +325,26 @@ export function changelogOf(before: string, after: string): string {
     .join(', ')
 }
 
-function DeckEditor({ deck, onClose, onDeleted }: { deck: TcgDeck | null; onClose: () => void; onDeleted: () => void }) {
+function DeckEditor({ deck, versionOf = null, onClose, onDeleted }: { deck: TcgDeck | null; versionOf?: TcgDeck | null; onClose: () => void; onDeleted: () => void }) {
+  const { data: d0 } = useData()
+  // "Nueva versión" from a deck: starts as a copy of it, ready to change the cards.
+  const seed = deck ?? (versionOf ? { ...versionOf, name: `${versionOf.name.replace(/\s*·?\s*v\d+$/i, '')} v${nextVersion(d0.tcg_decks, versionOf.id)}`, notes: '' } : null)
   const { data, create, update, remove } = useData()
   const meta = useMeta()
-  const [archetype, setArchetype] = useState(deck?.archetype ?? '')
+  const [archetype, setArchetype] = useState(seed?.archetype ?? '')
   /** Is it a version of another of my decks? null = not answered yet (new decks only). */
-  const [isVersion, setIsVersion] = useState<'yes' | 'no' | null>(deck ? (deck.parent_id ? 'yes' : 'no') : null)
-  const [parentId, setParentId] = useState(deck?.parent_id ?? '')
+  const [isVersion, setIsVersion] = useState<'yes' | 'no' | null>(versionOf ? 'yes' : deck ? (deck.parent_id ? 'yes' : 'no') : null)
+  const [parentId, setParentId] = useState(versionOf?.id ?? deck?.parent_id ?? '')
   const [changelog, setChangelog] = useState(deck?.changelog ?? '')
   const parent = data.tcg_decks.find((d) => d.id === parentId) ?? null
   const toast = useToast()
-  const [name, setName] = useState(deck?.name ?? '')
-  const [format, setFormat] = useState(deck?.format ?? META.format)
-  const [text, setText] = useState(deck?.list_text ?? '')
+  const [name, setName] = useState(seed?.name ?? '')
+  const [format, setFormat] = useState(seed?.format ?? META.format)
+  const [text, setText] = useState(seed?.list_text ?? '')
   const [notes, setNotes] = useState(deck?.notes ?? '')
   const [change, setChange] = useState('')
   const saveVersion = useSaveVersion()
-  const [icons, setIcons] = useState<string[]>(deck?.icons ?? [])
+  const [icons, setIcons] = useState<string[]>(seed?.icons ?? [])
   const [picking, setPicking] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const p = useMemo(() => parse(text), [text])
@@ -367,7 +403,7 @@ function DeckEditor({ deck, onClose, onDeleted }: { deck: TcgDeck | null; onClos
       open
       full
       onClose={onClose}
-      title={deck ? 'Editar mazo' : 'Nuevo mazo'}
+      title={deck ? 'Editar mazo' : versionOf ? `Nueva versión de ${versionOf.name}` : 'Nuevo mazo'}
       footer={
         <>
           {deck && (
@@ -483,6 +519,83 @@ function DeckEditor({ deck, onClose, onDeleted }: { deck: TcgDeck | null; onClos
             </Empty>
           )}
         </div>
+      </div>
+    </Modal>
+  )
+}
+
+// -------------------------------------------------------------------- versions
+/** Say which of my existing decks is a version of which. Version numbers are recalculated per family. */
+function VersionOrganizer({ onClose }: { onClose: () => void }) {
+  const { data, update } = useData()
+  const toast = useToast()
+  const decks = useMemo(() => [...data.tcg_decks].sort((a, b) => a.created_at.localeCompare(b.created_at)), [data.tcg_decks])
+  const [parentOf, setParentOf] = useState<Map<string, string | null>>(() => new Map(decks.map((d) => [d.id, d.parent_id])))
+  const tree = useMemo(() => renumber(decks, parentOf), [decks, parentOf])
+  const preview = useMemo(() => families(decks.map((d) => ({ ...d, ...tree.get(d.id)! }))), [decks, tree])
+  const set = (id: string, parent: string) => setParentOf((m) => new Map(m).set(id, parent || null))
+  async function save() {
+    const changed = decks.filter((d) => {
+      const t = tree.get(d.id)!
+      return t.parent_id !== d.parent_id || t.version !== d.version
+    })
+    onClose()
+    for (const d of changed) await update('tcg_decks', d.id, tree.get(d.id)!)
+    toast('success', changed.length ? `Versiones guardadas (${changed.length} ${changed.length === 1 ? 'mazo' : 'mazos'})` : 'Sin cambios')
+  }
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Organizar versiones"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button variant="primary" onClick={() => void save()}>
+            Guardar
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <p className="text-sm text-muted">Para cada mazo, elige de cuál es versión (la lista de la que partiste). Los que son el original de una familia o no tienen versiones se quedan en «Mazo original». Los números v1, v2… se ponen solos.</p>
+        <ul className="divide-y divide-line rounded-xl border border-line">
+          {decks.map((d) => {
+            const banned = descendants(parentOf, d.id)
+            const t = tree.get(d.id)!
+            return (
+              <li key={d.id} className="space-y-2 p-3">
+                <span className="flex min-w-0 items-center gap-2">
+                  <DeckIcons icons={d.icons} size={32} label={d.name} />
+                  <span className="truncate font-medium">{d.name}</span>
+                  {t.version && <Badge className="shrink-0 border-accent/40 bg-accent/10 text-accent">v{t.version}</Badge>}
+                </span>
+                <select className="field" aria-label={`${d.name}: versión de`} value={parentOf.get(d.id) ?? ''} onChange={(e) => set(d.id, e.target.value)}>
+                  <option value="">Mazo original</option>
+                  {decks
+                    .filter((x) => !banned.has(x.id))
+                    .map((x) => (
+                      <option key={x.id} value={x.id}>
+                        Versión de {x.name}
+                      </option>
+                    ))}
+                </select>
+              </li>
+            )
+          })}
+        </ul>
+        {preview.some((g) => g.length > 1) && (
+          <div className="space-y-1 text-sm">
+            <p className="label">Así quedan las familias</p>
+            {preview
+              .filter((g) => g.length > 1)
+              .map((g) => (
+                <p key={g[0].id} className="text-muted">
+                  {g.map((x) => `${x.name} (v${x.version})`).join(' → ')}
+                </p>
+              ))}
+          </div>
+        )}
       </div>
     </Modal>
   )

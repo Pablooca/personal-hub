@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { BarChart3, BookOpen, CalendarDays, Dices, Dumbbell, Loader2, PlayCircle, Plus, Target } from 'lucide-react'
 import { PageHeader } from '../../components/Shell'
-import { Button, Segmented, cx } from '../../components/ui'
+import { Button, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import { daysBetween } from '../../lib/studyPlan'
-import type { Scope } from '../../lib/pokemon/meta'
 import { useData } from '../../state/data'
 import { MatchModal } from '../pokemon/MatchModal'
 import { BlueprintsPanel } from './BlueprintsPanel'
@@ -134,13 +133,13 @@ function TabGuide({ tab }: { tab: Tab }) {
     case 'day2':
       return (
         <Guide id="day2" title="Day 2: cuántas veces pasarías el corte con tu lista">
-          <p>Simula 10 000 torneos de {cut} (la estructura real de los {real.agree} torneos de esta temporada, de {real.minPlayers.toLocaleString('es-ES')} a {real.maxPlayers.toLocaleString('es-ES')} Máster). Ajusta el uso esperado de los rivales si prevés un meta europeo distinto.</p>
+          <p>Simula 10 000 torneos de {cut} (la estructura real de los {real.agree} torneos de esta temporada, de {real.minPlayers.toLocaleString('es-ES')} a {real.maxPlayers.toLocaleString('es-ES')} Máster). El meta de rivales es fijo: la proyección de los últimos torneos.</p>
         </Guide>
       )
     case 'impact':
       return (
-        <Guide id="impact" title="Impacto: qué emparejamientos te cuestan más el Day 2">
-          <p>Para cada rival, su uso proyectado × tu winrate, y cuántos puntos de probabilidad de Day 2 ganas o pierdes con él. Los peores son donde un tech en la siguiente versión rinde más.</p>
+        <Guide id="impact" title="Impacto: qué rivales te suben o te bajan la probabilidad de Day 2">
+          <p>Cada fila es un rival: cuánto sale en Birmingham, cuántas veces le ganas y cuántos puntos de probabilidad de pasar el corte ganas (verde) o pierdes (rojo) por él. Los rojos de arriba son donde más rinde cambiar cartas o practicar.</p>
         </Guide>
       )
     case 'blueprints':
@@ -158,23 +157,12 @@ function TabGuide({ tab }: { tab: Tab }) {
   }
 }
 
-/** Data source line and the meta scope switch. */
+/** Where the numbers come from. Fixed: real structure and current-format projection. */
 function MetaStrip() {
-  const { file, meta, scope, setScope, pinned, rounds, need } = useBirmingham()
+  const { file, meta, rounds, need } = useBirmingham()
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <p className="min-w-0 text-xs text-muted">
-        {meta.events.length} torneos · {meta.players.toLocaleString('es-ES')} Máster · {meta.decks.length} arquetipos (100 % del campo) · Limitless Labs, {file.updated} · corte real: {rounds} rondas, {need}+ pts · uso proyectado con peso por recencia
-        {pinned.size > 0 && <span className="text-accent"> · proyección Birmingham activa ({pinned.size})</span>}
-      </p>
-      <Segmented<Scope>
-        value={scope}
-        onChange={setScope}
-        options={[
-          { value: 'DRI', label: 'Delta Reign' },
-          { value: 'ALL', label: 'Toda la temporada' },
-        ]}
-      />
-    </div>
+    <p className="mb-3 text-xs text-muted">
+      {meta.events.length} torneos del formato actual · {meta.players.toLocaleString('es-ES')} Máster · {meta.decks.length} arquetipos · Limitless Labs, {file.updated} · corte real: {rounds} rondas, {need}+ pts · uso proyectado con más peso para los torneos recientes
+    </p>
   )
 }

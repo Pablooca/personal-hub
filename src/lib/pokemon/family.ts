@@ -39,3 +39,41 @@ export function nextVersion<T extends D>(decks: readonly T[], parentId: string):
 
 /** "v2" or '' when the deck is not versioned. */
 export const versionTag = (d: Pick<TcgDeck, 'version'>) => (d.version ? `v${d.version}` : '')
+
+/** Ids of `id` and all its descendants under `parentOf` (they cannot be its parent: that would be a loop). */
+export function descendants(parentOf: ReadonlyMap<string, string | null>, id: string): Set<string> {
+  const out = new Set([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const [child, parent] of parentOf) if (parent && out.has(parent) && !out.has(child)) (out.add(child), (grew = true))
+  }
+  return out
+}
+
+/**
+ * Parent and version of every deck from a parent map: each family is numbered v1, v2… walking from the
+ * original (oldest first among siblings); decks alone keep no version.
+ */
+export function renumber<T extends Pick<TcgDeck, 'id' | 'created_at'>>(decks: readonly T[], parentOf: ReadonlyMap<string, string | null>): Map<string, { parent_id: string | null; version: number | null }> {
+  const ids = new Set(decks.map((d) => d.id))
+  const parent = (id: string) => {
+    const p = parentOf.get(id) ?? null
+    return p && ids.has(p) && p !== id ? p : null
+  }
+  const order = [...decks].sort((a, b) => a.created_at.localeCompare(b.created_at))
+  const out = new Map<string, { parent_id: string | null; version: number | null }>()
+  for (const root of order.filter((d) => !parent(d.id))) {
+    const fam: string[] = []
+    const queue = [root.id]
+    while (queue.length) {
+      const id = queue.shift()!
+      fam.push(id)
+      queue.push(...order.filter((d) => parent(d.id) === id && !fam.includes(d.id)).map((d) => d.id))
+    }
+    fam.forEach((id, i) => out.set(id, { parent_id: parent(id), version: fam.length > 1 ? i + 1 : null }))
+  }
+  // Anything left is in a loop: cut it loose.
+  for (const d of decks) if (!out.has(d.id)) out.set(d.id, { parent_id: null, version: null })
+  return out
+}
