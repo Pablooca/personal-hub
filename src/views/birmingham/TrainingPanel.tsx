@@ -1,18 +1,17 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { AlertTriangle, Columns3, Settings2, Trash2, Trophy } from 'lucide-react'
+import { AlertTriangle, Columns3, Plus, Settings2, Trash2, Trophy } from 'lucide-react'
 import { Button, Card, Segmented, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import { familyOf } from '../../lib/pokemon/family'
 import { CAUSE_LABELS, KEY_SHARE, MATCHUP_MIN, SAMPLE_TARGET, blindSpots, consistencyIndex, coverage, ladderShares, light, n3, rate3, selfDefeatRate, weekOf, type BlindSpot } from '../../lib/pokemon/training'
-import type { GameCause, MatchFormat, NewRow, TcgDeck, TestingStatus } from '../../lib/types'
+import type { GameCause, TcgDeck, TestingStatus } from '../../lib/types'
 import { useData } from '../../state/data'
-import { useToast } from '../../state/toast'
 import { DeckIcons, RESULT_STYLES } from '../pokemon/parts'
 import { useBirmingham, type Evaluation } from './context'
-import { defaultFormat, labsIdOf, pct, rec3Text, rivalFields } from './shared'
-import { ArchetypePicker, Bar, DeckSelect, Kpi, Light, deckLabel } from './ui'
+import { listDiff, openingOf } from './deckMath'
+import { labsIdOf, pct, rec3Text } from './shared'
+import { Bar, DeckSelect, Kpi, Light, deckLabel } from './ui'
 
-type Result = 'win' | 'loss' | 'tie'
 const STATUS: { value: TestingStatus; label: string }[] = [
   { value: 'active', label: 'Activo' },
   { value: 'paused', label: 'En pausa' },
@@ -20,20 +19,17 @@ const STATUS: { value: TestingStatus; label: string }[] = [
   { value: '', label: 'Fuera' },
 ]
 
-/** Training cockpit: testing pool, Day 2 KPIs, quick ladder log and candidate comparison. */
-export function TrainingPanel() {
+const CAUSES = Object.entries(CAUSE_LABELS) as [Exclude<GameCause, ''>, string][]
+const SELF = new Set<GameCause>(['brick', 'mulligan', 'misplay'])
+
+/** Testing pool: the decks in rotation, one click to pick the one under test, and their status. */
+export function PoolBar({ compare, onCompare }: { compare?: boolean; onCompare?: (v: boolean) => void }) {
   const { data, update } = useData()
-  const { deckId, setDeckId, family, setFamily, evaluate } = useBirmingham()
-  const [compare, setCompare] = useState(false)
+  const { deckId, setDeckId } = useBirmingham()
   const [manage, setManage] = useState(false)
   const pool = data.tcg_decks.filter((d) => d.testing === 'active')
-  const deck = data.tcg_decks.find((d) => d.id === deckId) ?? null
-
-  if (!data.tcg_decks.length) return <p className="text-sm text-muted">Registra tus listas en Pokémon → Mazos para empezar a entrenar.</p>
-
   return (
-    <div className="space-y-4">
-      {/* ------------------------------------------------ testing pool bar */}
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-2">
         <span className="eyebrow px-1">Testing pool</span>
         {pool.length === 0 && <span className="text-xs text-muted">Ningún mazo activo: márcalos en «Gestionar».</span>}
@@ -42,15 +38,15 @@ export function TrainingPanel() {
             key={d.id}
             type="button"
             aria-pressed={!compare && d.id === deckId}
-            onClick={() => (setDeckId(d.id), setCompare(false))}
+            onClick={() => (setDeckId(d.id), onCompare?.(false))}
             className={cx('flex min-h-9 items-center gap-1.5 rounded-lg border px-2 text-sm transition', !compare && d.id === deckId ? 'border-accent bg-accent/10 font-semibold' : 'border-line hover:border-line-strong')}
           >
             <DeckIcons icons={d.icons} size={20} /> {deckLabel(d)}
           </button>
         ))}
         <span className="ml-auto flex items-center gap-1">
-          {pool.length > 1 && (
-            <Button size="sm" variant={compare ? 'primary' : 'ghost'} onClick={() => setCompare((x) => !x)}>
+          {onCompare && pool.length > 1 && (
+            <Button size="sm" variant={compare ? 'primary' : 'ghost'} onClick={() => onCompare(!compare)}>
               <Columns3 className="size-4" /> Comparativa
             </Button>
           )}
@@ -59,49 +55,62 @@ export function TrainingPanel() {
           </Button>
         </span>
       </div>
-
       {manage && (
         <Card title="Mazos del pool" bodyClass="p-0">
-          <ul className="grid divide-y divide-line sm:grid-cols-2 sm:divide-y-0">
-            {data.tcg_decks.map((d) => (
-              <li key={d.id} className="flex items-center gap-2 border-line px-4 py-2 sm:border-b">
-                <DeckIcons icons={d.icons} size={22} />
-                <span className="min-w-0 flex-1 truncate text-sm">{deckLabel(d)}</span>
-                <select className="field w-32 py-1 text-xs" aria-label={`Estado de ${d.name}`} value={d.testing ?? ''} onChange={(e) => void update('tcg_decks', d.id, { testing: e.target.value as TestingStatus })}>
-                  {STATUS.map((s) => (
-                    <option key={s.value} value={s.value}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-              </li>
-            ))}
-          </ul>
+          {!data.tcg_decks.length ? (
+            <p className="p-4 text-sm text-muted">Registra tus listas en Pokémon → Mazos (te preguntará si es una versión nueva de otra).</p>
+          ) : (
+            <ul className="grid divide-y divide-line sm:grid-cols-2 sm:divide-y-0">
+              {data.tcg_decks.map((d) => (
+                <li key={d.id} className="flex items-center gap-2 border-line px-4 py-2 sm:border-b">
+                  <DeckIcons icons={d.icons} size={22} />
+                  <span className="min-w-0 flex-1 truncate text-sm">{deckLabel(d)}</span>
+                  <select className="field w-32 py-1 text-xs" aria-label={`Estado de ${d.name}`} value={d.testing ?? ''} onChange={(e) => void update('tcg_decks', d.id, { testing: e.target.value as TestingStatus })}>
+                    {STATUS.map((x) => (
+                      <option key={x.value} value={x.value}>
+                        {x.label}
+                      </option>
+                    ))}
+                  </select>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
       )}
+    </div>
+  )
+}
 
-      {compare ? (
-        <CompareTable decks={pool} />
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            {!pool.some((d) => d.id === deckId) && (
-              <div className="w-64">
-                <DeckSelect decks={data.tcg_decks} value={deckId} onChange={setDeckId} />
-              </div>
-            )}
-            <Segmented<'v' | 'f'>
-              value={family ? 'f' : 'v'}
-              onChange={(v) => setFamily(v === 'f')}
-              options={[
-                { value: 'v', label: 'Solo esta versión' },
-                { value: 'f', label: 'Toda la familia' },
-              ]}
-            />
+/** Deep analysis of the deck under test: Day 2 KPIs, blind spots, ladder vs meta, causes, volume. */
+export function TrainingPanel({ onRegister }: { onRegister: () => void }) {
+  const { data } = useData()
+  const { deckId, setDeckId, family, setFamily, evaluate } = useBirmingham()
+  const deck = data.tcg_decks.find((d) => d.id === deckId) ?? null
+  const pool = data.tcg_decks.filter((d) => d.testing === 'active')
+  if (!data.tcg_decks.length) return <p className="text-sm text-muted">Registra tus listas en Pokémon → Mazos para empezar a entrenar.</p>
+  return (
+    <div className="space-y-4">
+      <PoolBar />
+      <div className="flex flex-wrap items-center gap-2">
+        {!pool.some((d) => d.id === deckId) && (
+          <div className="w-64">
+            <DeckSelect decks={data.tcg_decks} value={deckId} onChange={setDeckId} />
           </div>
-          {deck && <Cockpit ev={evaluate(deck)} deck={deck} />}
-        </>
-      )}
+        )}
+        <Segmented<'v' | 'f'>
+          value={family ? 'f' : 'v'}
+          onChange={(v) => setFamily(v === 'f')}
+          options={[
+            { value: 'v', label: 'Solo esta versión' },
+            { value: 'f', label: 'Toda la familia' },
+          ]}
+        />
+        <Button variant="primary" className="ml-auto" onClick={onRegister}>
+          <Plus className="size-4" /> Registrar partida
+        </Button>
+      </div>
+      {deck && <Cockpit ev={evaluate(deck)} deck={deck} />}
     </div>
   )
 }
@@ -137,12 +146,9 @@ function Cockpit({ ev, deck }: { ev: Evaluation; deck: TcgDeck }) {
         </Kpi>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <QuickLog deck={deck} />
-        <div className="min-w-0 space-y-4">
-          <BlindSpots spots={blind} games={s.games} deck={deck} />
-          <LadderVsMeta ev={ev} />
-        </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <BlindSpots spots={blind} games={s.games} deck={deck} />
+        <LadderVsMeta ev={ev} />
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <Causes ev={ev} />
@@ -150,88 +156,6 @@ function Cockpit({ ev, deck }: { ev: Evaluation; deck: TcgDeck }) {
         <Recent deck={deck} />
       </div>
     </div>
-  )
-}
-
-// ---------------------------------------------------------------- quick log
-const CAUSES = Object.entries(CAUSE_LABELS) as [Exclude<GameCause, ''>, string][]
-
-function QuickLog({ deck }: { deck: TcgDeck }) {
-  const { create } = useData()
-  const toast = useToast()
-  const { meta } = useBirmingham()
-  const today = toDateKey(new Date())
-  const [date, setDate] = useState(today)
-  const [format, setFormat] = useState<MatchFormat>(defaultFormat(today))
-  const [rival, setRival] = useState('')
-  const [result, setResult] = useState<Result | null>(null)
-  const [first, setFirst] = useState<boolean | null>(null)
-  const [cause, setCause] = useState<GameCause>('')
-  const [notes, setNotes] = useState('')
-
-  async function save() {
-    const r = meta.decks.find((d) => d.id === rival)
-    if (!r) return toast('error', 'Elige el mazo rival.')
-    if (!result) return toast('error', 'Marca el resultado.')
-    const row: NewRow<'pokemon_matches'> = {
-      game: 'tcg', date, format, result, games: [], won_dice: null, went_first: first, deck_id: deck.id, team_id: null, venue: 'TCG Live',
-      opponent_name: '', ...rivalFields(r), opponent_pokemon: [], my_pokemon: [], teams: null, replays: [], notes: notes.trim(), cause,
-    }
-    if (await create('pokemon_matches', row)) {
-      toast('success', `${RESULT_STYLES[result].label} contra ${r.name}`)
-      setRival('')
-      setResult(null)
-      setFirst(null)
-      setCause('')
-      setNotes('')
-    }
-  }
-
-  return (
-    <Card title="Registro rápido">
-      <div className="space-y-3">
-        <ArchetypePicker decks={meta.decks} value={rival} onChange={setRival} label="Mazo rival" />
-        <div role="radiogroup" aria-label="Resultado" className="grid grid-cols-3 gap-2">
-          {(['win', 'tie', 'loss'] as const).map((r) => (
-            <button key={r} type="button" role="radio" aria-checked={result === r} onClick={() => setResult(r)} className={cx('min-h-11 rounded-lg border text-sm font-semibold transition', result === r ? RESULT_STYLES[r].cls : 'border-line bg-surface-2 text-muted hover:text-fg')}>
-              {RESULT_STYLES[r].label}
-            </button>
-          ))}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Segmented<'1' | '2'> value={first === null ? ('' as '1') : first ? '1' : '2'} onChange={(v) => setFirst(v === '1')} options={[{ value: '1', label: 'Going 1st' }, { value: '2', label: 'Going 2nd' }]} />
-          <Segmented<MatchFormat> value={format} onChange={setFormat} options={[{ value: 'bo1', label: 'BO1' }, { value: 'bo3', label: 'BO3' }]} />
-        </div>
-        <div>
-          <span className="label">Qué decidió la partida</span>
-          <div className="flex flex-wrap gap-1.5">
-            {CAUSES.map(([k, label]) => (
-              <button key={k} type="button" aria-pressed={cause === k} onClick={() => setCause(cause === k ? '' : k)} className={cx('rounded-full border px-2.5 py-1 text-xs transition', cause === k ? (k === 'brick' || k === 'mulligan' || k === 'misplay' ? 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300' : 'border-accent/50 bg-accent/10 text-accent') : 'border-line text-muted hover:text-fg')}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-          <input className="field" value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} placeholder="Nota rápida (opcional)" aria-label="Notas" />
-          <input
-            type="date"
-            className="field w-36"
-            aria-label="Fecha"
-            value={date}
-            max={today}
-            onChange={(e) => {
-              setDate(e.target.value)
-              if (e.target.value) setFormat(defaultFormat(e.target.value))
-            }}
-          />
-        </div>
-        <Button variant="primary" className="w-full" onClick={() => void save()}>
-          Guardar y siguiente
-        </Button>
-        <p className="text-[11px] text-muted">Brick, Mulligan y Misplay cuentan como auto-derrota. Entre semana sale BO1 y el fin de semana BO3. ¿Tienes el log? Pégalo en Replays y se registra solo.</p>
-      </div>
-    </Card>
   )
 }
 
@@ -327,8 +251,8 @@ function Causes({ ev }: { ev: Evaluation }) {
         <ul className="space-y-1.5">
           {CAUSES.map(([k, label]) => (
             <li key={k} className="grid grid-cols-[7rem_minmax(0,1fr)_1.5rem] items-center gap-2 text-sm">
-              <span className={cx(k === 'brick' || k === 'mulligan' || k === 'misplay' ? 'text-rose-700 dark:text-rose-300' : 'text-muted')}>{label}</span>
-              <Bar value={(s.causes[k] / max) * 100} tone={k === 'brick' || k === 'mulligan' || k === 'misplay' ? 'bad' : 'muted'} />
+              <span className={cx(SELF.has(k) ? 'text-rose-700 dark:text-rose-300' : 'text-muted')}>{label}</span>
+              <Bar value={(s.causes[k] / max) * 100} tone={SELF.has(k) ? 'bad' : 'muted'} />
               <span className="num text-right">{s.causes[k]}</span>
             </li>
           ))}
@@ -341,9 +265,9 @@ function Causes({ ev }: { ev: Evaluation }) {
 // ---------------------------------------------------------------- volume
 function Volume({ deck }: { deck: TcgDeck }) {
   const { data } = useData()
-  const { family } = useBirmingham()
+  const { family, from } = useBirmingham()
   const ids = new Set(family ? familyOf(data.tcg_decks, deck.id).map((d) => d.id) : [deck.id])
-  const games = data.pokemon_matches.filter((m) => m.game === 'tcg' && m.deck_id && ids.has(m.deck_id))
+  const games = data.pokemon_matches.filter((m) => m.game === 'tcg' && m.deck_id && ids.has(m.deck_id) && m.date >= from)
   const today = toDateKey(new Date())
   const weeks = Array.from({ length: 6 }, (_, i) => {
     const d = new Date(`${weekOf(today)}T12:00:00Z`)
@@ -376,13 +300,13 @@ function Volume({ deck }: { deck: TcgDeck }) {
 
 function Recent({ deck }: { deck: TcgDeck }) {
   const { data, remove } = useData()
-  const { file, meta, family } = useBirmingham()
+  const { file, meta, family, from } = useBirmingham()
   const ids = new Set(family ? familyOf(data.tcg_decks, deck.id).map((d) => d.id) : [deck.id])
-  const recent = data.pokemon_matches.filter((m) => m.game === 'tcg' && m.deck_id && ids.has(m.deck_id)).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at)).slice(0, 6)
+  const recent = data.pokemon_matches.filter((m) => m.game === 'tcg' && m.deck_id && ids.has(m.deck_id) && m.date >= from).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at)).slice(0, 6)
   return (
     <Card title="Últimas partidas" bodyClass="p-0">
       {!recent.length ? (
-        <p className="p-4 text-sm text-muted">Aún no hay partidas con esta lista.</p>
+        <p className="p-4 text-sm text-muted">Aún no hay partidas con esta lista desde que empezó el entreno.</p>
       ) : (
         <ul className="divide-y divide-line">
           {recent.map((m) => (
@@ -408,7 +332,7 @@ function Recent({ deck }: { deck: TcgDeck }) {
 }
 
 // ---------------------------------------------------------------- comparison
-function CompareTable({ decks }: { decks: TcgDeck[] }) {
+export function CompareTable({ decks }: { decks: TcgDeck[] }) {
   const { evaluate, meta, shares, need, rounds } = useBirmingham()
   const evs = useMemo(() => decks.map((d) => evaluate(d)), [decks, evaluate])
   const best = [...evs].sort((a, b) => b.mc.day2 - a.mc.day2)
@@ -472,6 +396,8 @@ function CompareTable({ decks }: { decks: TcgDeck[] }) {
               </span>
             ))}
             {row('Consistencia', (e) => pct(consistencyIndex(e.stats), 0), 'sin brick, mulligan ni misplay')}
+            {row('Auto-derrotas', (e) => pct(selfDefeatRate(e.stats), 0), 'de las derrotas etiquetadas')}
+            {row('Básico en mano inicial', (e) => { const o = openingOf(e.deck.list_text); return `${pct(o.chance * 100, 0)} (${o.basics})` }, 'cálculo hipergeométrico')}
             {row('1.º / 2.º', (e) => `${pct(rate3(e.stats.first), 0)} / ${pct(rate3(e.stats.second), 0)}`)}
             {row('Volatilidad', (e) => e.volatility.toLocaleString('es-ES', { maximumFractionDigits: 1 }), 'dispersión de emparejamientos')}
             {row('Puntos ciegos', (e) => {
@@ -485,7 +411,44 @@ function CompareTable({ decks }: { decks: TcgDeck[] }) {
           </tbody>
         </table>
       </Card>
+      <VersionChanges decks={decks} />
       <p className="text-xs text-muted">Semáforo: verde con 1,5 veces la conversión media del campo ({pct(meta.conv)}) o más, ámbar por encima de la media, rojo por debajo. La probabilidad sale de 10 000 torneos simulados contra el meta esperado, con tus partidas mezcladas con los datos reales del emparejamiento (el meta pesa como 12 partidas; un BO1 vale medio BO3).</p>
     </div>
+  )
+}
+
+/** What each candidate changed against its parent version (Cocinada n vs n-1). */
+function VersionChanges({ decks }: { decks: TcgDeck[] }) {
+  const { data } = useData()
+  const rows = decks.map((d) => ({ d, parent: data.tcg_decks.find((p) => p.id === d.parent_id) ?? null })).filter((r) => r.parent)
+  if (!rows.length) return null
+  return (
+    <Card title="Cambios respecto a la versión anterior">
+      <ul className="space-y-2">
+        {rows.map(({ d, parent }) => {
+          const diff = listDiff(parent!.list_text, d.list_text)
+          return (
+            <li key={d.id} className="text-sm">
+              <span className="font-semibold">{deckLabel(d)}</span> <span className="text-muted">vs {deckLabel(parent!)}</span>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {diff.length ? (
+                  diff.map((x) => {
+                    const n = x.after - x.before
+                    return (
+                      <span key={x.name} className={cx('num rounded px-1.5 py-0.5 text-[11px] font-medium', n > 0 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-rose-500/15 text-rose-700 dark:text-rose-300')}>
+                        {n > 0 ? '+' : '−'}
+                        {Math.abs(n)} {x.name}
+                      </span>
+                    )
+                  })
+                ) : (
+                  <span className="text-xs text-muted">Misma lista</span>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
   )
 }

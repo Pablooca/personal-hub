@@ -56,6 +56,8 @@ export interface ParsedLog {
   opponent: string
   steps: Step[]
   turns: Turn[]
+  /** I won the opening coin toss; null when unknown. */
+  wonCoin: boolean | null
   /** I went first; null when unknown. */
   wentFirst: boolean | null
   result: 'win' | 'loss' | 'tie' | null
@@ -81,6 +83,9 @@ export function playersOf(text: string): string[] {
   return [...names]
 }
 
+/** Is this text a PTCGL game log? */
+export const isPtcglLog = (text: string) => /drew 7 cards for the opening hand|'s Turn\s*$/m.test(text) && playersOf(text).length >= 2
+
 /** Parse a log. `player` is me; if absent, the first name that is not the opponent. */
 export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
   const names = playersOf(text)
@@ -102,6 +107,7 @@ export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
     if (w === 'opp' && !oppCards.includes(name)) oppCards.push(name)
   }
   let wentFirst: boolean | null = null
+  let wonCoin: boolean | null = null
   let winner: 'me' | 'opp' | 'tie' | null = null
   let turnIdx = -1
   let turnWho: 'me' | 'opp' | null = null
@@ -167,7 +173,11 @@ export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
       turns.push({ index: turnIdx, label: `Turno ${perPlayer[w]} de ${m[1]}`, who: w, number: perPlayer[w], first: steps.length, last: steps.length })
       return { who: w, kind: 'turn' }
     }
-    if ((m = L.match(new RegExp(`^${P} chose (heads|tails)`))) || (m = L.match(new RegExp(`^${P} won the coin toss`)))) return { who: whoOf(m[1]), kind: 'coin' }
+    if ((m = L.match(new RegExp(`^${P} won the coin toss`)))) {
+      wonCoin = whoOf(m[1]) === 'me'
+      return { who: whoOf(m[1]), kind: 'coin' }
+    }
+    if ((m = L.match(new RegExp(`^${P} chose (heads|tails)`)))) return { who: whoOf(m[1]), kind: 'coin' }
     if ((m = L.match(new RegExp(`^${P} decided to go (first|second)`)))) {
       const w = whoOf(m[1])
       wentFirst = (w === 'me') === (m[2] === 'first')
@@ -355,6 +365,7 @@ export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
     opponent: opp,
     steps,
     turns,
+    wonCoin,
     wentFirst,
     result: winner === 'me' ? 'win' : winner === 'opp' ? 'loss' : winner === 'tie' ? 'tie' : null,
     oppPokemon,
@@ -404,38 +415,3 @@ export function detectArchetype<D extends { id: string; name: string; icons: str
   }
   return best?.d ?? null
 }
-
-/** The sample log used to try the replayer. */
-export const SAMPLE_LOG = `Setup
-PerkaNL chose heads for the opening coin flip.
-PerkaNL won the coin toss.
-PerkaNL decided to go second.
-PerkaNL drew 7 cards for the opening hand.
-- 7 drawn cards.
-Pablooca drew 7 cards for the opening hand.
-- 7 drawn cards.
-   • Mega Froslass ex, Duskull, Boss's Orders, Switch, Duskull, Ciphermaniac's Codebreaking, Rare Candy
-PerkaNL played Honedge to the Active Spot.
-PerkaNL played Honedge to the Bench.
-Pablooca played Duskull to the Active Spot.
-Pablooca played Duskull to the Bench.
-
-Pablooca's Turn
-Pablooca drew Ultra Ball.
-Pablooca played Ultra Ball.
-- Pablooca discarded 2 cards.
-   • Mega Froslass ex, Boss's Orders
-- Pablooca drew Mega Kangaskhan ex.
-- Pablooca shuffled their deck.
-Pablooca played Mega Kangaskhan ex to the Bench.
-Pablooca played Switch.
-- Pablooca's Mega Kangaskhan ex was switched with Pablooca's Duskull to become the Active Pokémon.
-Pablooca's Mega Kangaskhan ex is now in the Active Spot.
-Pablooca's Mega Kangaskhan ex used Run Errand.
-- Pablooca drew 2 cards.
-   • Night Stretcher, Lillie's Determination
-Pablooca ended their turn.
-
-PerkaNL's Turn
-PerkaNL drew a card.
-PerkaNL played Gwynn.`

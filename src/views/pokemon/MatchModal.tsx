@@ -13,6 +13,22 @@ import { ReplayReport, shortFormat } from './ReplayReport'
 import { GamesEditor, RivalDeckPicker, Toggle, VgcSide, type RivalDeck } from './RoundModal'
 import { Choice, FORMAT_LABEL, RESULT_STYLES, SpeciesSprite } from './parts'
 import { loadSets, savedMatch } from './replays'
+import { DEFAULT_PLAYER, detectArchetype, isPtcglLog, parseLog } from '../../lib/pokemon/ptcgl'
+import { CAUSE_LABELS } from '../../lib/pokemon/training'
+import prevo from '../../data/pokemon/prevo.json'
+import { useMeta } from '../birmingham/useMeta'
+import { rivalFields } from '../birmingham/shared'
+import type { GameCause } from '../../lib/types'
+
+const PLAYER_KEY = 'ph-ptcgl-player'
+const readPlayer = () => {
+  try {
+    return localStorage.getItem(PLAYER_KEY) || DEFAULT_PLAYER
+  } catch {
+    return DEFAULT_PLAYER
+  }
+}
+const CAUSES = Object.entries(CAUSE_LABELS) as [Exclude<GameCause, ''>, string][]
 
 type Result = RoundGame['result']
 const RESULTS: Result[] = ['win', 'loss', 'tie']
@@ -49,7 +65,7 @@ function useMyNames() {
   return useMemo(() => [...new Set([...data.pokemon_matches].sort((a, b) => b.date.localeCompare(a.date)).flatMap((m) => m.replays.map((g) => g.mine.name)))].filter(Boolean), [data.pokemon_matches])
 }
 
-export function MatchModal({ game, match, onClose, onSaved }: { game: PokemonGame; match: PokemonMatch | null; onClose: () => void; onSaved: (another: boolean) => void }) {
+export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: PokemonGame; match: PokemonMatch | null; onClose: () => void; onSaved: (another: boolean) => void; defaults?: { deckId?: string; format?: MatchFormat } }) {
   const { data, create, update, remove } = useData()
   const toast = useToast()
   const tcg = game === 'tcg'
@@ -57,9 +73,9 @@ export function MatchModal({ game, match, onClose, onSaved }: { game: PokemonGam
   const myNames = useMyNames()
   const last = useMemo(() => data.pokemon_matches.filter((m) => m.game === game).sort((a, b) => b.created_at.localeCompare(a.created_at))[0], [data.pokemon_matches, game])
 
-  const [format, setFormat] = useState<MatchFormat>(match?.format ?? (tcg ? (last?.format ?? 'bo1') : 'bo3'))
+  const [format, setFormat] = useState<MatchFormat>(match?.format ?? defaults?.format ?? (tcg ? (last?.format ?? 'bo1') : 'bo3'))
   const [date, setDate] = useState(match?.date ?? toDateKey(new Date()))
-  const [deckId, setDeckId] = useState(match ? (match.deck_id ?? '') : (last?.deck_id ?? ''))
+  const [deckId, setDeckId] = useState(match ? (match.deck_id ?? '') : (defaults?.deckId ?? last?.deck_id ?? ''))
   const [teamId, setTeamId] = useState(match ? (match.team_id ?? '') : (last?.team_id ?? ''))
   const [games, setGames] = useState<RoundGame[]>(match?.games ?? [])
   const [result, setResult] = useState<Result | null>(match?.result ?? null)
@@ -73,6 +89,33 @@ export function MatchModal({ game, match, onClose, onSaved }: { game: PokemonGam
   const [notes, setNotes] = useState(match?.notes ?? '')
   const [replays, setReplays] = useState(match?.replays ?? [])
   const [sheets, setSheets] = useState(match?.teams ?? null)
+  const [cause, setCause] = useState<GameCause>(match?.cause ?? '')
+
+  // ---- TCG Live game log (TCG only)
+  const metaFile = useMeta()
+  const [log, setLog] = useState('')
+  const [player, setPlayer] = useState(readPlayer)
+  const parsed = useMemo(() => (tcg && isPtcglLog(log) ? parseLog(log, player) : null), [tcg, log, player])
+  const [logArch, setLogArch] = useState('')
+  useEffect(() => {
+    if (!parsed) return
+    setFormat('bo1')
+    setFirst(parsed.wentFirst)
+    setDice(parsed.wonCoin)
+    if (parsed.result) {
+      setGames([{ result: parsed.result, first: parsed.wentFirst }])
+      setResult(parsed.result)
+    }
+    setOpponent(parsed.opponent)
+    setVenue((v) => v || 'TCG Live')
+    if (!metaFile) return
+    const found = detectArchetype(metaFile.decks.map((d) => ({ ...d, share: Object.values(d.ev).reduce((a, v) => a + v[0], 0) })), parsed.oppPokemon, prevo)
+    setLogArch(found?.id ?? '')
+    if (found) {
+      const f = rivalFields(found)
+      setRival({ id: f.opponent_archetype, icons: f.opponent_icons, name: f.opponent_deck_name })
+    }
+  }, [parsed, metaFile])
 
   // ---- replays (VGC only)
   const [text, setText] = useState('')
@@ -219,6 +262,7 @@ export function MatchModal({ game, match, onClose, onSaved }: { game: PokemonGam
       teams: tcg ? null : sheets,
       replays: tcg ? [] : replays,
       notes,
+      cause: tcg ? cause : '',
     }
     onSaved(another)
     if (!tcg && teamId === NEW_TEAM && sheets) row.team_id = await teamFrom(sheets.mine)
@@ -227,7 +271,15 @@ export function MatchModal({ game, match, onClose, onSaved }: { game: PokemonGam
       // Untouched replays are not written again: the copy at hand may lack their turn by turn.
       await update('pokemon_matches', match.id, replays === match.replays ? rest : { ...rest, replays: r, teams: t })
     } else if (already) await update('pokemon_matches', already.id, { ...row, notes: notes || already.notes })
-    else await create('pokemon_matches', row)
+    else {
+      const saved = await create('pokemon_matches', row)
+      // The log is kept to replay the game board by board in Road to Birmingham.
+      if (saved && parsed)
+        await create('ptcgl_replays', {
+          match_id: saved.id, deck_id: row.deck_id, date, player: parsed.player.slice(0, 60), opponent: parsed.opponent.slice(0, 60), archetype: logArch,
+          result: row.result === 'win' || row.result === 'loss' || row.result === 'tie' ? row.result : null, went_first: row.went_first, log_text: log.slice(0, 300000), annotations: [],
+        })
+    }
   }
 
   const team = data.vgc_teams.find((t) => t.id === teamId) ?? null
@@ -277,6 +329,40 @@ export function MatchModal({ game, match, onClose, onSaved }: { game: PokemonGam
       }
     >
       <div className="mx-auto max-w-6xl">
+        {tcg && !match && (
+          <div className="mb-5 rounded-xl border border-line bg-surface-2 p-4">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+              <Field label="Game Log de Pokémon TCG Live (opcional)">
+                <textarea className="field min-h-16 font-mono text-xs leading-relaxed" spellCheck={false} autoComplete="off" value={log} onChange={(e) => setLog(e.target.value)} placeholder="Pega el log exportado de PTCGL: se rellenan resultado, rival, dado y quién empezó." />
+              </Field>
+              <Field label="Mi nombre en PTCGL">
+                <input
+                  className="field"
+                  value={player}
+                  onChange={(e) => {
+                    setPlayer(e.target.value)
+                    try {
+                      localStorage.setItem(PLAYER_KEY, e.target.value)
+                    } catch {
+                      /* ignore */
+                    }
+                  }}
+                />
+              </Field>
+            </div>
+            {log.trim() && (
+              <p className="mt-2 text-xs text-muted" aria-live="polite">
+                {parsed ? (
+                  <>
+                    Contra <b className="text-fg">{parsed.opponent}</b> · {parsed.wentFirst === null ? 'orden desconocido' : parsed.wentFirst ? 'saliste 1.º' : 'saliste 2.º'} · {parsed.result ? RESULT_STYLES[parsed.result].label : 'sin resultado en el log: márcalo tú'} · arquetipo {logArch ? (metaFile?.decks.find((d) => d.id === logArch)?.name ?? logArch) : 'sin detectar'}. El log se guarda para ver el tablero en Road to Birmingham.
+                  </>
+                ) : (
+                  'No parece un log de TCG Live (en inglés).'
+                )}
+              </p>
+            )}
+          </div>
+        )}
         {!tcg && (
           <div className="mb-5 rounded-xl border border-line bg-surface-2 p-4">
             <Field label={match?.replays.length ? 'Añadir otra repetición de este set' : 'Enlaces de las repeticiones de Showdown'}>
@@ -415,6 +501,19 @@ export function MatchModal({ game, match, onClose, onSaved }: { game: PokemonGam
                 <Toggle<Result | 'none'> label="Resultado" value={result ?? 'none'} onChange={(v) => v !== 'none' && setResult(v)} options={RESULTS.map((r) => ({ value: r, label: RESULT_STYLES[r].label, cls: RESULT_STYLES[r].cls }))} />
                 {!withReplays && <p className="mt-1.5 text-xs text-muted">Se calcula con las partidas; cámbialo si hubo abandono.</p>}
               </div>
+
+              {tcg && (
+                <div>
+                  <span className="label">Qué decidió la partida (opcional)</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {CAUSES.map(([k, label]) => (
+                      <button key={k} type="button" aria-pressed={cause === k} onClick={() => setCause(cause === k ? '' : k)} className={cx('rounded-full border px-2.5 py-1 text-xs transition', cause === k ? (k === 'brick' || k === 'mulligan' || k === 'misplay' ? 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300' : 'border-accent/50 bg-accent/10 text-accent') : 'border-line text-muted hover:text-fg')}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <Field label="Nombre del rival (opcional)">
                 <input className="field" value={opponent} maxLength={120} autoComplete="off" onChange={(e) => setOpponent(e.target.value)} />

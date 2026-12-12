@@ -1,56 +1,52 @@
 import { useState } from 'react'
-import { BarChart3, BookOpen, CalendarDays, Dices, Dumbbell, FlaskConical, Loader2, PlayCircle, Target } from 'lucide-react'
+import { BarChart3, BookOpen, CalendarDays, Dices, Dumbbell, Loader2, PlayCircle, Plus, Target } from 'lucide-react'
 import { PageHeader } from '../../components/Shell'
-import { Segmented, cx } from '../../components/ui'
+import { Button, Segmented, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import { daysBetween } from '../../lib/studyPlan'
 import type { Scope } from '../../lib/pokemon/meta'
+import { useData } from '../../state/data'
+import { MatchModal } from '../pokemon/MatchModal'
 import { BlueprintsPanel } from './BlueprintsPanel'
 import { BirminghamProvider, useBirmingham } from './context'
 import { Day2Panel } from './Day2Panel'
+import { Guide } from './Guide'
 import { ImpactPanel } from './ImpactPanel'
-import { LabPanel } from './LabPanel'
 import { MetaTable } from './MetaTable'
-import { PlanPanel } from './PlanPanel'
 import { ReplayPanel } from './ReplayPanel'
-import { BIRMINGHAM_DAY1 } from './shared'
+import { BIRMINGHAM_DAY1, defaultFormat } from './shared'
+import { TodayPanel } from './TodayPanel'
 import { TrainingPanel } from './TrainingPanel'
 import { useMeta } from './useMeta'
 
-type Tab = 'training' | 'day2' | 'impact' | 'replays' | 'lab' | 'blueprints' | 'meta' | 'plan'
+type Tab = 'today' | 'training' | 'replays' | 'day2' | 'impact' | 'blueprints' | 'meta'
 const TABS: { id: Tab; label: string; icon: typeof Dumbbell }[] = [
+  { id: 'today', label: 'Hoy', icon: CalendarDays },
   { id: 'training', label: 'Entreno', icon: Dumbbell },
+  { id: 'replays', label: 'Replays', icon: PlayCircle },
   { id: 'day2', label: 'Day 2', icon: Dices },
   { id: 'impact', label: 'Impacto', icon: Target },
-  { id: 'replays', label: 'Replays', icon: PlayCircle },
-  { id: 'lab', label: 'Laboratorio', icon: FlaskConical },
   { id: 'blueprints', label: 'Fichas', icon: BookOpen },
   { id: 'meta', label: 'Metajuego', icon: BarChart3 },
-  { id: 'plan', label: 'Plan', icon: CalendarDays },
 ]
-const TAB_KEY = 'ph-bham-tab'
-const readTab = (): Tab => {
-  try {
-    const t = localStorage.getItem(TAB_KEY)
-    return TABS.some((x) => x.id === t) ? (t as Tab) : 'training'
-  } catch {
-    return 'training'
-  }
-}
-
-/** Road to Birmingham: pro-player preparation hub for the Birmingham Regional (30–31 January 2027). */
+/** Road to Birmingham: preparation hub for the Birmingham Regional (30–31 January 2027). */
 export function BirminghamView() {
   const file = useMeta()
-  const [tab, setTabS] = useState<Tab>(readTab)
-  const setTab = (t: Tab) => {
-    setTabS(t)
+  const { data } = useData()
+  // Always opens on today's plan.
+  const [tab, setTab] = useState<Tab>('today')
+  const [registering, setRegistering] = useState<number | null>(null)
+  const today = toDateKey(new Date())
+  const left = daysBetween(today, BIRMINGHAM_DAY1)
+  const register = () => setRegistering(0)
+  const deckPref = (() => {
     try {
-      localStorage.setItem(TAB_KEY, t)
+      return JSON.parse(localStorage.getItem('ph-bham-deck') ?? '""') as string
     } catch {
-      /* ignore */
+      return ''
     }
-  }
-  const left = daysBetween(toDateKey(new Date()), BIRMINGHAM_DAY1)
+  })()
+  const defaultDeck = data.tcg_decks.find((d) => d.id === deckPref)?.id ?? data.tcg_decks.find((d) => d.testing === 'active')?.id
 
   return (
     <>
@@ -58,9 +54,12 @@ export function BirminghamView() {
         eyebrow="Regional de Birmingham · 30–31 ene 2027"
         title="Road to Birmingham"
         actions={
-          <span className="num rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-sm font-semibold text-accent">
-            {left > 0 ? `Faltan ${left} días` : left === 0 ? '¡Hoy es el día!' : 'Terminado'}
-          </span>
+          <>
+            <span className="num rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-sm font-semibold text-accent">{left > 0 ? `Faltan ${left} días` : left === 0 ? '¡Hoy es el día!' : 'Terminado'}</span>
+            <Button variant="primary" onClick={register}>
+              <Plus className="size-4" /> Registrar partida
+            </Button>
+          </>
         }
       />
       <div role="tablist" aria-label="Secciones de Road to Birmingham" className="scrollbar-none -mx-4 mb-4 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0">
@@ -77,26 +76,86 @@ export function BirminghamView() {
           </button>
         ))}
       </div>
-      {tab === 'plan' ? (
-        <PlanPanel />
-      ) : !file ? (
+      {!file ? (
         <p className="flex items-center gap-2 text-sm text-muted">
           <Loader2 className="size-4 animate-spin" /> Cargando el metajuego…
         </p>
       ) : (
         <BirminghamProvider file={file}>
-          <MetaStrip />
-          {tab === 'training' && <TrainingPanel />}
+          <TabGuide tab={tab} />
+          {tab !== 'today' && <MetaStrip />}
+          {tab === 'today' && <TodayPanel onRegister={register} />}
+          {tab === 'training' && <TrainingPanel onRegister={register} />}
+          {tab === 'replays' && <ReplayPanel onRegister={register} />}
           {tab === 'day2' && <Day2Panel />}
           {tab === 'impact' && <ImpactPanel />}
-          {tab === 'replays' && <ReplayPanel />}
-          {tab === 'lab' && <LabPanel />}
           {tab === 'blueprints' && <BlueprintsPanel />}
           {tab === 'meta' && <MetaTable />}
         </BirminghamProvider>
       )}
+      {registering !== null && (
+        <MatchModal
+          key={registering}
+          game="tcg"
+          match={null}
+          defaults={{ deckId: defaultDeck, format: defaultFormat(today) }}
+          onClose={() => setRegistering(null)}
+          onSaved={(another) => setRegistering(another ? registering + 1 : null)}
+        />
+      )}
     </>
   )
+}
+
+/** What each tab is for. */
+function TabGuide({ tab }: { tab: Tab }) {
+  const { real, from } = useBirmingham()
+  const cut = `${real.rounds} rondas y ${real.need} puntos`
+  const since = from === '2000-01-01' ? '' : ` Solo cuentan las partidas desde el ${from.slice(8)}/${from.slice(5, 7)}/${from.slice(0, 4)}; todas siguen sumando en Pokémon.`
+  switch (tab) {
+    case 'today':
+      return (
+        <Guide id="today" title="Hoy: qué toca entrenar y con qué mazo vas mejor">
+          <p>Tus objetivos de hoy (volumen de ladder con el pool y un bloque de habilidad), la hoja de ruta día a día hasta Birmingham y la comparativa de los mazos que estás probando para elegir el que más opciones tiene de pasar el corte ({cut}).</p>
+        </Guide>
+      )
+    case 'training':
+      return (
+        <Guide id="training" title="Entreno: el análisis profundo del mazo que estás probando">
+          <p>Probabilidad real de Day 2, winrate ponderado por el meta de torneo, consistencia, auto-derrotas, rendimiento empezando 1.º o 2.º, puntos ciegos y volumen. Elige el mazo en el pool; registra cada partida pegando su log.{since}</p>
+        </Guide>
+      )
+    case 'replays':
+      return (
+        <Guide id="replays" title="Replays: revisa tus partidas tablero a tablero">
+          <p>Cada partida que registras con su Game Log de TCG Live aparece aquí. Avanza acción a acción o por turnos y marca misplays, jugadas clave y puntos de inflexión para repasarlos antes del torneo.</p>
+        </Guide>
+      )
+    case 'day2':
+      return (
+        <Guide id="day2" title="Day 2: cuántas veces pasarías el corte con tu lista">
+          <p>Simula 10 000 torneos de {cut} (la estructura real de los {real.agree} torneos de esta temporada, de {real.minPlayers.toLocaleString('es-ES')} a {real.maxPlayers.toLocaleString('es-ES')} Máster). Ajusta el uso esperado de los rivales si prevés un meta europeo distinto.</p>
+        </Guide>
+      )
+    case 'impact':
+      return (
+        <Guide id="impact" title="Impacto: qué emparejamientos te cuestan más el Day 2">
+          <p>Para cada rival, su uso proyectado × tu winrate, y cuántos puntos de probabilidad de Day 2 ganas o pierdes con él. Los peores son donde un tech en la siguiente versión rinde más.</p>
+        </Guide>
+      )
+    case 'blueprints':
+      return (
+        <Guide id="blueprints" title="Fichas: tu plan de juego contra cada arquetipo">
+          <p>Qué elegir con la moneda, prioridades de turno 1 y 2, ruta de premios y cartas a respetar. Sirven sobre todo para los cruces que casi no salen en el ladder pero sí en torneo.</p>
+        </Guide>
+      )
+    case 'meta':
+      return (
+        <Guide id="meta" title="Metajuego: el 100 % de los arquetipos y hacia dónde va">
+          <p>Todos los arquetipos de los torneos oficiales de la temporada (Limitless Labs) con uso en Day 1 y Day 2, conversión, winrate y tendencia. La proyección para Birmingham da más peso a los torneos recientes.</p>
+        </Guide>
+      )
+  }
 }
 
 /** Data source line and the meta scope switch. */
@@ -105,7 +164,7 @@ function MetaStrip() {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
       <p className="min-w-0 text-xs text-muted">
-        {meta.events.length} torneos · {meta.players.toLocaleString('es-ES')} Máster · {meta.decks.length} arquetipos (100 % del campo) · Limitless Labs, {file.updated} · {rounds} rondas, {need}+ pts
+        {meta.events.length} torneos · {meta.players.toLocaleString('es-ES')} Máster · {meta.decks.length} arquetipos (100 % del campo) · Limitless Labs, {file.updated} · corte real: {rounds} rondas, {need}+ pts · uso proyectado con peso por recencia
         {pinned.size > 0 && <span className="text-accent"> · proyección Birmingham activa ({pinned.size})</span>}
       </p>
       <Segmented<Scope>

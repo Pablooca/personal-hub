@@ -1,5 +1,4 @@
 import { addDays, toDateKey } from '../lib/dates'
-import { SAMPLE_LOG } from '../lib/pokemon/ptcgl'
 import { uid } from '../lib/format'
 import { EXAMPLE_DECK, EXAMPLE_TEAM } from '../lib/pokemon/examples'
 import type { Dataset, MatchupBlueprint, OwnedCard, PokemonMatch, PtcglReplay, RivalPokemon, TcgDeck, Tournament, TournamentRound, VgcTeam } from '../lib/types'
@@ -119,9 +118,7 @@ export function buildDemoPokemon(today: Date): Pick<Dataset, 'tcg_decks' | 'vgc_
     card('me01-131', 'MEG', '131', 'Ultra Ball', 6, 0.02, { category: 'trainer', subtype: 'item', signature: 't|ultra ball', finish: 'normal', rarity: 'Infrecuente', location: 'Caja' }),
     card('sv06-165', 'TWM', '165', 'Unfair Stamp', 1, 7.99, { category: 'trainer', subtype: 'item', signature: 't|unfair stamp', rarity: 'ACE SPEC', language: 'en', for_sale: true }),
   ]
-  const ptcgl_replays: PtcglReplay[] = [
-    { id: uid(), match_id: null, deck_id: deck3.id, date: day(0), player: 'Pablooca', opponent: 'PerkaNL', archetype: 'doublade-por', result: null, went_first: true, log_text: SAMPLE_LOG, annotations: [{ step: 15, kind: 'key', note: 'Ultra Ball a por Kangaskhan y Switch: Run Errand en el turno 1 para no quedarme sin manos.' }], created_at: now },
-  ]
+  const ptcgl_replays: PtcglReplay[] = []
   const matchup_blueprints: MatchupBlueprint[] = [
     { id: uid(), archetype: 'dragapult-ex', dice: 'first', turn1: 'Kangaskhan activo y Run Errand; banca 2 Básicos para no perder por Phantom Dive.', turn2: 'Presionar con Mega Kangaskhan antes de que evolucione Drakloak.', prize_route: '2-2-2', play_around: 'Phantom Dive repartiendo 60 en la banca; Budew bloqueando objetos.', notes: '', created_at: now },
   ]

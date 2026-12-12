@@ -6,7 +6,7 @@ import { useBirmingham } from './context'
 import { DeckIcons } from '../pokemon/parts'
 import { pct } from './shared'
 
-type Sort = 'd1' | 'd2' | 'conv' | 'win' | 'field' | 'name' | 'vel'
+type Sort = 'p1' | 'd1' | 'd2' | 'conv' | 'win' | 'field' | 'name' | 'vel'
 type Band = 'all' | 'big' | 'mid' | 'rogue'
 const BANDS: { value: Band; label: string }[] = [
   { value: 'all', label: 'Todos' },
@@ -29,17 +29,17 @@ export function MetaTable() {
   const vel = useMemo(() => velocity(file, meta.scope), [file, meta.scope])
   const [q, setQ] = useState('')
   const [band, setBand] = useState<Band>('all')
-  const [sort, setSort] = useState<{ key: Sort; desc: boolean }>({ key: 'd1', desc: true })
+  const [sort, setSort] = useState<{ key: Sort; desc: boolean }>({ key: 'p1', desc: true })
   const [all, setAll] = useState(false)
 
   const field = useMemo(() => {
-    const shares = new Map(meta.decks.map((d) => [d.id, d.d1]))
+    const shares = new Map(meta.decks.map((d) => [d.id, d.p1]))
     return new Map(meta.decks.map((d) => [d.id, d.w + d.l + d.t >= 30 ? fieldWin(new Map(meta.decks.map((r) => [r.id, outcome(file, meta.scope, d, r.id)])), shares) : null]))
   }, [file, meta])
 
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase()
-    const list = meta.decks.filter((d) => (!term || d.name.toLowerCase().includes(term)) && (band === 'all' || (band === 'big' ? d.d1 > 5 : band === 'mid' ? d.d1 >= 1 && d.d1 <= 5 : d.d1 < 1)))
+    const list = meta.decks.filter((d) => (!term || d.name.toLowerCase().includes(term)) && (band === 'all' || (band === 'big' ? d.p1 > 5 : band === 'mid' ? d.p1 >= 1 && d.p1 <= 5 : d.p1 < 1)))
     const val = (d: MetaDeck): number | string => (sort.key === 'name' ? d.name : sort.key === 'field' ? (field.get(d.id) ?? -1) : sort.key === 'vel' ? (vel.get(d.id)?.delta ?? 0) : d[sort.key])
     return list.sort((a, b) => {
       const x = val(a)
@@ -56,7 +56,7 @@ export function MetaTable() {
     </button>
   )
   const shown = all ? rows : rows.slice(0, SHOWN)
-  const cols = 'grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_3.2rem] sm:grid-cols-[minmax(0,1fr)_4.2rem_4.2rem_4rem_4.2rem_4.6rem_5.6rem_5.5rem] items-center gap-x-2'
+  const cols = 'grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_3.2rem] sm:grid-cols-[minmax(0,1fr)_4.6rem_4.2rem_4.2rem_4rem_4.2rem_4.6rem_5.6rem_5.5rem] items-center gap-x-2'
 
   return (
     <div>
@@ -69,8 +69,9 @@ export function MetaTable() {
       </div>
       <div className={cx(cols, 'border-b border-line pb-1.5 text-right text-[11px] text-muted')}>
         {head('name', 'Arquetipo', 'justify-start text-left')}
+        {head('p1', 'Proyección')}
         {head('d1', 'Day 1')}
-        {head('d2', 'Day 2')}
+        <span className="max-sm:hidden">{head('d2', 'Day 2')}</span>
         {head('conv', 'Conv.')}
         <span className="max-sm:hidden">{head('win', 'Win %')}</span>
         <span className="max-sm:hidden">{head('field', 'vs campo')}</span>
@@ -92,8 +93,9 @@ export function MetaTable() {
                   <span className="block text-[11px] text-faint max-sm:hidden">{d.players} jugadores</span>
                 </span>
               </span>
+              <span className="font-semibold">{pct(d.p1, d.p1 < 1 ? 2 : 1)}</span>
               <span>{pct(d.d1, d.d1 < 1 ? 2 : 1)}</span>
-              <span>{pct(d.d2, d.d2 < 1 ? 2 : 1)}</span>
+              <span className="max-sm:hidden">{pct(d.d2, d.d2 < 1 ? 2 : 1)}</span>
               <span className={cx(d.conv >= meta.conv * 1.2 ? 'font-semibold text-emerald-700 dark:text-emerald-400' : d.conv < meta.conv * 0.75 && 'text-rose-700 dark:text-rose-400')}>{pct(d.conv, 0)}</span>
               <span className="max-sm:hidden">{pct(d.win)}</span>
               <span className="max-sm:hidden">{f === null || f === undefined ? '—' : pct(f)}</span>
@@ -113,7 +115,7 @@ export function MetaTable() {
         </Button>
       )}
       <p className="mt-3 text-xs text-muted">
-        Day 1 y Day 2: cuota de jugadores. Conv.: de los que lo jugaron, cuántos pasaron a Day 2 (media {pct(meta.conv)}). Win %: empates como un tercio de victoria, como Limitless Labs. vs campo: winrate esperado contra el meta de Day 1 con los emparejamientos reales (con 10+ partidas). Velocity: uso en el último torneo menos la media de los anteriores (en puntos), con la evolución torneo a torneo. Tier 1: 5 % o más con conversión en la media; Sleeper: 20+ jugadores y un 20 % más de conversión que la media; Rogue: menos del 1 %.
+        Proyección: uso esperado en Birmingham, con cada torneo pesando la mitad por cada 3 semanas de antigüedad respecto al último (es lo que usan Day 2, Impacto y Entreno). Day 1 y Day 2: cuota real de jugadores de todos los torneos sumados. Conv.: de los que lo jugaron, cuántos pasaron a Day 2 (media {pct(meta.conv)}). Win %: empates como un tercio de victoria, como Limitless Labs. vs campo: winrate esperado contra el meta de Day 1 con los emparejamientos reales (con 10+ partidas). Velocity: uso en el último torneo menos la media de los anteriores (en puntos), con la evolución torneo a torneo. Tier 1: 5 % o más con conversión en la media; Sleeper: 20+ jugadores y un 20 % más de conversión que la media; Rogue: menos del 1 %.
       </p>
     </div>
   )

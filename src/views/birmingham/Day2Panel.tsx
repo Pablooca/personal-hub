@@ -4,14 +4,18 @@ import { Button, Card, Segmented, cx } from '../../components/ui'
 import { light } from '../../lib/pokemon/training'
 import { useData } from '../../state/data'
 import { DeckIcons } from '../pokemon/parts'
-import { STRUCTURES, useBirmingham } from './context'
+import { useBirmingham } from './context'
 import { pct } from './shared'
 import { ArchetypePicker, DeckSelect, Kpi, Light } from './ui'
 
 /** Monte Carlo of 10 000 Swiss tournaments for one of my lists, with an editable Birmingham projection. */
 export function Day2Panel() {
   const { data } = useData()
-  const { deckId, setDeckId, evaluate, rounds, need, setStructure, meta, pinned, setPinned, shares } = useBirmingham()
+  const { deckId, setDeckId, evaluate, rounds, need, setStructure, meta, pinned, setPinned, shares, real } = useBirmingham()
+  const structures = [
+    { rounds: real.rounds, need: real.need, label: `Real: ${real.rounds} rondas · ${real.need} pts` },
+    ...(real.rounds === 9 ? [] : [{ rounds: 9, need: 19, label: '9 rondas · 19 pts' }]),
+  ]
   const deck = data.tcg_decks.find((d) => d.id === deckId) ?? null
   const ev = deck ? evaluate(deck) : null
   const [adding, setAdding] = useState('')
@@ -35,7 +39,7 @@ export function Day2Panel() {
           </label>
           <div>
             <span className="label">Estructura</span>
-            <Segmented<string> value={`${rounds}|${need}`} onChange={(v) => setStructure(Number(v.split('|')[0]), Number(v.split('|')[1]))} options={STRUCTURES.map((s) => ({ value: `${s.rounds}|${s.need}`, label: s.label }))} />
+            <Segmented<string> value={`${rounds}|${need}`} onChange={(v) => setStructure(Number(v.split('|')[0]), Number(v.split('|')[1]))} options={structures.map((s) => ({ value: `${s.rounds}|${s.need}`, label: s.label }))} />
           </div>
         </div>
       </Card>
@@ -80,7 +84,7 @@ export function Day2Panel() {
                 {sliders.map((id) => {
                   const d = meta.decks.find((x) => x.id === id)
                   if (!d) return null
-                  const v = pinned.get(id) ?? d.d1
+                  const v = pinned.get(id) ?? d.p1
                   return (
                     <li key={id} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_3.2rem_1.2rem] items-center gap-2 text-sm">
                       <span className="flex min-w-0 items-center gap-1.5">
@@ -108,7 +112,7 @@ export function Day2Panel() {
                   placeholder="Añadir otro arquetipo…"
                   onChange={(id) => {
                     if (!id) return
-                    pin(id, meta.decks.find((d) => d.id === id)!.d1)
+                    pin(id, meta.decks.find((d) => d.id === id)!.p1)
                     setAdding('')
                   }}
                 />

@@ -1,12 +1,50 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SAMPLE_LOG, detectArchetype, parseLog } from './ptcgl.ts'
+import { detectArchetype, isPtcglLog, parseLog } from './ptcgl.ts'
+
+/** A real opening, to calibrate the parser (only used by the tests). */
+const SAMPLE_LOG = `Setup
+PerkaNL chose heads for the opening coin flip.
+PerkaNL won the coin toss.
+PerkaNL decided to go second.
+PerkaNL drew 7 cards for the opening hand.
+- 7 drawn cards.
+Pablooca drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • Mega Froslass ex, Duskull, Boss's Orders, Switch, Duskull, Ciphermaniac's Codebreaking, Rare Candy
+PerkaNL played Honedge to the Active Spot.
+PerkaNL played Honedge to the Bench.
+Pablooca played Duskull to the Active Spot.
+Pablooca played Duskull to the Bench.
+
+Pablooca's Turn
+Pablooca drew Ultra Ball.
+Pablooca played Ultra Ball.
+- Pablooca discarded 2 cards.
+   • Mega Froslass ex, Boss's Orders
+- Pablooca drew Mega Kangaskhan ex.
+- Pablooca shuffled their deck.
+Pablooca played Mega Kangaskhan ex to the Bench.
+Pablooca played Switch.
+- Pablooca's Mega Kangaskhan ex was switched with Pablooca's Duskull to become the Active Pokémon.
+Pablooca's Mega Kangaskhan ex is now in the Active Spot.
+Pablooca's Mega Kangaskhan ex used Run Errand.
+- Pablooca drew 2 cards.
+   • Night Stretcher, Lillie's Determination
+Pablooca ended their turn.
+
+PerkaNL's Turn
+PerkaNL drew a card.
+PerkaNL played Gwynn.`
+
 
 test('PTCGL log: coin, turns, boards and my hand', () => {
   const g = parseLog(SAMPLE_LOG)
   assert.equal(g.player, 'Pablooca')
   assert.equal(g.opponent, 'PerkaNL')
   assert.equal(g.wentFirst, true)
+  assert.equal(g.wonCoin, false)
+  assert.ok(isPtcglLog(SAMPLE_LOG) && !isPtcglLog('https://replay.pokemonshowdown.com/x'))
   assert.equal(g.result, null)
   assert.deepEqual(g.turns.map((t) => t.label), ['Preparación', 'Turno 1 de Pablooca', 'Turno 1 de PerkaNL'])
   const setupEnd = g.steps[g.turns[0].last].board

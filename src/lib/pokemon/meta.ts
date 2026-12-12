@@ -14,9 +14,14 @@ export interface MetaEvent {
   id: string
   name: string
   date: string
+  /** Last day, YYYY-MM-DD. */
+  end: string
   format: string
   players: number
   day2: number
+  /** Real Day 1 structure, from the standings. */
+  rounds: number
+  cut: number
 }
 export interface MetaFile {
   source: string
@@ -43,6 +48,10 @@ export interface MetaDeck {
   d1: number
   /** % of Day 2 players. */
   d2: number
+  /** Projected Day 1 share for Birmingham: recent events weigh more (%). */
+  p1: number
+  /** Projected Day 2 share (%). */
+  p2: number
   /** % of its players that made Day 2. */
   conv: number
   w: number
@@ -70,16 +79,50 @@ export function tierOf(d: Pick<MetaDeck, 'd1' | 'conv' | 'players'>, avgConv: nu
   return 'rogue'
 }
 
+/** Days for an event to weigh half as much as the latest one. */
+export const HALF_LIFE_DAYS = 21
+
+/** Recency weight of each event: 1 for the latest, halving every HALF_LIFE_DAYS before it. */
+export function recencyWeights(events: readonly MetaEvent[], halfLife = HALF_LIFE_DAYS): Map<string, number> {
+  const last = Math.max(...events.map((e) => Date.parse(`${e.end}T12:00:00Z`)))
+  return new Map(events.map((e) => [e.id, 0.5 ** ((last - Date.parse(`${e.end}T12:00:00Z`)) / 86400000 / halfLife)]))
+}
+
+export interface Structure {
+  rounds: number
+  need: number
+  /** Events it is based on and how many agree. */
+  events: number
+  agree: number
+  minPlayers: number
+  maxPlayers: number
+}
+/** Day 1 rounds and Day 2 cut seen most often this season (ties go to the latest events). */
+export function structureOf(file: MetaFile): Structure {
+  const count = new Map<string, number>()
+  for (const e of file.events) count.set(`${e.rounds}|${e.cut}`, (count.get(`${e.rounds}|${e.cut}`) ?? 0) + 1)
+  const latest = file.events.at(-1)!
+  const [key, agree] = [...count].sort((a, b) => b[1] - a[1] || Number(b[0] === `${latest.rounds}|${latest.cut}`) - Number(a[0] === `${latest.rounds}|${latest.cut}`))[0]
+  const [rounds, need] = key.split('|').map(Number)
+  const same = file.events.filter((e) => e.rounds === rounds && e.cut === need)
+  return { rounds, need, events: file.events.length, agree, minPlayers: Math.min(...same.map((e) => e.players)), maxPlayers: Math.max(...same.map((e) => e.players)) }
+}
+
 export function aggregate(file: MetaFile, scope: Scope): MetaScope {
   const events = file.events.filter((e) => scope === 'ALL' || e.format === scope)
+  const weight = recencyWeights(events)
+  const wPlayers = events.reduce((a, e) => a + weight.get(e.id)! * e.players, 0)
+  const wDay2 = events.reduce((a, e) => a + weight.get(e.id)! * e.day2, 0)
   const ids = new Set(events.map((e) => e.id))
   let players = 0
   let day2 = 0
   const rows = file.decks
     .map((d) => {
-      const x = { players: 0, day2: 0, w: 0, l: 0, t: 0 }
+      const x = { players: 0, day2: 0, w: 0, l: 0, t: 0, wp: 0, wd: 0 }
       for (const [ev, v] of Object.entries(d.ev)) {
         if (!ids.has(ev)) continue
+        x.wp += weight.get(ev)! * v[0]
+        x.wd += weight.get(ev)! * v[1]
         x.players += v[0]
         x.day2 += v[1]
         x.w += v[2]
@@ -95,10 +138,11 @@ export function aggregate(file: MetaFile, scope: Scope): MetaScope {
   const decks = rows
     .map((d) => {
       const n = d.w + d.l + d.t
-      const base = { ...d, d1: (d.players / players) * 100, d2: day2 ? (d.day2 / day2) * 100 : 0, conv: (d.day2 / d.players) * 100, win: n ? ((d.w + d.t / 3) / n) * 100 : 0 }
+      const { wp, wd, ...rest } = d
+      const base = { ...rest, p1: wPlayers ? (wp / wPlayers) * 100 : 0, p2: wDay2 ? (wd / wDay2) * 100 : 0, d1: (d.players / players) * 100, d2: day2 ? (d.day2 / day2) * 100 : 0, conv: (d.day2 / d.players) * 100, win: n ? ((d.w + d.t / 3) / n) * 100 : 0 }
       return { ...base, tier: d.id === 'other' ? ('rogue' as Tier) : tierOf(base, conv) }
     })
-    .sort((a, b) => b.players - a.players || a.name.localeCompare(b.name))
+    .sort((a, b) => b.p1 - a.p1 || b.players - a.players || a.name.localeCompare(b.name))
   return { scope, events, players, day2, conv, decks }
 }
 
@@ -184,10 +228,10 @@ export function reachChance(rounds: readonly RoundOdds[], need: number): number 
   return s
 }
 
-/** Field met in round `i` of `rounds`: Day 1 shares in the first, Day 2 shares in the last. */
+/** Field met in round `i` of `rounds`: projected Day 1 shares in the first, Day 2 shares in the last. */
 export function fieldAt(meta: MetaScope, i: number, rounds: number): Map<string, number> {
   const a = rounds > 1 ? i / (rounds - 1) : 0
-  return new Map(meta.decks.map((d) => [d.id, (1 - a) * d.d1 + a * d.d2]))
+  return new Map(meta.decks.map((d) => [d.id, (1 - a) * d.p1 + a * d.p2]))
 }
 
 export interface Day2Result {
@@ -223,10 +267,10 @@ export function day2(file: MetaFile, meta: MetaScope, deck: MetaDeck | null, min
   const base = roundOdds()
   const chance = reachChance(base, need)
   const avg = { win: base.reduce((a, r) => a + r.win, 0) / rounds, tie: base.reduce((a, r) => a + r.tie, 0) / rounds }
-  const d1 = new Map(meta.decks.map((d) => [d.id, d.d1]))
+  const d1 = new Map(meta.decks.map((d) => [d.id, d.p1]))
   const rivals = meta.decks
-    .filter((r) => r.d1 >= 0.3 || mine.has(r.id))
-    .map((r) => ({ deck: r, o: outcomes.get(r.id)!, share: r.d1, impact: (chance - reachChance(roundOdds({ id: r.id, o: avg }), need)) * 100 }))
+    .filter((r) => r.p1 >= 0.3 || mine.has(r.id))
+    .map((r) => ({ deck: r, o: outcomes.get(r.id)!, share: r.p1, impact: (chance - reachChance(roundOdds({ id: r.id, o: avg }), need)) * 100 }))
     .sort((a, b) => b.o.win + b.o.tie / 3 - (a.o.win + a.o.tie / 3) || b.share - a.share)
   return { chance, fieldWin: fieldWin(outcomes, d1), rivals }
 }

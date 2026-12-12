@@ -44,7 +44,11 @@ const find = (e, part) => Object.entries(e).find(([k]) => k.includes(part))?.[1]
 
 async function event(id) {
   const file = cache && `${cache}/${id}.json`
-  if (file && existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
+  if (file && existsSync(file)) {
+    const old = JSON.parse(readFileSync(file, 'utf8'))
+    if (!old.cut) old.cut = await cutOf(id)
+    return old
+  }
   const e = embedded(await page(`${id}/decks`))
   const tournament = find(e, '/tournament?')
   const decks = Object.values(e).find(Array.isArray)
@@ -55,9 +59,32 @@ async function event(id) {
     const mu = find(embedded(await page(`${id}/decks/${d.identifier}/matchups`)), '/matchups?')
     if (mu) matchups[d.identifier] = mu.decks
   }
-  const out = { tournament, decks, matchups }
+  const out = { tournament, decks, matchups, cut: await cutOf(id) }
   if (file) writeFileSync(file, JSON.stringify(out))
   return out
+}
+
+/**
+ * Real Day 1 structure of an event from its standings: rounds = most rounds played by anyone
+ * left out of Day 2; cut = one more than the best score left out by at least 3 players (a
+ * single 6-2-0 that did not show up for Day 2 does not move the cut).
+ */
+async function cutOf(id) {
+  await sleep(1200)
+  const rows = find(embedded(await page(`${id}/standings`)), '/standings?') ?? []
+  const out = rows.filter((r) => !r.day2 && !r.dqed)
+  const rounds = Math.max(...out.map((r) => r.wins + r.losses + r.ties))
+  const by = new Map()
+  for (const r of out) if (r.wins + r.losses + r.ties === rounds) by.set(r.points, (by.get(r.points) ?? 0) + 1)
+  const best = Math.max(...[...by].filter(([, n]) => n >= 3).map(([p]) => p))
+  return { rounds, cut: best + 1 }
+}
+const MONTHS = { January: 1, February: 2, March: 3, April: 4, May: 5, June: 6, July: 7, August: 8, September: 9, October: 10, November: 11, December: 12 }
+/** "October 31–November 1, 2026" → "2026-11-01" (last day). */
+function isoEnd(date) {
+  const m = date.match(/(?:([A-Z][a-z]+)\s+)?(\d{1,2}),\s*(\d{4})$/)
+  const month = m[1] ?? date.match(/^([A-Z][a-z]+)/)[1]
+  return `${m[3]}-${String(MONTHS[month]).padStart(2, '0')}-${m[2].padStart(2, '0')}`
 }
 
 const events = []
@@ -81,7 +108,7 @@ for (const [id, format] of Object.entries(EVENTS)) {
     x.ev[id] = [d.players, d.day2s, d.wins, d.losses, d.ties]
     decks.set(d.identifier, x)
   }
-  events.push({ id, name: `${t.type === 'regional' ? 'Regional' : t.type === 'international' ? 'Internacional' : t.type === 'special' ? 'Special Event' : t.type} ${t.city}`, date: t.date, format, players: ev.decks.reduce((a, d) => a + d.players, 0), day2 })
+  events.push({ id, name: `${t.type === 'regional' ? 'Regional' : t.type === 'international' ? 'Internacional' : t.type === 'special' ? 'Special Event' : t.type} ${t.city}`, date: t.date, end: isoEnd(t.date), format, players: ev.decks.reduce((a, d) => a + d.players, 0), day2, rounds: ev.cut.rounds, cut: ev.cut.cut })
   // Each fetched page gives one side; the other side is filled in for decks without a page.
   for (const [a, rows] of Object.entries(ev.matchups))
     for (const r of rows) {

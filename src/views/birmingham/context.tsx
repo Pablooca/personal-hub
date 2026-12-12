@@ -1,12 +1,12 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
-import { aggregate, fieldAt, outcome, type MetaDeck, type MetaFile, type MetaScope, type Outcome, type Scope } from '../../lib/pokemon/meta'
+import { aggregate, fieldAt, outcome, structureOf, type MetaDeck, type Structure, type MetaFile, type MetaScope, type Outcome, type Scope } from '../../lib/pokemon/meta'
 import { monteCarlo, projectField, volatility, type McResult } from '../../lib/pokemon/montecarlo'
 import { matchesOf, type Match } from '../../lib/pokemon/stats'
 import { rate3, trainStats, trueWinrate, type TrainStats } from '../../lib/pokemon/training'
 import type { TcgDeck } from '../../lib/types'
 import { familyOf } from '../../lib/pokemon/family'
 import { useData } from '../../state/data'
-import { trainGames } from './shared'
+import { trainGames, trainingStart } from './shared'
 
 const read = <T,>(k: string, fallback: T): T => {
   try {
@@ -24,11 +24,6 @@ const write = (k: string, v: unknown) => {
   }
 }
 
-/** Tournament structure presets: Birmingham is expected at 9 rounds / 19 points. */
-export const STRUCTURES = [
-  { rounds: 9, need: 19, label: '9 rondas · 19 pts' },
-  { rounds: 8, need: 16, label: '8 rondas · 16 pts' },
-] as const
 
 export interface Evaluation {
   deck: TcgDeck
@@ -45,6 +40,10 @@ export interface Evaluation {
 
 interface Ctx {
   file: MetaFile
+  /** Real Day 1 structure of this season's events (rounds and Day 2 cut). */
+  real: Structure
+  /** First day counted as Birmingham training. */
+  from: string
   meta: MetaScope
   scope: Scope
   setScope: (s: Scope) => void
@@ -74,28 +73,30 @@ export const useBirmingham = () => {
 }
 
 export function BirminghamProvider({ file, children }: { file: MetaFile; children: ReactNode }) {
-  const { data } = useData()
+  const { data, source } = useData()
+  const real = useMemo(() => structureOf(file), [file])
+  const from = trainingStart(source !== 'supabase')
   const [scope, setScopeS] = useState<Scope>(() => (read<string>('ph-bham-scope', 'DRI') === 'ALL' ? 'ALL' : 'DRI'))
-  const [structure, setStructureS] = useState<{ rounds: number; need: number }>(() => read('ph-bham-structure', { rounds: 9, need: 19 }))
+  const [structure, setStructureS] = useState<{ rounds: number; need: number }>(() => read('ph-bham-structure-v2', { rounds: real.rounds, need: real.need }))
   const [pinnedObj, setPinnedObj] = useState<Record<string, number>>(() => read('ph-bham-pinned', {}))
   const [deckPref, setDeckPref] = useState<string>(() => read('ph-bham-deck', ''))
   const [family, setFamilyS] = useState<boolean>(() => read('ph-bham-family', false))
   const meta = useMemo(() => aggregate(file, scope), [file, scope])
   const pinned = useMemo(() => new Map(Object.entries(pinnedObj).filter(([id]) => meta.decks.some((d) => d.id === id))), [pinnedObj, meta])
   const fields = useMemo(() => Array.from({ length: structure.rounds }, (_, i) => (pinned.size ? projectField(fieldAt(meta, i, structure.rounds), pinned) : fieldAt(meta, i, structure.rounds))), [meta, structure.rounds, pinned])
-  const shares = useMemo(() => (pinned.size ? projectField(new Map(meta.decks.map((d) => [d.id, d.d1])), pinned) : new Map(meta.decks.map((d) => [d.id, d.d1]))), [meta, pinned])
+  const shares = useMemo(() => (pinned.size ? projectField(new Map(meta.decks.map((d) => [d.id, d.p1])), pinned) : new Map(meta.decks.map((d) => [d.id, d.p1]))), [meta, pinned])
   const ms = useMemo(() => matchesOf(data.tournaments, data.tournament_rounds, data.pokemon_matches), [data.tournaments, data.tournament_rounds, data.pokemon_matches])
 
   const pool = data.tcg_decks.filter((d) => d.testing === 'active')
   const deckId = data.tcg_decks.some((d) => d.id === deckPref) ? deckPref : (pool[0] ?? data.tcg_decks.at(-1))?.id ?? ''
 
-  const cache = useMemo(() => new Map<string, Evaluation>(), [file, meta, fields, shares, ms, structure.need, data.tcg_decks])
+  const cache = useMemo(() => new Map<string, Evaluation>(), [file, meta, fields, shares, ms, structure.need, data.tcg_decks, from])
   const evaluate = (deck: TcgDeck, fam = family): Evaluation => {
     const key = `${deck.id}|${fam}`
     const hit = cache.get(key)
     if (hit) return hit
     const ids = new Set(fam ? familyOf(data.tcg_decks, deck.id).map((d) => d.id) : [deck.id])
-    const stats = trainStats(trainGames(file, ms, ids))
+    const stats = trainStats(trainGames(file, ms, ids, from))
     const archetype = meta.decks.find((d) => d.id === deck.archetype) ?? null
     const outcomes = new Map(meta.decks.map((r) => [r.id, outcome(file, meta.scope, archetype, r.id, stats.weighted.get(r.id) ?? null)]))
     const mc = monteCarlo({ fields, outcomes, need: structure.need, comfy: structure.need + 3 })
@@ -110,9 +111,9 @@ export function BirminghamProvider({ file, children }: { file: MetaFile; childre
   }
 
   const value: Ctx = {
-    file, meta, scope, rounds: structure.rounds, need: structure.need, pinned, fields, shares, ms, deckId, family, evaluate,
+    file, real, from, meta, scope, rounds: structure.rounds, need: structure.need, pinned, fields, shares, ms, deckId, family, evaluate,
     setScope: (s) => (setScopeS(s), write('ph-bham-scope', s)),
-    setStructure: (rounds, need) => (setStructureS({ rounds, need }), write('ph-bham-structure', { rounds, need })),
+    setStructure: (rounds, need) => (setStructureS({ rounds, need }), write('ph-bham-structure-v2', { rounds, need })),
     setPinned: (p) => {
       const o = Object.fromEntries(p)
       setPinnedObj(o)

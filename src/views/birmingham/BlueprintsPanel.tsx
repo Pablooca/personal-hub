@@ -42,7 +42,7 @@ export function BlueprintsPanel() {
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-2">
                     <span className="truncate font-semibold">{d.name}</span>
-                    <span className="num shrink-0 text-xs text-muted">{pct(d.d1)}</span>
+                    <span className="num shrink-0 text-xs text-muted">{pct(d.p1)}</span>
                   </span>
                   {b ? (
                     <span className="mt-0.5 block truncate text-xs text-muted">

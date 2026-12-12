@@ -1,27 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Flag, Trash2, Upload } from 'lucide-react'
-import { Badge, Button, Card, Field, Segmented, cx } from '../../components/ui'
-import { toDateKey } from '../../lib/dates'
-import { DEFAULT_PLAYER, SAMPLE_LOG, detectArchetype, parseLog, type Mon, type ParsedLog, type Side } from '../../lib/pokemon/ptcgl'
-import type { MatchFormat, NewRow, PtcglReplay, ReplayNote } from '../../lib/types'
-import prevo from '../../data/pokemon/prevo.json'
+import { Badge, Button, Card, cx } from '../../components/ui'
+import { DEFAULT_PLAYER, parseLog, type Mon, type Side } from '../../lib/pokemon/ptcgl'
+import type { PtcglReplay, ReplayNote } from '../../lib/types'
 import { useData } from '../../state/data'
-import { useToast } from '../../state/toast'
 import { KNOWN_SLUGS } from '../pokemon/data'
 import { DeckIcons, RESULT_STYLES, Sprite } from '../pokemon/parts'
 import { useBirmingham } from './context'
-import { rivalFields } from './shared'
-import { ArchetypePicker, DeckSelect } from './ui'
 
-const PLAYER_KEY = 'ph-ptcgl-player'
-const readPlayer = () => {
-  try {
-    return localStorage.getItem(PLAYER_KEY) || DEFAULT_PLAYER
-  } catch {
-    return DEFAULT_PLAYER
-  }
-}
-const SAMPLE_ID = 'sample'
 const NOTE_KINDS: { value: ReplayNote['kind']; label: string; cls: string }[] = [
   { value: 'misplay', label: 'Misplay / error crítico', cls: 'bg-rose-500' },
   { value: 'key', label: 'Jugada clave', cls: 'bg-emerald-500' },
@@ -40,37 +26,38 @@ function monSlug(name: string): string {
   return 'substitute'
 }
 
-/** PTCGL log importer and step-by-step replayer with coaching notes. */
-export function ReplayPanel() {
+/** Board-by-board replays of the TCG Live logs pasted when registering a game, with coaching notes. */
+export function ReplayPanel({ onRegister }: { onRegister: () => void }) {
   const { data } = useData()
   const replays = data.ptcgl_replays
-  const hasSample = replays.some((r) => r.log_text.trim() === SAMPLE_LOG.trim())
-  const [openId, setOpenId] = useState<string>(() => replays[0]?.id ?? SAMPLE_ID)
-  const open: PtcglReplay | null = replays.find((r) => r.id === openId) ?? (openId === SAMPLE_ID && !hasSample ? sampleReplay() : (replays[0] ?? (hasSample ? null : sampleReplay())))
-
+  const [openId, setOpenId] = useState<string>(() => replays[0]?.id ?? '')
+  const open = replays.find((r) => r.id === openId) ?? replays[0] ?? null
+  if (!replays.length)
+    return (
+      <Card>
+        <div className="flex flex-col items-center gap-3 py-6 text-center text-sm text-muted">
+          <p>Aún no hay logs. Registra una partida y pega su Game Log de TCG Live: aquí podrás revisarla tablero a tablero.</p>
+          <Button variant="primary" onClick={onRegister}>
+            <Upload className="size-4" /> Registrar partida
+          </Button>
+        </div>
+      </Card>
+    )
   return (
-    <div className="grid gap-4 xl:grid-cols-[20rem_minmax(0,1fr)]">
-      <div className="space-y-4">
-        <Importer onSaved={setOpenId} />
-        <Card title="Partidas importadas" bodyClass="p-0">
-          <ul className="divide-y divide-line">
-            {!hasSample && <ReplayRow r={sampleReplay()} active={open?.id === SAMPLE_ID} onOpen={() => setOpenId(SAMPLE_ID)} sample />}
-            {replays.map((r) => (
-              <ReplayRow key={r.id} r={r} active={open?.id === r.id} onOpen={() => setOpenId(r.id)} />
-            ))}
-          </ul>
-        </Card>
-      </div>
-      {open && <Player key={open.id} replay={open} onSaved={setOpenId} />}
+    <div className="grid gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
+      <Card title={`Partidas con log · ${replays.length}`} bodyClass="p-0">
+        <ul className="max-h-[32rem] divide-y divide-line overflow-y-auto">
+          {replays.map((r) => (
+            <ReplayRow key={r.id} r={r} active={open?.id === r.id} onOpen={() => setOpenId(r.id)} />
+          ))}
+        </ul>
+      </Card>
+      {open && <Player key={open.id} replay={open} />}
     </div>
   )
 }
 
-function sampleReplay(): PtcglReplay {
-  return { id: SAMPLE_ID, match_id: null, deck_id: null, date: toDateKey(new Date()), player: DEFAULT_PLAYER, opponent: 'PerkaNL', archetype: 'doublade-por', result: null, went_first: true, log_text: SAMPLE_LOG, annotations: [], created_at: new Date().toISOString() }
-}
-
-function ReplayRow({ r, active, onOpen, sample }: { r: PtcglReplay; active: boolean; onOpen: () => void; sample?: boolean }) {
+function ReplayRow({ r, active, onOpen }: { r: PtcglReplay; active: boolean; onOpen: () => void }) {
   const { remove } = useData()
   const { meta } = useBirmingham()
   const arch = meta.decks.find((d) => d.id === r.archetype)
@@ -80,114 +67,23 @@ function ReplayRow({ r, active, onOpen, sample }: { r: PtcglReplay; active: bool
         {r.result ? <span className={cx('grid size-7 shrink-0 place-items-center rounded-lg border text-xs font-bold', RESULT_STYLES[r.result].cls)}>{RESULT_STYLES[r.result].short}</span> : <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-line text-xs text-faint">?</span>}
         {arch && <DeckIcons icons={arch.icons} size={20} />}
         <span className="min-w-0">
-          <span className="block truncate text-sm">
-            vs {r.opponent} {sample && <Badge>ejemplo</Badge>}
-          </span>
+          <span className="block truncate text-sm">vs {r.opponent}</span>
           <span className="block truncate text-[11px] text-faint">
             {arch?.name ?? 'Arquetipo sin detectar'} · {r.date.slice(8)}/{r.date.slice(5, 7)}
             {r.went_first !== null ? ` · ${r.went_first ? '1.º' : '2.º'}` : ''}
           </span>
         </span>
       </button>
-      {!sample && (
-        <button type="button" aria-label="Borrar replay" className="grid size-8 place-items-center rounded-lg text-faint hover:text-rose-600" onClick={() => void remove('ptcgl_replays', r.id)}>
-          <Trash2 className="size-4" />
-        </button>
-      )}
+      <button type="button" aria-label="Borrar log" className="grid size-8 place-items-center rounded-lg text-faint hover:text-rose-600" onClick={() => void remove('ptcgl_replays', r.id)}>
+        <Trash2 className="size-4" />
+      </button>
     </li>
   )
 }
 
-// ---------------------------------------------------------------- import
-function Importer({ onSaved }: { onSaved: (id: string) => void }) {
-  const { data, create } = useData()
-  const toast = useToast()
-  const { meta, deckId } = useBirmingham()
-  const [text, setText] = useState('')
-  const [player, setPlayer] = useState(readPlayer)
-  const [arch, setArch] = useState('')
-  const [result, setResult] = useState<'win' | 'loss' | 'tie' | ''>('')
-  const [first, setFirst] = useState<'1' | '2' | ''>('')
-  const [deck, setDeck] = useState(deckId)
-  const [format, setFormat] = useState<MatchFormat>('bo1')
-  const parsed: ParsedLog | null = useMemo(() => (text.trim().length > 30 ? parseLog(text, player) : null), [text, player])
-
-  useEffect(() => {
-    if (!parsed) return
-    const shares = meta.decks.map((d) => ({ ...d, share: d.d1 }))
-    setArch(detectArchetype(shares, parsed.oppPokemon, prevo)?.id ?? '')
-    setResult(parsed.result ?? '')
-    setFirst(parsed.wentFirst === null ? '' : parsed.wentFirst ? '1' : '2')
-  }, [parsed, meta])
-
-  async function save() {
-    if (!parsed) return
-    if (!result) return toast('error', 'El log no dice quién ganó: marca el resultado.')
-    const r = meta.decks.find((d) => d.id === arch)
-    const date = toDateKey(new Date())
-    const wentFirst = first === '' ? null : first === '1'
-    const match: NewRow<'pokemon_matches'> = {
-      game: 'tcg', date, format, result, games: [], won_dice: null, went_first: wentFirst, deck_id: deck || null, team_id: null, venue: 'TCG Live', opponent_name: parsed.opponent,
-      ...(r ? rivalFields(r) : { opponent_archetype: 'other', opponent_icons: [], opponent_deck_name: '' }), opponent_pokemon: [], my_pokemon: parsed.myPokemon.slice(0, 12), teams: null, replays: [], notes: '', cause: '',
-    }
-    const m = await create('pokemon_matches', match)
-    const rep = await create('ptcgl_replays', { match_id: m?.id ?? null, deck_id: deck || null, date, player: parsed.player, opponent: parsed.opponent.slice(0, 60), archetype: arch, result, went_first: wentFirst, log_text: text.slice(0, 300000), annotations: [] })
-    if (rep) {
-      toast('success', `Partida contra ${parsed.opponent} registrada en el entreno`)
-      setText('')
-      onSaved(rep.id)
-    }
-  }
-
-  return (
-    <Card title="Importar log de TCG Live">
-      <div className="space-y-3">
-        <textarea className="field min-h-28 font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} placeholder="Pega aquí el Game Log exportado de PTCGL (en inglés)…" aria-label="Game log" />
-        <Field label="Mi nombre en PTCGL">
-          <input
-            className="field"
-            value={player}
-            onChange={(e) => {
-              setPlayer(e.target.value)
-              try {
-                localStorage.setItem(PLAYER_KEY, e.target.value)
-              } catch {
-                /* ignore */
-              }
-            }}
-          />
-        </Field>
-        {parsed && (
-          <div className="space-y-3 rounded-lg border border-accent/40 bg-accent/5 p-3">
-            <p className="text-sm">
-              Contra <b>{parsed.opponent}</b> · {parsed.turns.length - 1} turnos · {parsed.steps.length} acciones
-            </p>
-            <ArchetypePicker decks={meta.decks} value={arch} onChange={setArch} label="Arquetipo rival" placeholder={parsed.oppPokemon.length ? 'No detectado: elígelo' : 'Elige el arquetipo'} />
-            <div className="grid grid-cols-3 gap-1.5">
-              {(['win', 'tie', 'loss'] as const).map((r) => (
-                <button key={r} type="button" aria-pressed={result === r} onClick={() => setResult(r)} className={cx('min-h-9 rounded-lg border text-xs font-semibold', result === r ? RESULT_STYLES[r].cls : 'border-line text-muted')}>
-                  {RESULT_STYLES[r].label}
-                </button>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Segmented<'1' | '2'> value={first as '1'} onChange={setFirst} options={[{ value: '1', label: '1st' }, { value: '2', label: '2nd' }]} />
-              <Segmented<MatchFormat> value={format} onChange={setFormat} options={[{ value: 'bo1', label: 'BO1' }, { value: 'bo3', label: 'BO3' }]} />
-            </div>
-            <DeckSelect decks={data.tcg_decks} value={deck} onChange={setDeck} label="Versión del mazo" />
-            <Button variant="primary" className="w-full" onClick={() => void save()}>
-              <Upload className="size-4" /> Registrar partida y replay
-            </Button>
-          </div>
-        )}
-      </div>
-    </Card>
-  )
-}
-
 // ---------------------------------------------------------------- player
-function Player({ replay, onSaved }: { replay: PtcglReplay; onSaved: (id: string) => void }) {
-  const { create, update } = useData()
+function Player({ replay }: { replay: PtcglReplay }) {
+  const { update } = useData()
   const { meta } = useBirmingham()
   const game = useMemo(() => parseLog(replay.log_text, replay.player || DEFAULT_PLAYER), [replay.log_text, replay.player])
   const [i, setI] = useState(0)
@@ -218,13 +114,7 @@ function Player({ replay, onSaved }: { replay: PtcglReplay; onSaved: (id: string
 
   async function addNote() {
     const note: ReplayNote = { step: i, kind: noteKind, note: noteText.trim() }
-    if (replay.id === SAMPLE_ID) {
-      const { id: _id, created_at: _c, ...rest } = replay
-      void _id
-      void _c
-      const row = await create('ptcgl_replays', { ...rest, annotations: [note] })
-      if (row) onSaved(row.id)
-    } else await update('ptcgl_replays', replay.id, { annotations: [...replay.annotations, note].sort((a, b) => a.step - b.step) })
+    await update('ptcgl_replays', replay.id, { annotations: [...replay.annotations, note].sort((a, b) => a.step - b.step) })
     setNoteText('')
   }
   const removeNote = (k: number) => void update('ptcgl_replays', replay.id, { annotations: replay.annotations.filter((_, j) => j !== k) })
@@ -324,7 +214,7 @@ function Player({ replay, onSaved }: { replay: PtcglReplay; onSaved: (id: string
                       </span>
                       {a.note || <span className="text-faint">sin texto</span>}
                     </button>
-                    {replay.id !== SAMPLE_ID && (
+                    {(
                       <button type="button" aria-label="Borrar nota" className="text-faint hover:text-rose-600" onClick={() => removeNote(k)}>
                         <Trash2 className="size-3.5" />
                       </button>

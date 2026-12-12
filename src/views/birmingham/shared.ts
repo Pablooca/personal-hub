@@ -7,6 +7,10 @@ import { ARCHETYPE, META } from '../pokemon/data'
 export const BIRMINGHAM_DAY1 = '2027-01-30'
 export const DECK_LOCK = '2027-01-03'
 export const LIST_LOCK = '2027-01-24'
+/** Training for Birmingham starts from zero on this day: earlier games still count in Pokémon, not here. */
+export const TRAINING_START = '2026-12-12'
+/** Demo Mode has no history: its sample games are dated from two weeks ago. */
+export const trainingStart = (demo: boolean) => (demo ? '2000-01-01' : TRAINING_START)
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’']/g, "'").trim()
 
@@ -28,10 +32,10 @@ export function rivalFields(d: { id: string; name: string; icons: string[] }): {
 }
 
 /** Practice games of some decks, in the shape the training model reads. */
-export function trainGames(meta: MetaFile, ms: readonly Match[], deckIds: ReadonlySet<string>): TrainGame[] {
+export function trainGames(meta: MetaFile, ms: readonly Match[], deckIds: ReadonlySet<string>, from = TRAINING_START): TrainGame[] {
   const out: TrainGame[] = []
   for (const m of ms) {
-    if (m.t.game !== 'tcg' || !m.t.deck_id || !deckIds.has(m.t.deck_id)) continue
+    if (m.t.game !== 'tcg' || !m.t.deck_id || !deckIds.has(m.t.deck_id) || m.t.date < from) continue
     const res = m.r.result
     if (res !== 'win' && res !== 'loss' && res !== 'tie') continue
     out.push({ result: res, format: m.format, wentFirst: m.r.went_first, cause: ((m.r as { cause?: GameCause }).cause ?? '') as GameCause, rival: labsIdOf(meta, m.r), date: m.t.date })

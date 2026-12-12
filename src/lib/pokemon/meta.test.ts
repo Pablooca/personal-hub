@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { aggregate, day2, outcome, reachChance, tierOf, type MetaFile } from './meta.ts'
+import { aggregate, day2, outcome, reachChance, tierOf, type MetaFile, recencyWeights, structureOf } from './meta.ts'
 
 const file: MetaFile = {
   source: 't', updated: '2026-12-12', formats: { DRI: 'Delta Reign' }, current: 'DRI',
-  events: [{ id: 'e1', name: 'R', date: '', format: 'DRI', players: 100, day2: 20 }, { id: 'e0', name: 'Old', date: '', format: '30C', players: 10, day2: 2 }],
+  events: [{ id: 'e1', name: 'R', date: '', end: '2026-12-06', format: 'DRI', players: 100, day2: 20, rounds: 8, cut: 16 }, { id: 'e0', name: 'Old', date: '', end: '2026-10-04', format: '30C', players: 10, day2: 2, rounds: 8, cut: 16 }],
   decks: [
     { id: 'a', name: 'A', icons: ['a'], ev: { e1: [60, 15, 300, 250, 50], e0: [10, 2, 1, 1, 1] } },
     { id: 'b', name: 'B', icons: ['b'], ev: { e1: [40, 5, 200, 250, 50] } },
@@ -53,4 +53,19 @@ test('day2: a favourable matchup has positive impact and rivals go best to worst
   const b = r.rivals.find((x) => x.deck.id === 'b')!
   assert.ok(b.impact > 0)
   assert.equal(r.rivals[0].deck.id, 'b')
+})
+
+test('recency weighting and the real Day 1 structure', () => {
+  const w = recencyWeights([
+    { id: 'new', end: '2026-12-06' },
+    { id: 'old', end: '2026-11-15' },
+  ] as MetaFile['events'])
+  assert.equal(w.get('new'), 1)
+  assert.ok(Math.abs(w.get('old')! - 0.5) < 1e-9)
+  const s = structureOf(file)
+  assert.deepEqual([s.rounds, s.need, s.agree], [8, 16, 2])
+  const all = aggregate(file, 'ALL')
+  const a = all.decks.find((d) => d.id === 'a')!
+  // e0 is 63 days older: three half-lives, it weighs 1/8.
+  assert.ok(Math.abs(a.p1 - ((60 + 10 / 8) / (100 + 10 / 8)) * 100) < 1e-9)
 })
