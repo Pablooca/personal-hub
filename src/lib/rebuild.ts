@@ -25,6 +25,8 @@ export interface RebuildTest {
 }
 /** A pending task kept as it is (subjects without syllabus, tasks added by hand). */
 export interface CarryTask {
+  /** Original day: kept when it is still ahead (tied to a class), otherwise moved to the start. */
+  date: string
   kind: PlanItemKind
   title: string
   notes: string
@@ -52,6 +54,10 @@ export interface RebuildInput {
   daysOff: Map<string, string>
   /** Days reserved before each exam for global tests, mocks and the final pass. */
   finalDays?: number
+  /** Spaced reviews per topic after the first pass (1–3). */
+  reviews?: number
+  /** Days between mocks of a subject, counting back from its exam. */
+  mockGap?: number
 }
 export interface RebuildResult {
   rows: Row[]
@@ -73,6 +79,10 @@ interface Task {
   /** New-topic work (counts towards a subject's slack); otherwise it is due work. */
   fresh: boolean
   order: number
+  /** Position in the syllabus: a topic is finished before the next one starts. */
+  seq?: number
+  /** Tied to its day (a class, a holiday plan): goes first on that day. */
+  anchor?: boolean
   /** Called when placed: may queue follow-ups. */
   then?: (day: string) => void
 }
@@ -101,20 +111,20 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
     const window = windowOf(s)
     // Reviews only make sense before the final phase, which re-reads everything anyway.
     const review = (topic: RebuildTopic, from: string, n: number) => {
-      const gaps = [7, 14, 30]
+      const gaps = [7, 14, 30].slice(0, input.reviews ?? 1)
       let day = from
-      for (let k = n; k < 3; k++) {
+      for (let k = n; k < gaps.length; k++) {
         day = addDaysKey(day, gaps[k])
         if (day >= window) break
         push({ subject: s.id, kind: 'review', title: `Repaso espaciado: ${s.label} ${topic.name}`, notes: 'Sin mirar: explica el tema y repasa lo marcado en rosa.', topic_id: topic.id, test_id: null, earliest: day, deadline: window, fresh: false })
       }
     }
     const topicTests = (topic: RebuildTopic) => s.tests.filter((x) => x.kind === 'topic' && x.topic_id === topic.id)
-    for (const topic of s.topics) {
+    for (const [seq, topic] of s.topics.entries()) {
       const pages = topic.pages ?? 8
       if (topic.studied) {
         const next = nextReview(topic)
-        if (next && topic.reviews < 3) {
+        if (next && topic.reviews < (input.reviews ?? 1)) {
           const from = next < start ? start : next
           if (from < window) {
             push({ subject: s.id, kind: 'review', title: `Repaso espaciado: ${s.label} ${topic.name}`, notes: 'Sin mirar: explica el tema y repasa lo marcado en rosa.', topic_id: topic.id, test_id: null, earliest: from, deadline: window, fresh: false })
@@ -137,7 +147,12 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
                   const list = topicTests(topic)
                   const next = addDaysKey(day, 1)
                   if (!list.length) push({ subject: s.id, kind: 'test', title: `${s.label} ${topic.name} · autotest (10 preguntas propias)`, notes: '', topic_id: topic.id, test_id: null, earliest: next, deadline: window, fresh: false })
-                  for (const x of list) push({ subject: s.id, kind: 'test', title: `Test ${x.name}`, notes: '', topic_id: topic.id, test_id: x.id, earliest: (x.level ?? 1) > 2 ? addDaysKey(day, 7) : next, deadline: window, fresh: false })
+                  for (const x of list) {
+                    const gap = (x.level ?? 1) >= 4 ? 28 : (x.level ?? 1) === 3 ? 14 : 1
+                    const want = addDaysKey(day, gap)
+                    const cap = addDaysKey(window, -1)
+                    push({ subject: s.id, kind: 'test', title: `Test ${x.name}`, notes: '', topic_id: topic.id, test_id: x.id, earliest: want < cap || cap < next ? want : cap, deadline: window, fresh: false })
+                  }
                   review(topic, day, 0)
                 }
               : undefined,
@@ -147,22 +162,37 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
       const link = (k: number, earliest: string) => {
         const c = chain[k]
         const then = c.then
-        push({ ...c, earliest, then: (day) => (then?.(day), k + 1 < chain.length && link(k + 1, addDaysKey(day, 1))) })
+        push({ ...c, seq, earliest, then: (day) => (then?.(day), k + 1 < chain.length && link(k + 1, addDaysKey(day, 1))) })
       }
       link(0, start)
     }
-    for (const c of s.carry) push({ subject: s.id, ...c, earliest: start, deadline: window, fresh: true })
+    for (const c of s.carry) {
+      const { date, ...rest } = c
+      const earliest = date > start ? date : start
+      // Still ahead: tied to a class, so it keeps its day. Already late: just more work to fit in.
+      const anchor = date >= start
+      push({ subject: s.id, ...rest, earliest, deadline: earliest > window ? deadline : window, fresh: !anchor, anchor })
+    }
     // Final phase.
     const finals: Omit<Task, 'order'>[] = []
     for (const x of s.tests.filter((t) => t.kind === 'global')) finals.push({ subject: s.id, kind: 'test', title: `Test global ${x.name}`, notes: '', topic_id: null, test_id: x.id, earliest: window, deadline, fresh: false })
     const mocks = s.tests.filter((t) => t.kind === 'mock')
-    if (mocks.length) for (const x of mocks) finals.push({ subject: s.id, kind: 'mock', title: `Simulacro ${x.name} (cronometrado)`, notes: '', topic_id: null, test_id: x.id, earliest: window, deadline, fresh: false })
+    // Mocks: one every few days, the last ones inside the final week.
+    if (mocks.length)
+      mocks.forEach((x, k) => {
+        const back = addDaysKey(deadline, -(mocks.length - k) * (input.mockGap ?? 5))
+        finals.push({ subject: s.id, kind: 'mock', title: x.name.startsWith(s.label) ? `${x.name} · cronometrado` : `${s.label} · ${x.name} · cronometrado`, notes: '', topic_id: null, test_id: x.id, earliest: back > start ? back : start, deadline, fresh: false })
+      })
     else if (s.topics.length) finals.push({ subject: s.id, kind: 'mock', title: `${s.label} · simulacro cronometrado con tests de todos los temas`, notes: '', topic_id: null, test_id: null, earliest: window, deadline, fresh: false })
     const groups = Math.min(3, Math.ceil(s.topics.length / 3))
     for (let g = 0; g < groups; g++) {
       const from = Math.floor((g * s.topics.length) / groups)
       const to = Math.floor(((g + 1) * s.topics.length) / groups) - 1
-      const name = (i: number) => s.topics[i].name.split(/\s+/).slice(0, 2).join(' ')
+      const name = (i: number) => {
+        const n = s.topics[i].name
+        const code = n.match(/^(UA\s*\d+\s*·\s*T\s*\d+|Anexo\s*\S*|Tema\s+\d+)/i)
+        return code ? code[1].replace(/\s+/g, '') : n.split(/\s+/).slice(0, 3).join(' ')
+      }
       finals.push({ subject: s.id, kind: 'study', title: `${s.label} · vuelta final: ${from === to ? name(from) : `${name(from)} – ${name(to)}`}`, notes: 'Solo lo subrayado en naranja y rosa; marca «Vuelta final» en Temas.', topic_id: null, test_id: null, earliest: window, deadline, fresh: false })
     }
     for (const f of finals) push(f)
@@ -191,7 +221,14 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
     if (t.title.includes('1ª vuelta')) lastVuelta.set(t.subject, day > (lastVuelta.get(t.subject) ?? '') ? day : lastVuelta.get(t.subject)!)
     t.then?.(day)
   }
-  const slack = (subject: string, day: string) => daysBetween(day, windowOf(subjectById.get(subject)!)) - (freshLeft.get(subject) ?? 0) / avg
+  // Subjects advance in parallel: the one with the largest share of new work left goes first;
+  // a subject whose final week is close and still has a lot left jumps the queue.
+  const freshTotal = new Map(freshLeft)
+  const slack = (subject: string, day: string) => {
+    const left = freshLeft.get(subject) ?? 0
+    const urgent = daysBetween(day, windowOf(subjectById.get(subject)!)) - left / avg
+    return Math.min(urgent, 0) - left / Math.max(1, freshTotal.get(subject) ?? 1)
+  }
 
   for (let day = start; day <= last; day = addDaysKey(day, 1)) {
     let cap = input.dayMinutes(day)
@@ -200,18 +237,26 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
       continue
     }
     const usedTopics = new Set<string>()
+    let freshToday = 0
+    const dayCap = cap
     for (;;) {
       const open = tasks.filter((t) => !placed.has(t) && t.earliest <= day && !(t.topic_id && usedTopics.has(t.topic_id) && t.kind !== 'study'))
       if (!open.length) break
       // Late or due work first (by deadline), then new topics from the most urgent subject.
       const due = open.filter((t) => !t.fresh).sort((a, b) => a.deadline.localeCompare(b.deadline) || a.earliest.localeCompare(b.earliest) || a.order - b.order)
-      const fresh = open.filter((t) => t.fresh).sort((a, b) => slack(a.subject, day) - slack(b.subject, day) || a.order - b.order)
-      const pick = [...due, ...fresh].find((t) => minutesOf(t.kind) <= cap) ?? (cap === input.dayMinutes(day) && cap >= 30 ? [...due, ...fresh][0] : undefined)
+      const fresh = open.filter((t) => t.fresh).sort((a, b) => slack(a.subject, day) - slack(b.subject, day) || (a.seq ?? 1e9) - (b.seq ?? 1e9) || a.order - b.order)
+      // About two thirds of each day move the syllabus forward; the rest is tests and reviews.
+      // Due work more than a week late always goes first.
+      const late = due.filter((t) => t.anchor || daysBetween(t.earliest, day) > 7).sort((a, b) => Number(!!b.anchor) - Number(!!a.anchor) || a.earliest.localeCompare(b.earliest))
+      const rest = due.filter((t) => !late.includes(t))
+      const queue = freshToday < dayCap * 0.65 ? [...late, ...fresh, ...rest] : [...late, ...rest, ...fresh]
+      const pick = queue.find((t) => minutesOf(t.kind) <= cap) ?? (cap === input.dayMinutes(day) && cap >= 30 ? queue[0] : undefined)
       if (!pick) break
       // Overdue: past its deadline already.
       if (day > pick.deadline) overflow++
       cap -= minutesOf(pick.kind)
       if (pick.topic_id) usedTopics.add(pick.topic_id)
+      if (pick.fresh) freshToday += minutesOf(pick.kind)
       add(pick, day)
     }
   }

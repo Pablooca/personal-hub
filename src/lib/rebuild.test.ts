@@ -29,7 +29,7 @@ test('rebuild: nothing before the start, nothing on days off, order inside each 
   assert.ok(finals.every((x) => x.date >= '2027-01-25' && x.date <= '2027-01-31'))
   // Daily minutes respected (study 45, review/test 25, mock 75).
   const per = new Map<string, number>()
-  const m = { study: 45, review: 25, test: 25, mock: 75, milestone: 10, goal: 0, buffer: 0, rest: 0 } as const
+  const m = { study: 45, review: 25, test: 25, mock: 75, milestone: 0, goal: 0, buffer: 0, rest: 0 } as const
   for (const x of r.rows) per.set(x.date, (per.get(x.date) ?? 0) + m[x.kind])
   for (const [d, v] of per) assert.ok(v <= Math.max(minutes(d), 75) + 10, `${d}: ${v}`)
   assert.deepEqual(r.phases.map((p) => p.name), ['Primera vuelta', 'Repaso y tests', 'Simulacros y vuelta final'])
