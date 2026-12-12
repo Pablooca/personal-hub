@@ -306,6 +306,9 @@ export interface RivalDeck {
 }
 
 const TOP = 30
+/** Catch-all rival for decks outside the meta, shown with the Substitute doll. */
+export const OTHERS: RivalDeck = { id: 'other', icons: ['substitute'], name: 'Otros' }
+const OTHERS_KEY = rivalKey({ opponent_archetype: OTHERS.id, opponent_icons: OTHERS.icons, opponent_deck_name: OTHERS.name })
 
 export function RivalDeckPicker({ value, onChange, invalid }: { value: RivalDeck; onChange: (v: RivalDeck) => void; invalid: boolean }) {
   const { data } = useData()
@@ -315,7 +318,7 @@ export function RivalDeckPicker({ value, onChange, invalid }: { value: RivalDeck
   // Custom decks already met, so they are one tap away next time.
   const customs = useMemo(() => {
     const m = new Map<string, RivalDeck>()
-    for (const r of [...data.tournament_rounds, ...data.pokemon_matches]) if (r.opponent_archetype === 'other') m.set(rivalKey(r), { id: 'other', icons: r.opponent_icons, name: r.opponent_deck_name })
+    for (const r of [...data.tournament_rounds, ...data.pokemon_matches]) if (r.opponent_archetype === 'other' && rivalKey(r) !== OTHERS_KEY) m.set(rivalKey(r), { id: 'other', icons: r.opponent_icons, name: r.opponent_deck_name })
     return [...m.values()]
   }, [data.tournament_rounds, data.pokemon_matches])
 
@@ -351,6 +354,7 @@ export function RivalDeckPicker({ value, onChange, invalid }: { value: RivalDeck
       </div>
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-1.5">
+        {(!q || 'otros sustituto substitute'.includes(q)) && tile(OTHERS, key === OTHERS_KEY, OTHERS_KEY)}
         {shown.map((a) => tile({ id: a.id, icons: a.icons, name: a.name }, value.id === a.id, a.id))}
         {customs
           .filter((c) => !q || c.name.toLowerCase().includes(q) || c.icons.some((i) => i.includes(q)))
@@ -360,11 +364,11 @@ export function RivalDeckPicker({ value, onChange, invalid }: { value: RivalDeck
           })}
         <button
           type="button"
-          aria-pressed={value.id === 'other'}
-          onClick={() => onChange(value.id === 'other' ? { id: '', icons: [], name: '' } : { id: 'other', icons: [], name: '' })}
-          className={cx('flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-xs font-semibold transition', value.id === 'other' ? 'border-accent bg-accent/10' : 'border-line-strong text-muted hover:text-fg')}
+          aria-pressed={value.id === 'other' && key !== OTHERS_KEY}
+          onClick={() => onChange(value.id === 'other' && key !== OTHERS_KEY ? { id: '', icons: [], name: '' } : { id: 'other', icons: [], name: '' })}
+          className={cx('flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-xs font-semibold transition', value.id === 'other' && key !== OTHERS_KEY ? 'border-accent bg-accent/10' : 'border-line-strong text-muted hover:text-fg')}
         >
-          <Plus className="size-5" /> Otro
+          <Plus className="size-5" /> Personalizado
         </button>
       </div>
 
@@ -374,7 +378,7 @@ export function RivalDeckPicker({ value, onChange, invalid }: { value: RivalDeck
         </button>
       )}
 
-      {value.id === 'other' && (
+      {value.id === 'other' && key !== OTHERS_KEY && (
         <div className="mt-4 space-y-3">
           <div>
             <span className="label">Pokémon representativos (1 o 2)</span>

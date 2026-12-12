@@ -38,7 +38,8 @@ export const Sprite = memo(function Sprite({ slug, size = 36, label, className }
       draggable={false}
       onError={() => setStep((s) => s + 1)}
       className={cx('inline-block shrink-0 object-contain', className)}
-      style={{ width: size, height: size }}
+      // The Substitute doll fills only the middle third of its sprite: zoom so it reads like a Pokémon.
+      style={slug === 'substitute' ? { width: size, height: size, transform: 'scale(2.2)', imageRendering: 'pixelated' } : { width: size, height: size }}
     />
   )
 })
