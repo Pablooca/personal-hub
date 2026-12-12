@@ -10,6 +10,7 @@ import {
   Search,
   SlidersHorizontal,
   Swords,
+  Plane,
   CalendarDays,
   FolderKanban,
   FlaskConical,
@@ -33,7 +34,7 @@ import { SearchPalette } from './SearchPalette'
 import { Button, Modal, cx } from './ui'
 import type { Theme } from '../state/theme'
 
-export type ViewId = 'overview' | 'daily' | 'languages' | 'calendar' | 'projects' | 'tasks' | 'studies' | 'finance' | 'running' | 'health' | 'pokemon'
+export type ViewId = 'overview' | 'daily' | 'languages' | 'calendar' | 'projects' | 'tasks' | 'studies' | 'finance' | 'running' | 'health' | 'pokemon' | 'birmingham'
 
 export const NAV: { id: ViewId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Resumen', icon: LayoutDashboard },
@@ -47,11 +48,12 @@ export const NAV: { id: ViewId; label: string; icon: typeof LayoutDashboard }[] 
   { id: 'running', label: 'Running', icon: Footprints },
   { id: 'health', label: 'Salud', icon: HeartPulse },
   { id: 'pokemon', label: 'Pokémon', icon: Swords },
+  { id: 'birmingham', label: 'Road to Birmingham', icon: Plane },
 ]
 
 /** One hue per module: active icon and page header. Text never depends on it. */
 export const MODULE_COLORS: Record<ViewId, string> = {
-  overview: '#0284c7', daily: '#4f46e5', languages: '#0891b2', calendar: '#7c3aed', projects: '#0d9488', tasks: '#2563eb', studies: '#9333ea', finance: '#059669', running: '#e11d48', health: '#db2777', pokemon: '#ca8a04',
+  overview: '#0284c7', daily: '#4f46e5', languages: '#0891b2', calendar: '#7c3aed', projects: '#0d9488', tasks: '#2563eb', studies: '#9333ea', finance: '#059669', running: '#e11d48', health: '#db2777', pokemon: '#ca8a04', birmingham: '#c2410c',
 }
 
 /** Shortcuts of the phone bar (the rest live behind "Más"). Each person picks theirs. */

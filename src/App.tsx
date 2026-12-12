@@ -27,6 +27,7 @@ const load = {
   running: () => import('./views/running/RunningView'),
   health: () => import('./views/health/HealthView'),
   pokemon: () => import('./views/pokemon/PokemonView'),
+  birmingham: () => import('./views/birmingham/BirminghamView'),
 }
 const DailyPlanView = lazy(() => load.daily().then((m) => ({ default: m.DailyPlanView })))
 const CalendarView = lazy(() => load.calendar().then((m) => ({ default: m.CalendarView })))
@@ -38,6 +39,7 @@ const StudiesView = lazy(() => load.studies().then((m) => ({ default: m.StudiesV
 const RunningView = lazy(() => load.running().then((m) => ({ default: m.RunningView })))
 const HealthView = lazy(() => load.health().then((m) => ({ default: m.HealthView })))
 const PokemonView = lazy(() => load.pokemon().then((m) => ({ default: m.PokemonView })))
+const BirminghamView = lazy(() => load.birmingham().then((m) => ({ default: m.BirminghamView })))
 
 type Mode = { kind: 'loading' } | { kind: 'login' } | { kind: 'demo' } | { kind: 'supabase'; session: Session }
 
@@ -232,6 +234,7 @@ function Workspace(props: {
             {view === 'running' && <RunningView />}
             {view === 'health' && <HealthView />}
             {view === 'pokemon' && <PokemonView />}
+            {view === 'birmingham' && <BirminghamView />}
             </Suspense>
           </ErrorBoundary>
         </>

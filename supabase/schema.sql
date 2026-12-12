@@ -851,6 +851,43 @@ create table if not exists public.matchup_notes (
 );
 create index if not exists matchup_notes_user_idx on public.matchup_notes (user_id, archetype);
 
+-- Road to Birmingham: what decided each game, PTCGL replays with coaching notes and gameplans per archetype.
+alter table public.pokemon_matches add column if not exists cause text not null default '';
+alter table public.pokemon_matches drop constraint if exists pokemon_matches_cause_check;
+alter table public.pokemon_matches add constraint pokemon_matches_cause_check check (cause in ('', 'brick', 'mulligan', 'misplay', 'prized', 'godhand', 'outplayed'));
+alter table public.tcg_decks add column if not exists testing text not null default '' check (testing in ('', 'active', 'paused', 'discarded'));
+
+create table if not exists public.ptcgl_replays (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  match_id     uuid references public.pokemon_matches (id) on delete set null,
+  deck_id      uuid references public.tcg_decks (id) on delete set null,
+  date         date not null default current_date,
+  player       text not null default '' check (char_length(player) <= 60),
+  opponent     text not null default '' check (char_length(opponent) <= 60),
+  archetype    text not null default '' check (char_length(archetype) <= 80),
+  result       text check (result in ('win', 'loss', 'tie')),
+  went_first   boolean,
+  log_text     text not null check (char_length(log_text) between 1 and 300000),
+  annotations  jsonb not null default '[]'::jsonb check (jsonb_typeof(annotations) = 'array'),
+  created_at   timestamptz not null default now()
+);
+create index if not exists ptcgl_replays_user_idx on public.ptcgl_replays (user_id, date);
+
+create table if not exists public.matchup_blueprints (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  archetype    text not null check (char_length(archetype) between 1 and 80),
+  dice         text not null default '' check (dice in ('', 'first', 'second')),
+  turn1        text not null default '' check (char_length(turn1) <= 2000),
+  turn2        text not null default '' check (char_length(turn2) <= 2000),
+  prize_route  text not null default '' check (char_length(prize_route) <= 200),
+  play_around  text not null default '' check (char_length(play_around) <= 2000),
+  notes        text not null default '' check (char_length(notes) <= 5000),
+  created_at   timestamptz not null default now()
+);
+create unique index if not exists matchup_blueprints_user_arch_idx on public.matchup_blueprints (user_id, archetype);
+
 -- Card collection: one row per print + language + condition + finish.
 create table if not exists public.owned_cards (
   id              uuid primary key default gen_random_uuid(),
@@ -1029,6 +1066,8 @@ alter table public.owned_cards       enable row level security;
 alter table public.collection_snapshots enable row level security;
 alter table public.tournament_rounds enable row level security;
 alter table public.pokemon_matches   enable row level security;
+alter table public.ptcgl_replays     enable row level security;
+alter table public.matchup_blueprints enable row level security;
 alter table public.race_goals        enable row level security;
 alter table public.run_plan          enable row level security;
 alter table public.runs              enable row level security;
@@ -1056,6 +1095,9 @@ begin
       ('tournament_rounds', 'exists (select 1 from public.tournaments p where p.id = tournament_id and p.user_id = (select auth.uid()))'),
       ('pokemon_matches',   '(deck_id is null or exists (select 1 from public.tcg_decks d where d.id = deck_id and d.user_id = (select auth.uid())))'
                             ' and (team_id is null or exists (select 1 from public.vgc_teams v where v.id = team_id and v.user_id = (select auth.uid())))'),
+      ('ptcgl_replays',     '(deck_id is null or exists (select 1 from public.tcg_decks d where d.id = deck_id and d.user_id = (select auth.uid())))'
+                            ' and (match_id is null or exists (select 1 from public.pokemon_matches m where m.id = match_id and m.user_id = (select auth.uid())))'),
+      ('matchup_blueprints', 'true'),
       ('race_goals',        'true'),
       ('run_workouts',      'true'),
       ('shoes',             'true'),
@@ -1310,7 +1352,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['events', 'projects', 'project_tasks', 'transactions', 'categories', 'accounts', 'work_logs', 'study_programs', 'study_subjects', 'study_assessments', 'study_files', 'study_topics', 'study_tests', 'study_plans', 'study_plan_items', 'tcg_decks', 'vgc_teams', 'tournaments', 'tournament_rounds', 'pokemon_matches', 'race_goals', 'run_plan', 'runs', 'run_workouts', 'category_rules', 'bills', 'shoes', 'deck_versions', 'matchup_notes', 'owned_cards', 'collection_snapshots', 'planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams', 'health_profile', 'weight_logs', 'sleep_logs', 'step_logs'] loop
+  foreach t in array array['events', 'projects', 'project_tasks', 'transactions', 'categories', 'accounts', 'work_logs', 'study_programs', 'study_subjects', 'study_assessments', 'study_files', 'study_topics', 'study_tests', 'study_plans', 'study_plan_items', 'tcg_decks', 'vgc_teams', 'tournaments', 'tournament_rounds', 'pokemon_matches', 'race_goals', 'run_plan', 'runs', 'run_workouts', 'category_rules', 'bills', 'shoes', 'deck_versions', 'matchup_notes', 'owned_cards', 'collection_snapshots', 'planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams', 'health_profile', 'weight_logs', 'sleep_logs', 'step_logs', 'ptcgl_replays', 'matchup_blueprints'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

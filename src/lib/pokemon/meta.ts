@@ -203,9 +203,10 @@ export interface Day2Result {
  * how many points of Day 2 chance I gain (or lose) because of that matchup, compared with
  * playing it at my average against the field.
  */
-export function day2(file: MetaFile, meta: MetaScope, deck: MetaDeck | null, mine: Map<string, Record3>, rounds = 8, need = 16): Day2Result {
+export function day2(file: MetaFile, meta: MetaScope, deck: MetaDeck | null, mine: Map<string, Record3>, rounds = 8, need = 16, fieldsIn?: Map<string, number>[]): Day2Result {
   const outcomes = new Map(meta.decks.map((r) => [r.id, outcome(file, meta.scope, deck, r.id, mine.get(r.id) ?? null)]))
-  const fields = Array.from({ length: rounds }, (_, i) => fieldAt(meta, i, rounds))
+  const fields = fieldsIn ?? Array.from({ length: rounds }, (_, i) => fieldAt(meta, i, rounds))
+  rounds = fields.length
   const roundOdds = (override?: { id: string; o: RoundOdds }) =>
     fields.map((f) => {
       let win = 0
@@ -228,4 +229,25 @@ export function day2(file: MetaFile, meta: MetaScope, deck: MetaDeck | null, min
     .map((r) => ({ deck: r, o: outcomes.get(r.id)!, share: r.d1, impact: (chance - reachChance(roundOdds({ id: r.id, o: avg }), need)) * 100 }))
     .sort((a, b) => b.o.win + b.o.tie / 3 - (a.o.win + a.o.tie / 3) || b.share - a.share)
   return { chance, fieldWin: fieldWin(outcomes, d1), rivals }
+}
+
+// ---------------------------------------------------------------- Meta Velocity
+export interface Velocity {
+  /** Day 1 share in each event of the scope, oldest first (%). */
+  series: number[]
+  /** Share in the latest event minus the average of the earlier ones, in points. */
+  delta: number
+}
+
+/** How popularity moves: share event by event and the jump of the latest event. */
+export function velocity(file: MetaFile, scope: Scope): Map<string, Velocity> {
+  const events = file.events.filter((e) => scope === 'ALL' || e.format === scope)
+  const out = new Map<string, Velocity>()
+  for (const d of file.decks) {
+    const series = events.map((e) => (e.players ? ((d.ev[e.id]?.[0] ?? 0) / e.players) * 100 : 0))
+    const prev = series.slice(0, -1)
+    const delta = prev.length ? series.at(-1)! - prev.reduce((a, b) => a + b, 0) / prev.length : 0
+    out.set(d.id, { series, delta })
+  }
+  return out
 }

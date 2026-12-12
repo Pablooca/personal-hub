@@ -98,6 +98,8 @@ const ORDER: Record<TableName, { column: string; ascending: boolean }> = {
   weight_logs: { column: 'date', ascending: true },
   sleep_logs: { column: 'date', ascending: true },
   step_logs: { column: 'date', ascending: true },
+  ptcgl_replays: { column: 'date', ascending: false },
+  matchup_blueprints: { column: 'created_at', ascending: true },
 }
 
 /** Postgres `numeric` arrives as a string — normalise it. */
@@ -184,10 +186,18 @@ function normalise<K extends TableName>(table: K, row: Tables[K]): Tables[K] {
     const s = row as Tables['step_logs']
     return { ...s, steps: Number(s.steps), distance_km: num(s.distance_km) } as Tables[K]
   }
+  if (table === 'pokemon_matches') {
+    const m = row as Tables['pokemon_matches']
+    if (m.cause === undefined) return { ...m, cause: '' } as Tables[K]
+  }
+  if (table === 'ptcgl_replays') {
+    const r = row as Tables['ptcgl_replays']
+    return { ...r, annotations: Array.isArray(r.annotations) ? r.annotations : [] } as Tables[K]
+  }
   if (table === 'tcg_decks') {
     const d = row as Tables['tcg_decks']
     // Missing in rows saved before deck versions existed.
-    return { ...d, archetype: d.archetype ?? '', parent_id: d.parent_id ?? null, version: d.version ?? null, changelog: d.changelog ?? '' } as Tables[K]
+    return { ...d, archetype: d.archetype ?? '', parent_id: d.parent_id ?? null, version: d.version ?? null, changelog: d.changelog ?? '', testing: d.testing ?? '' } as Tables[K]
   }
   if (table === 'tournaments') {
     const r = row as unknown as Tournament
@@ -355,7 +365,7 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
 // ---------------------------------------------------------------------------
 // Local (Demo Mode) — synthetic data persisted in localStorage, zero network.
 // ---------------------------------------------------------------------------
-const DEMO_KEY = 'ph-demo-dataset-v25'
+const DEMO_KEY = 'ph-demo-dataset-v27'
 export const STUDY_BUCKET = 'study-files'
 
 function readDemo(): Dataset {

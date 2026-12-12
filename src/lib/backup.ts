@@ -23,7 +23,7 @@ export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   study_tests: ['id', 'subject_id', 'topic_id', 'position', 'name', 'kind', 'level', 'questions', 'minutes', 'path', 'score', 'best', 'attempts', 'last_done', 'notes', 'created_at'],
   study_plans: ['id', 'program_id', 'name', 'start_date', 'end_date', 'exam_date', 'phases', 'notes', 'created_at'],
   study_plan_items: ['id', 'plan_id', 'subject_id', 'topic_id', 'test_id', 'kind', 'date', 'end_date', 'title', 'notes', 'is_done', 'origin', 'created_at'],
-  tcg_decks: ['id', 'name', 'format', 'icons', 'list_text', 'notes', 'is_built', 'archetype', 'parent_id', 'version', 'changelog', 'created_at'],
+  tcg_decks: ['id', 'name', 'format', 'icons', 'list_text', 'notes', 'is_built', 'archetype', 'parent_id', 'version', 'changelog', 'testing', 'created_at'],
   deck_versions: ['id', 'deck_id', 'from_date', 'list_text', 'note', 'created_at'],
   matchup_notes: ['id', 'deck_id', 'archetype', 'name', 'icons', 'notes', 'created_at'],
   owned_cards: [
@@ -42,8 +42,10 @@ export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   ],
   pokemon_matches: [
     'id', 'game', 'date', 'format', 'result', 'games', 'won_dice', 'went_first', 'deck_id', 'team_id', 'venue', 'opponent_name', 'opponent_archetype', 'opponent_icons', 'opponent_deck_name',
-    'opponent_pokemon', 'my_pokemon', 'teams', 'replays', 'notes', 'created_at',
+    'opponent_pokemon', 'my_pokemon', 'teams', 'replays', 'notes', 'cause', 'created_at',
   ],
+  ptcgl_replays: ['id', 'match_id', 'deck_id', 'date', 'player', 'opponent', 'archetype', 'result', 'went_first', 'log_text', 'annotations', 'created_at'],
+  matchup_blueprints: ['id', 'archetype', 'dice', 'turn1', 'turn2', 'prize_route', 'play_around', 'notes', 'created_at'],
   shoes: ['id', 'name', 'start_km', 'limit_km', 'retired', 'is_default', 'created_at'],
   race_goals: ['id', 'name', 'date', 'distance_km', 'previous_best_s', 'target_s', 'notes', 'created_at'],
   run_plan: ['id', 'goal_id', 'date', 'type', 'distance_km', 'pace_s', 'description', 'blocks', 'created_at'],
@@ -68,7 +70,7 @@ export const BACKUP_TABLES = Object.keys(TABLE_FIELDS) as TableName[]
 
 export const BACKUP_SCOPES: { id: string; label: string; tables: TableName[] }[] = [
   { id: 'all', label: 'Todo', tables: BACKUP_TABLES },
-  { id: 'pokemon', label: 'Solo Pokémon', tables: ['tcg_decks', 'vgc_teams', 'deck_versions', 'matchup_notes', 'owned_cards', 'collection_snapshots', 'tournaments', 'tournament_rounds', 'pokemon_matches'] },
+  { id: 'pokemon', label: 'Solo Pokémon', tables: ['tcg_decks', 'vgc_teams', 'deck_versions', 'matchup_notes', 'owned_cards', 'collection_snapshots', 'tournaments', 'tournament_rounds', 'pokemon_matches', 'ptcgl_replays', 'matchup_blueprints'] },
   { id: 'running', label: 'Solo Running', tables: ['shoes', 'race_goals', 'run_plan', 'runs', 'run_workouts'] },
   { id: 'plan', label: 'Solo Plan Diario e Idiomas', tables: ['planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams'] },
   { id: 'health', label: 'Solo Salud', tables: ['health_profile', 'weight_logs', 'sleep_logs', 'step_logs'] },
@@ -98,6 +100,8 @@ export const TABLE_LABELS: Record<TableName, string> = {
   tournaments: 'Torneos',
   tournament_rounds: 'Rondas',
   pokemon_matches: 'Partidas sueltas',
+  ptcgl_replays: 'Replays de TCG Live',
+  matchup_blueprints: 'Fichas de emparejamiento',
   shoes: 'Zapatillas',
   race_goals: 'Carreras objetivo',
   run_plan: 'Sesiones planificadas',

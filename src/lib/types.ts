@@ -538,6 +538,8 @@ export interface TcgDeck {
   version: number | null
   /** Cards changed against the parent version. */
   changelog: string
+  /** Road to Birmingham testing pool status. */
+  testing?: TestingStatus
   created_at: string
 }
 
@@ -772,6 +774,55 @@ export interface PokemonMatch {
   teams: { mine: ReplayMon[]; rival: ReplayMon[] } | null
   replays: ReplayGame[]
   notes: string
+  /** Road to Birmingham: what decided the game ('' = not set). */
+  cause?: GameCause
+  created_at: string
+}
+
+export type GameCause = '' | 'brick' | 'mulligan' | 'misplay' | 'prized' | 'godhand' | 'outplayed'
+/** Road to Birmingham testing pool: '' = not in the pool. */
+export type TestingStatus = '' | 'active' | 'paused' | 'discarded'
+
+/** A coaching mark on one step of a replay. */
+export interface ReplayNote {
+  step: number
+  kind: 'misplay' | 'key' | 'turning'
+  note: string
+}
+
+/** A Pokémon TCG Live game log, imported to replay it step by step. */
+export interface PtcglReplay {
+  id: string
+  user_id?: string
+  match_id: string | null
+  deck_id: string | null
+  date: string // YYYY-MM-DD
+  player: string
+  opponent: string
+  /** Limitless Labs archetype id detected (or chosen) for the opponent; '' = unknown. */
+  archetype: string
+  result: 'win' | 'loss' | 'tie' | null
+  went_first: boolean | null
+  log_text: string
+  annotations: ReplayNote[]
+  created_at: string
+}
+
+/** Gameplan against one archetype of the metagame. */
+export interface MatchupBlueprint {
+  id: string
+  user_id?: string
+  /** Limitless Labs archetype id. */
+  archetype: string
+  /** What to choose after winning the coin toss. */
+  dice: 'first' | 'second' | ''
+  turn1: string
+  turn2: string
+  /** e.g. 2-2-2, 1-2-3. */
+  prize_route: string
+  /** Cards of the rival to play around. */
+  play_around: string
+  notes: string
   created_at: string
 }
 
@@ -961,6 +1012,8 @@ export interface Tables {
   weight_logs: WeightLog
   sleep_logs: SleepLog
   step_logs: StepLog
+  ptcgl_replays: PtcglReplay
+  matchup_blueprints: MatchupBlueprint
 }
 
 export type TableName = keyof Tables

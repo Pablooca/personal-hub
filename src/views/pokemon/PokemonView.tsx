@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BarChart3, Calculator as CalcIcon, Layers, Library, Plane, Swords, Trophy, Users } from 'lucide-react'
+import { BarChart3, Calculator as CalcIcon, Layers, Library, Swords, Trophy, Users } from 'lucide-react'
 import { PageHeader } from '../../components/Shell'
 import { cx } from '../../components/ui'
 import type { Target } from '../../lib/agenda'
@@ -10,14 +10,13 @@ import { Collection } from './Collection'
 import { Decks } from './Decks'
 import { Matches } from './Matches'
 import { StatsPanel } from './StatsPanel'
-import { RoadToBirmingham } from './birmingham/RoadToBirmingham'
 import { Teams } from './Teams'
 import { Tournaments } from './Tournaments'
 import { META, loadChampions } from './data'
 
 /** TCG and VGC are two separate worlds; only the calculator is shared. */
 type Area = 'tcg' | 'vgc' | 'calculator'
-type Tab = 'tournaments' | 'matches' | 'library' | 'collection' | 'stats' | 'birmingham'
+type Tab = 'tournaments' | 'matches' | 'library' | 'collection' | 'stats'
 
 const AREAS: { id: Area; label: string }[] = [
   { id: 'tcg', label: 'TCG' },
@@ -35,7 +34,7 @@ function initial(): { area: Area; tab: Tab } {
     if (tab === 'calculator') return { area: 'calculator', tab: 'tournaments' }
     if (tab === 'decks') return { area: 'tcg', tab: 'library' }
     if (tab === 'teams') return { area: 'vgc', tab: 'library' }
-    return { area: AREAS.some((a) => a.id === area) ? area! : 'tcg', tab: tab === 'library' || tab === 'matches' || tab === 'stats' || tab === 'collection' || tab === 'birmingham' ? tab : 'tournaments' }
+    return { area: AREAS.some((a) => a.id === area) ? area! : 'tcg', tab: tab === 'library' || tab === 'matches' || tab === 'stats' || tab === 'collection' ? tab : 'tournaments' }
   } catch {
     return { area: 'tcg', tab: 'tournaments' }
   }
@@ -87,7 +86,6 @@ export function PokemonView() {
     area === 'vgc' ? { id: 'library', label: 'Equipos', icon: Users } : { id: 'library', label: 'Mazos', icon: Layers },
     ...(area === 'tcg' ? [{ id: 'collection' as const, label: 'Colección', icon: Library }] : []),
     { id: 'stats', label: 'Estadísticas', icon: BarChart3 },
-    ...(area === 'tcg' ? [{ id: 'birmingham' as const, label: 'Road to Birmingham', icon: Plane }] : []),
   ]
 
   return (
@@ -100,7 +98,7 @@ export function PokemonView() {
             key={a.id}
             type="button"
             aria-pressed={area === a.id}
-            onClick={() => go({ area: a.id, ...(a.id === 'vgc' && (tab === 'collection' || tab === 'birmingham') ? { tab: 'library' as const } : {}) })}
+            onClick={() => go({ area: a.id, ...(a.id === 'vgc' && tab === 'collection' ? { tab: 'library' as const } : {}) })}
             className={cx(
               'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition',
               area === a.id ? 'bg-surface text-fg shadow-sm ring-1 ring-line' : 'text-muted hover:text-fg',
@@ -140,7 +138,6 @@ export function PokemonView() {
             {tab === 'library' && (game === 'tcg' ? <Decks key={target?.id} initialId={target?.kind === 'deck' ? target.id : null} /> : <Teams key={target?.id} initialId={target?.kind === 'team' ? target.id : null} />)}
             {tab === 'collection' && game === 'tcg' && <Collection key={target?.id} initialId={target?.kind === 'card' ? target.id : null} />}
             {tab === 'stats' && <StatsPanel key={game} game={game} />}
-            {tab === 'birmingham' && game === 'tcg' && <RoadToBirmingham />}
           </div>
         </>
       ) : (

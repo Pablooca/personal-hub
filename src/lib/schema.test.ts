@@ -70,6 +70,8 @@ const TABLES: Record<string, string> = {
   weight_logs: 'WeightLog',
   sleep_logs: 'SleepLog',
   step_logs: 'StepLog',
+  ptcgl_replays: 'PtcglReplay',
+  matchup_blueprints: 'MatchupBlueprint',
 }
 
 for (const [table, iface] of Object.entries(TABLES)) {

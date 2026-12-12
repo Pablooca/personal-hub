@@ -7,7 +7,7 @@ export const TABLES: TableName[] = [
   'shoes', 'race_goals', 'run_plan', 'runs', 'run_workouts',
   'category_rules', 'bills',
   'planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams',
-  'health_profile', 'weight_logs', 'sleep_logs', 'step_logs',
+  'health_profile', 'weight_logs', 'sleep_logs', 'step_logs', 'ptcgl_replays', 'matchup_blueprints',
 ]
 
 /** A dataset with every table present (empty). Always merge loaded data over this. */
@@ -52,6 +52,8 @@ export const emptyDataset = (): Dataset => ({
   weight_logs: [],
   sleep_logs: [],
   step_logs: [],
+  ptcgl_replays: [],
+  matchup_blueprints: [],
 })
 
 /** Fill in any table missing from an older/partial dataset (e.g. demo data saved by a previous version). */
@@ -116,6 +118,9 @@ export function cascadeRemove(d: Dataset, table: TableName, ids: Set<string>): D
   }
   if (table === 'tcg_decks') next.tournaments = next.tournaments.map((t) => (t.deck_id && ids.has(t.deck_id) ? { ...t, deck_id: null } : t))
   if (table === 'tcg_decks') next.pokemon_matches = next.pokemon_matches.map((m) => (m.deck_id && ids.has(m.deck_id) ? { ...m, deck_id: null } : m))
+  if (table === 'tcg_decks') next.ptcgl_replays = next.ptcgl_replays.map((r) => (r.deck_id && ids.has(r.deck_id) ? { ...r, deck_id: null } : r))
+  if (table === 'tcg_decks') next.tcg_decks = next.tcg_decks.map((d) => (d.parent_id && ids.has(d.parent_id) ? { ...d, parent_id: null } : d))
+  if (table === 'pokemon_matches') next.ptcgl_replays = next.ptcgl_replays.map((r) => (r.match_id && ids.has(r.match_id) ? { ...r, match_id: null } : r))
   if (table === 'vgc_teams') next.pokemon_matches = next.pokemon_matches.map((m) => (m.team_id && ids.has(m.team_id) ? { ...m, team_id: null } : m))
   if (table === 'vgc_teams') next.tournaments = next.tournaments.map((t) => (t.team_id && ids.has(t.team_id) ? { ...t, team_id: null } : t))
   return next
