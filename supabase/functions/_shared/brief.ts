@@ -171,7 +171,6 @@ export interface WeekData {
   kmPlanned: number
   sessionsDone: number
   sessionsPlanned: number
-  hours: number
   rounds: { w: number; l: number; t: number }
   nextWeek: string[]
   openTasks: number
@@ -181,12 +180,9 @@ export function weekMessage(w: WeekData): string {
   const diff = w.previousExpense > 0 ? Math.round(((w.expense - w.previousExpense) / w.previousExpense) * 100) : null
   out.push(`\n💸 <b>Gastos: ${euro(w.expense)}</b>${diff === null ? '' : ` (${diff >= 0 ? '+' : '−'}${Math.abs(diff)} % que la anterior)`}${w.top.length ? `\n${w.top.map((t) => `• ${escapeHtml(categoryLabel(t.category))}: ${euro(t.total)}`).join('\n')}` : ''}`)
   if (w.kmDone || w.kmPlanned) out.push(`\n👟 <b>${km(w.kmDone)}</b>${w.kmPlanned ? ` de ${km(w.kmPlanned)} · ${w.sessionsDone} de ${w.sessionsPlanned} sesiones` : ''}`)
-  if (w.hours) out.push(`\n🕗 <b>${w.hours.toLocaleString('es-ES', { maximumFractionDigits: 2 })} h</b> de trabajo registradas`)
   const r = w.rounds
   if (r.w + r.l + r.t) out.push(`\n🎴 Pokémon: <b>${r.w}-${r.l}${r.t ? `-${r.t}` : ''}</b>`)
   out.push(`\n✅ ${w.openTasks} ${w.openTasks === 1 ? 'tarea abierta' : 'tareas abiertas'}`)
   if (w.nextWeek.length) out.push(`\n<b>La semana que viene</b>\n${w.nextWeek.slice(0, 10).map((x) => `• ${x}`).join('\n')}`)
   return out.join('\n')
 }
-
-export const hoursReminder = () => '🕗 <b>Hoy no has registrado horas</b>\nApúntalas antes de que se te olviden. También puedes escribirme: <code>horas 8 descripción</code>'

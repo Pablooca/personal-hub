@@ -5,7 +5,6 @@ export type Command =
   | { kind: 'expense' | 'income'; amount: number; concept: string }
   | { kind: 'task'; title: string; due: string | null; jira: string | null }
   | { kind: 'event'; title: string; date: string; start: string; end: string }
-  | { kind: 'hours'; hours: number; description: string; jira: string | null }
   | { kind: 'day'; date: string }
   | { kind: 'week' }
   | { kind: 'month' }
@@ -113,14 +112,6 @@ export function parseCommand(raw: string, today: string): Command {
     const hm = (x: number) => `${pad(Math.floor(x / 60))}:${pad(x % 60)}`
     return { kind: 'event', title: title.charAt(0).toUpperCase() + title.slice(1, 200), date: date ?? today, start: hm(start), end: hm(end) }
   }
-  if (['horas', 'hora'].includes(word)) {
-    const m = rest.match(/^(\d{1,2})(?::(\d{2})|[.,](\d{1,2}))?\s*h?\b\s*(.*)$/i)
-    const hours = m ? Number(m[1]) + (m[2] ? Number(m[2]) / 60 : m[3] ? Number(`0.${m[3]}`) : 0) : 0
-    if (!m || hours <= 0 || hours > 24) return { kind: 'error', message: 'Dime las horas. Prueba: horas 7,5 PLAT-142 revisión' }
-    const { jira, text: description } = splitJira(m[4].replace(/^(de|en)\s+/i, ''))
-    const only = m[4].trim().match(/^[A-Za-z][A-Za-z0-9]+-\d+$/)
-    return { kind: 'hours', hours: Math.round(hours * 100) / 100, description: only ? '' : description.slice(0, 2000), jira: only ? only[0].toUpperCase() : jira }
-  }
   // ¿Tengo…? · ¿Cuántas … tengo? · ¿Dónde está …? · carta …
   const f = fold(text)
   const ask = f.match(/^(?:cartas?|busca(?:r)?|tengo|donde (?:esta|estan|tengo)|cuant[ao]s(?: copias)?(?: de)?(?: tengo(?: de)?)?)(?=\s|$)\s*/)
@@ -140,7 +131,6 @@ export const HELP = `👋 <b>Esto es lo que entiendo</b>
 💸 <code>gasto 12,50 café</code> · <code>ingreso 30 bizum</code>
 ✅ <code>tarea llamar al banco mañana</code>
 📅 <code>evento viernes 18:00 dentista</code>
-🕗 <code>horas 8 PLAT-142 revisión</code>
 
 🎴 <code>carta Latias ex</code> · <code>¿tengo SSP 76?</code>
 

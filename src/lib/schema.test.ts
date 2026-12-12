@@ -36,7 +36,6 @@ const TABLES: Record<string, string> = {
   transactions: 'Transaction',
   categories: 'Category',
   accounts: 'Account',
-  work_logs: 'WorkLog',
   study_programs: 'StudyProgram',
   study_subjects: 'StudySubject',
   study_assessments: 'StudyAssessment',

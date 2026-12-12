@@ -64,7 +64,6 @@ const ORDER: Record<TableName, { column: string; ascending: boolean }> = {
   transactions: { column: 'date', ascending: false },
   categories: { column: 'name', ascending: true },
   accounts: { column: 'created_at', ascending: true },
-  work_logs: { column: 'date', ascending: false },
   study_programs: { column: 'created_at', ascending: true },
   study_subjects: { column: 'created_at', ascending: true },
   study_assessments: { column: 'created_at', ascending: true },
@@ -127,10 +126,6 @@ function normalise<K extends TableName>(table: K, row: Tables[K]): Tables[K] {
   if (table === 'bills') {
     const b = row as Tables['bills']
     return { ...b, amount: Number(b.amount) } as Tables[K]
-  }
-  if (table === 'work_logs') {
-    const wl = row as Tables['work_logs']
-    return { ...wl, hours: Number(wl.hours) } as Tables[K]
   }
   const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
   if (table === 'study_programs') {

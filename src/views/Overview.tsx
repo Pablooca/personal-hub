@@ -14,10 +14,6 @@ import { TaskForm } from '../components/QuickAdd'
 import { useNav } from '../state/nav'
 import { useTaskActions } from '../state/useTasks'
 import { parseAmount, usePrimaryAccountName } from './finance/TxForms'
-import { LogHoursModal, type LogDraft } from '../components/LogHoursModal'
-import { fmtHours, hoursByDay, inLogMonth, monthDays, readDailyTarget } from '../lib/worklog'
-import { useOffDays } from '../lib/useHolidays'
-import { Clock } from 'lucide-react'
 import type { CalendarEvent } from '../lib/types'
 import { useData } from '../state/data'
 import { AcademicCard, ModulesCard } from './overview/ModuleCards'
@@ -119,7 +115,6 @@ export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId
         </div>
       )}
 
-      <HoursNudge onNavigate={onNavigate} />
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* ------------------------------------------------ today */}
@@ -393,43 +388,5 @@ function QuickCapture() {
         </form>
       )}
     </Card>
-  )
-}
-
-/** Reminder strip: today's logged hours and forgotten days this month. */
-function HoursNudge({ onNavigate }: { onNavigate: (v: ViewId) => void }) {
-  const { data } = useData()
-  const [draft, setDraft] = useState<LogDraft | null>(null)
-  const now = new Date()
-  const target = readDailyTarget()
-  const perDay = hoursByDay(inLogMonth(data.work_logs, now))
-  const todayKey = toDateKey(now)
-  const todayH = perDay.get(todayKey) ?? 0
-  const offDays = useOffDays(now)
-  const days = monthDays(now, offDays)
-  const missing = days.filter((d) => !d.rest && d.key < todayKey && !perDay.get(d.key)).length
-  const todayInfo = days.find((d) => d.key === todayKey)
-  const weekend = todayInfo?.rest ?? false
-  if (weekend && missing === 0) return null
-
-  return (
-    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
-      <Clock className="size-4 text-accent" />
-      {!weekend && (
-        <span>
-          Hoy llevas <span className="num font-semibold">{fmtHours(todayH)}</span>
-          <span className="text-muted"> de {fmtHours(target)} registradas</span>
-        </span>
-      )}
-      {missing > 0 && (
-        <button onClick={() => onNavigate('hours')} className="text-amber-800 hover:underline dark:text-amber-300">
-          {missing} {missing === 1 ? 'día' : 'días'} sin registrar este mes
-        </button>
-      )}
-      <Button size="sm" variant="primary" className="ml-auto" onClick={() => setDraft({ date: todayKey })}>
-        <Plus className="size-3.5" /> Registrar horas
-      </Button>
-      <LogHoursModal draft={draft} onClose={() => setDraft(null)} />
-    </div>
   )
 }

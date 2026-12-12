@@ -10,7 +10,7 @@ export type AgendaSource = (typeof AGENDA_SOURCES)[number]
 export const SOURCE_LABELS: Record<AgendaSource, string> = { run: 'Entrenos', study: 'Entregas y exámenes', plan: 'Plan de estudio', tournament: 'Torneos', task: 'Tareas', project: 'Proyectos', bill: 'Cobros' }
 
 export type Target =
-  | { kind: 'event' | 'task' | 'project' | 'subject' | 'run' | 'session' | 'goal' | 'tournament' | 'deck' | 'team' | 'tx' | 'worklog' | 'card' | 'match' | 'bill' | 'plan' | 'lesson'; id: string }
+  | { kind: 'event' | 'task' | 'project' | 'subject' | 'run' | 'session' | 'goal' | 'tournament' | 'deck' | 'team' | 'tx' | 'card' | 'match' | 'bill' | 'plan' | 'lesson'; id: string }
 
 export interface AgendaItem {
   key: string
@@ -127,7 +127,6 @@ export function search(d: Dataset, query: string, limit = 40): SearchHit[] {
   for (const f of d.study_files) add('Apuntes', { kind: 'subject', id: f.subject_id }, f.name, [subjects.get(f.subject_id), f.topic].filter(Boolean).join(' · '))
   for (const t of d.transactions) add('Movimientos', { kind: 'tx', id: t.id }, t.concept || t.category, `${t.date} · ${t.amount.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}`, `${t.category} ${t.account}`, t.date)
   for (const b of d.bills) add('Cobros', { kind: 'bill', id: b.id }, b.name, b.amount.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }))
-  for (const l of d.work_logs) add('Horas', { kind: 'worklog', id: l.id }, l.description || l.jira_key || 'Horas', `${l.date}${l.jira_key ? ` · ${l.jira_key}` : ''}`, '', l.date)
   for (const t of d.tournaments) add('Torneos', { kind: 'tournament', id: t.id }, t.name, `${t.game.toUpperCase()} · ${t.date}`, `${t.location} ${t.notes}`, t.date)
   for (const m of d.pokemon_matches) add('Partidas', { kind: 'match', id: m.id }, m.opponent_name || m.opponent_deck_name || 'Partida', `${m.game.toUpperCase()} · ${m.format.toUpperCase()} · ${m.date}`, `${m.venue} ${m.notes} ${m.opponent_deck_name}`, m.date)
   for (const k of d.tcg_decks) add('Mazos', { kind: 'deck', id: k.id }, k.name, k.format, k.list_text)

@@ -22,7 +22,6 @@ const load = {
   projects: () => import('./views/Projects'),
   finance: () => import('./views/finance/FinanceView'),
   tasks: () => import('./views/Tasks'),
-  hours: () => import('./views/Hours'),
   studies: () => import('./views/studies/StudiesView'),
   languages: () => import('./views/languages/LanguagesView'),
   running: () => import('./views/running/RunningView'),
@@ -34,7 +33,6 @@ const CalendarView = lazy(() => load.calendar().then((m) => ({ default: m.Calend
 const ProjectsView = lazy(() => load.projects().then((m) => ({ default: m.ProjectsView })))
 const FinanceView = lazy(() => load.finance().then((m) => ({ default: m.FinanceView })))
 const TasksView = lazy(() => load.tasks().then((m) => ({ default: m.TasksView })))
-const HoursView = lazy(() => load.hours().then((m) => ({ default: m.HoursView })))
 const LanguagesView = lazy(() => load.languages().then((m) => ({ default: m.LanguagesView })))
 const StudiesView = lazy(() => load.studies().then((m) => ({ default: m.StudiesView })))
 const RunningView = lazy(() => load.running().then((m) => ({ default: m.RunningView })))
@@ -230,7 +228,6 @@ function Workspace(props: {
             {view === 'tasks' && <TasksView onOpenProject={openProject} />}
             {view === 'studies' && <StudiesView />}
             {view === 'languages' && <LanguagesView />}
-            {view === 'hours' && <HoursView />}
             {view === 'finance' && <FinanceView />}
             {view === 'running' && <RunningView />}
             {view === 'health' && <HealthView />}

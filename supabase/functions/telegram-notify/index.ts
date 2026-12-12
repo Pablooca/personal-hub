@@ -11,7 +11,7 @@
  * For each study assessment not yet done/graded, one message per slot:
  *   deliveries: 1 day, 3 h, 1 h, 30 min, 5 min   (DELIVERY_REMINDERS)
  *   exams:      1 month, 2 weeks, 1 week, 2 days, 1 day, 3 h, 1 h   (EXAM_REMINDERS)
- * Summaries and alerts (morning, hours, workout, week, charges, budgets): _shared/daily.ts.
+ * Summaries and alerts (morning, workout, week, charges, budgets): _shared/daily.ts.
  * notification_log / study_notification_log / message_log guarantee each message is sent once.
  *
  * Auth: `Authorization: Bearer <NOTIFY_SECRET>` (the database reads the same

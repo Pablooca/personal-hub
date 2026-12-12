@@ -1,13 +1,11 @@
 /**
  * Summaries and alerts, run from the minute tick. Local times, each one can be
  * changed with a Supabase secret ("HH:MM", or "off" to disable it):
- *   MORNING_AT 07:30 · HOURS_AT 17:45 (HOURS_DAYS "1,2,3,4", 0 = Sunday)
+ *   MORNING_AT 07:30
  *   WORKOUT_AT 21:00 · WEEKLY_AT 20:00 (Sunday) · BILLS_AT 10:00 · BUDGET_ALERTS on/off
- *   HOLIDAY_REGION AN (no hours reminder on its holidays, nor on "Vacaciones" days)
  */
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { addDay, billMessage, budgetAlert, chargesOn, dayMessage, hoursReminder, isDue, localMidnight, localNow, parseAt, runReminder, weekMessage } from './brief.ts'
-import { isHoliday, isOfficialAnywhere, type HolidayScope } from './holidays.ts'
+import { addDay, billMessage, budgetAlert, chargesOn, dayMessage, isDue, localNow, parseAt, runReminder, weekMessage } from './brief.ts'
 import { claim, loadBills, loadDay, loadMonth, loadPlan, loadWeek, release } from './load.ts'
 
 export async function runDaily(db: SupabaseClient, owner: string, tz: string, env: (k: string) => string | undefined, send: (text: string) => Promise<boolean>, nowMs: number): Promise<number> {
@@ -28,24 +26,6 @@ export async function runDaily(db: SupabaseClient, owner: string, tz: string, en
   }
 
   if (isDue(parseAt(env('MORNING_AT'), '07:30'), now)) await once(`morning:${now.date}`, async () => dayMessage(await loadDay(db, owner, now.date, tz), '☀️ Buenos días ·', tz))
-
-  const days = (env('HOURS_DAYS') || '1,2,3,4').split(',').map(Number)
-  if (days.includes(now.weekday) && isDue(parseAt(env('HOURS_AT'), '17:45'), now))
-    await once(`hours:${now.date}`, async () => {
-      const region = (env('HOLIDAY_REGION') || 'AN') as HolidayScope
-      if (isHoliday(now.date, region)) return null
-      const from = new Date(localMidnight(now.date, tz)).toISOString()
-      const to = new Date(localMidnight(addDay(now.date, 1), tz)).toISOString()
-      const [logs, off] = await Promise.all([
-        db.from('work_logs').select('id', { count: 'exact', head: true }).eq('user_id', owner).eq('date', now.date),
-        db.from('events').select('category').eq('user_id', owner).in('category', ['vacation', 'holiday']).lt('start_at', to).gt('end_at', from),
-      ])
-      if (logs.error) throw logs.error
-      if (off.error) throw off.error
-      if (logs.count) return null
-      if ((off.data ?? []).some((e) => e.category === 'vacation' || !isOfficialAnywhere(now.date))) return null
-      return hoursReminder()
-    })
 
   if (isDue(parseAt(env('WORKOUT_AT'), '21:00'), now)) {
     const tomorrow = addDay(now.date, 1)

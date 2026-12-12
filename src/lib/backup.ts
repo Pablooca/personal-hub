@@ -15,7 +15,6 @@ export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   transactions: ['id', 'date', 'type', 'category', 'concept', 'amount', 'account', 'created_at'],
   categories: ['id', 'name', 'type', 'color', 'budget', 'created_at'],
   accounts: ['id', 'name', 'kind', 'color', 'is_primary', 'created_at'],
-  work_logs: ['id', 'date', 'hours', 'description', 'jira_key', 'task_id', 'created_at'],
   study_programs: ['id', 'name', 'institution', 'academic_year', 'total_credits', 'created_at'],
   study_subjects: ['id', 'program_id', 'name', 'code', 'credits', 'semester', 'professor', 'color', 'status', 'final_grade', 'target_grade', 'created_at'],
   study_assessments: ['id', 'subject_id', 'name', 'weight', 'grade', 'kind', 'due_at', 'is_done', 'created_at'],
@@ -82,7 +81,6 @@ export const TABLE_LABELS: Record<TableName, string> = {
   transactions: 'Movimientos',
   categories: 'Categorías',
   accounts: 'Cuentas',
-  work_logs: 'Registros de horas',
   study_programs: 'Estudios',
   study_subjects: 'Asignaturas',
   study_assessments: 'Entregas y exámenes',
@@ -177,6 +175,8 @@ export function parseBackup(text: string): ParsedBackup {
   }
   const data: ParsedBackup['data'] = {}
   let skipped = 0
+  // Only known tables are read: anything else (e.g. `work_logs` from old backups, before the
+  // Horas module was removed) is ignored.
   for (const t of BACKUP_TABLES) {
     const rows = (file.data as Record<string, unknown>)[t]
     if (!Array.isArray(rows)) continue

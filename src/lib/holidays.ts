@@ -50,7 +50,7 @@ export const REGION_OPTIONS: { value: HolidayRegion; label: string }[] = [
 /**
  * Which holidays affect which kind of event:
  *   Máster → national + Comunitat Valenciana
- *   Resto (work, Horas, everything else) → national + Andalucía
+ *   Resto (work and everything else) → national + Andalucía
  * The calendar always *displays* national, Andalusian and Valencian holidays.
  */
 export interface HolidayRules {
@@ -58,7 +58,7 @@ export interface HolidayRules {
   other: HolidayRegion
 }
 export const DEFAULT_HOLIDAY_RULES: HolidayRules = { master: 'VC', other: 'AN' }
-export const RULE_LABELS: Record<keyof HolidayRules, string> = { master: 'Máster', other: 'Resto (Trabajo, Horas y demás categorías)' }
+export const RULE_LABELS: Record<keyof HolidayRules, string> = { master: 'Máster', other: 'Resto (Trabajo y demás categorías)' }
 /** What the calendar always shows. */
 export const DISPLAY_SCOPES: HolidayScope[] = ['ES', 'AN', 'VC']
 

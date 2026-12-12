@@ -1,7 +1,6 @@
 import { useMemo, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
-import { Briefcase, CalendarDays, Clock, KanbanSquare, List, Plus, Repeat, Search, User } from 'lucide-react'
+import { Briefcase, CalendarDays, KanbanSquare, List, Plus, Repeat, Search, User } from 'lucide-react'
 import { PageHeader } from '../components/Shell'
-import { LogHoursModal, type LogDraft } from '../components/LogHoursModal'
 import { TaskModal } from '../components/TaskModal'
 import { Button, Check, Empty, Segmented, cx } from '../components/ui'
 import { BUCKET_LABELS, RECURRENCE_LABELS, TASK_CATEGORY_LABELS, dueBucket, newTask, type DueBucket } from '../lib/tasks'
@@ -9,7 +8,6 @@ import { AREA_DOT, PRIORITY_LABELS, PRIORITY_STYLES, TASK_STATUS_STYLES } from '
 import { daysUntil, fromDateKey, toDateKey } from '../lib/dates'
 import { fmtDate } from '../lib/format'
 import { TASK_STATUSES, type Project, type ProjectTask, type TaskCategory, type TaskStatus } from '../lib/types'
-import { fmtHours } from '../lib/worklog'
 import { useData } from '../state/data'
 import { useTaskActions } from '../state/useTasks'
 
@@ -42,15 +40,9 @@ export function TasksView({ onOpenProject }: { onOpenProject: (projectId: string
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null)
   const [adding, setAdding] = useState<TaskStatus | null>(null)
   const [editing, setEditing] = useState<ProjectTask | null>(null)
-  const [logDraft, setLogDraft] = useState<LogDraft | null>(null)
   const [showAllDone, setShowAllDone] = useState(false)
 
   const projectsById = useMemo(() => new Map(data.projects.map((p) => [p.id, p])), [data.projects])
-  const loggedByTask = useMemo(() => {
-    const m = new Map<string, number>()
-    for (const l of data.work_logs) if (l.task_id) m.set(l.task_id, (m.get(l.task_id) ?? 0) + l.hours)
-    return m
-  }, [data.work_logs])
 
   const tasks = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -217,10 +209,8 @@ export function TasksView({ onOpenProject }: { onOpenProject: (projectId: string
                     key={t.id}
                     t={t}
                     project={t.project_id ? projectsById.get(t.project_id) : undefined}
-                    logged={loggedByTask.get(t.id) ?? 0}
                     onOpen={() => setEditing(t)}
                     onToggle={(v) => void setStatus(t, v ? 'done' : t.status === 'done' ? 'todo' : t.status)}
-                    onLog={() => setLogDraft({ task_id: t.id })}
                   />
                 ))}
                 {hidden > 0 && (
@@ -243,11 +233,9 @@ export function TasksView({ onOpenProject }: { onOpenProject: (projectId: string
           key={editing.id}
           task={editing}
           onClose={() => setEditing(null)}
-          onLogHours={(t) => setLogDraft({ task_id: t.id })}
           onOpenProject={onOpenProject}
         />
       )}
-      <LogHoursModal draft={logDraft} onClose={() => setLogDraft(null)} />
     </>
   )
 }
@@ -325,17 +313,13 @@ function OwnerTag({ t, project }: { t: ProjectTask; project?: Project }) {
 function TaskCard({
   t,
   project,
-  logged,
   onOpen,
   onToggle,
-  onLog,
 }: {
   t: ProjectTask
   project?: Project
-  logged: number
   onOpen: () => void
   onToggle: (v: boolean) => void
-  onLog: () => void
 }) {
   return (
     <article
@@ -374,17 +358,6 @@ function TaskCard({
                 <Repeat className="size-3" aria-label={RECURRENCE_LABELS[t.recurrence]} />
               </span>
             )}
-            {logged > 0 && <span className="num text-[11px] text-faint">{fmtHours(logged)}</span>}
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                onLog()
-              }}
-              className="-my-1 ml-auto inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] text-faint opacity-0 transition group-hover:opacity-100 hover:bg-surface-2 hover:text-fg focus:opacity-100 max-md:opacity-100"
-              title="Registrar horas"
-            >
-              <Clock className="size-3" /> Horas
-            </button>
           </div>
         </div>
       </div>

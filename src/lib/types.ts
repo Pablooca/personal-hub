@@ -136,17 +136,6 @@ export interface Account {
   created_at: string
 }
 
-export interface WorkLog {
-  id: string
-  user_id?: string
-  date: string // YYYY-MM-DD
-  hours: number
-  description: string
-  jira_key: string | null
-  task_id: string | null
-  created_at: string
-}
-
 export const SUBJECT_STATUSES = ['in_progress', 'passed', 'failed'] as const
 export type SubjectStatus = (typeof SUBJECT_STATUSES)[number]
 
@@ -930,7 +919,6 @@ export interface Tables {
   transactions: Transaction
   categories: Category
   accounts: Account
-  work_logs: WorkLog
   study_programs: StudyProgram
   study_subjects: StudySubject
   study_assessments: StudyAssessment
