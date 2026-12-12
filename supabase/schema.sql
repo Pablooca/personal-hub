@@ -822,6 +822,11 @@ alter table public.tournament_rounds add column if not exists opponent_record js
 
 -- Decks physically built lock their cards (see owned_cards).
 alter table public.tcg_decks add column if not exists is_built boolean not null default true;
+-- Road to Birmingham: archetype of the metagame and version tree ("Cocinada 2" evolves from "Cocinada 1").
+alter table public.tcg_decks add column if not exists archetype text not null default '' check (char_length(archetype) <= 80);
+alter table public.tcg_decks add column if not exists parent_id uuid references public.tcg_decks (id) on delete set null;
+alter table public.tcg_decks add column if not exists version integer check (version between 1 and 999);
+alter table public.tcg_decks add column if not exists changelog text not null default '' check (char_length(changelog) <= 2000);
 
 create table if not exists public.deck_versions (
   id          uuid primary key default gen_random_uuid(),

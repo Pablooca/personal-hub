@@ -530,6 +530,14 @@ export interface TcgDeck {
   notes: string
   /** Physically built: its cards are not available for anything else. */
   is_built: boolean
+  /** Base archetype in the Road to Birmingham metagame (Limitless Labs id, e.g. "dragapult-ex"); '' = none. */
+  archetype: string
+  /** Earlier version this list evolves from (Cocinada 2 → Cocinada 1); null = first of its family. */
+  parent_id: string | null
+  /** 1, 2, 3… within its family; null = not versioned. */
+  version: number | null
+  /** Cards changed against the parent version. */
+  changelog: string
   created_at: string
 }
 

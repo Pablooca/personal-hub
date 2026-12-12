@@ -11,6 +11,10 @@ import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import { useAllocation } from './Collection'
 import { MatchupNotes, Owned, Versions, useSaveVersion } from './DeckExtras'
+import { familyOf, nextVersion, versionTag } from '../../lib/pokemon/family'
+import { diffLists } from '../../lib/pokemon/season'
+import { useMeta } from './birmingham/useMeta'
+import { Choice, Combobox } from './parts'
 import { KNOWN_SLUGS, META } from './data'
 import { DeckIcons, Sprite, SpritePicker, fmtRate } from './parts'
 
@@ -51,7 +55,7 @@ export function Decks({ initialId = null }: { initialId?: string | null }) {
       {data.tcg_decks.length === 0 ? (
         <Empty icon={<Layers className="size-6 text-faint" />}>
           <p>Aún no hay mazos.</p>
-          <Button className="mt-1" onClick={() => void create('tcg_decks', { ...EXAMPLE_DECK, icons: [...EXAMPLE_DECK.icons] })}>
+          <Button className="mt-1" onClick={() => void create('tcg_decks', { ...EXAMPLE_DECK, icons: [...EXAMPLE_DECK.icons], archetype: '', parent_id: null, version: null, changelog: '' })}>
             Cargar el mazo de ejemplo
           </Button>
         </Empty>
@@ -65,7 +69,10 @@ export function Decks({ initialId = null }: { initialId?: string | null }) {
                 <button type="button" onClick={() => setOpenId(d.id)} className="card flex w-full items-center gap-3 p-4 text-left transition hover:border-line-strong">
                   <DeckIcons icons={d.icons} size={48} label={d.name} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{d.name}</span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate font-semibold">{d.name}</span>
+                      {d.version && <Badge className="shrink-0 border-accent/40 bg-accent/10 text-accent">{versionTag(d)}</Badge>}
+                    </span>
                     <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                       {d.format}
                       <span className="num">
@@ -278,8 +285,22 @@ function DeckViewer({ deck, onClose, onEdit }: { deck: TcgDeck; onClose: () => v
 }
 
 // -------------------------------------------------------------------- editor
+/** "+1 Boss's Orders, −1 Ultra Ball" from two lists. */
+export function changelogOf(before: string, after: string): string {
+  return diffLists(parse(before).cards, parse(after).cards)
+    .map((d) => `${d.after > d.before ? '+' : '−'}${Math.abs(d.after - d.before)} ${d.name}`)
+    .join(', ')
+}
+
 function DeckEditor({ deck, onClose, onDeleted }: { deck: TcgDeck | null; onClose: () => void; onDeleted: () => void }) {
-  const { create, update, remove } = useData()
+  const { data, create, update, remove } = useData()
+  const meta = useMeta()
+  const [archetype, setArchetype] = useState(deck?.archetype ?? '')
+  /** New deck: is it a new version of one I already have? null = not answered yet. */
+  const [isVersion, setIsVersion] = useState<'yes' | 'no' | null>(deck ? 'no' : null)
+  const [parentId, setParentId] = useState(deck?.parent_id ?? '')
+  const [changelog, setChangelog] = useState(deck?.changelog ?? '')
+  const parent = data.tcg_decks.find((d) => d.id === parentId) ?? null
   const toast = useToast()
   const [name, setName] = useState(deck?.name ?? '')
   const [format, setFormat] = useState(deck?.format ?? META.format)
@@ -294,15 +315,32 @@ function DeckEditor({ deck, onClose, onDeleted }: { deck: TcgDeck | null; onClos
   const auto = useMemo(() => suggestIcons(p), [p])
   const shownIcons = icons.length ? icons : auto
 
+  function pickParent(id: string) {
+    setParentId(id)
+    const par = data.tcg_decks.find((d) => d.id === id)
+    if (!par) return
+    if (!text.trim()) setText(par.list_text)
+    if (!archetype) setArchetype(par.archetype)
+    if (!icons.length && par.icons.length) setIcons(par.icons)
+    if (!name.trim()) setName(`${par.name.replace(/\s*·?\s*v\d+$/i, '')} v${nextVersion(data.tcg_decks, id)}`)
+  }
+  const autoChange = parent && text.trim() ? changelogOf(parent.list_text, text) : ''
+
   async function save() {
     if (!name.trim()) return toast('error', 'Ponle un nombre al mazo.')
     if (!p.cards.length) return toast('error', 'Pega la lista del mazo.')
-    const row = { name: name.trim(), format: format.trim(), list_text: text.trim(), notes, icons: shownIcons }
+    if (!deck && isVersion === null) return toast('error', 'Responde si es una nueva versión de otro mazo.')
+    if (isVersion === 'yes' && !parent) return toast('error', 'Elige de qué mazo es versión.')
+    const row = { name: name.trim(), format: format.trim(), list_text: text.trim(), notes, icons: shownIcons, archetype }
     onClose()
     if (deck) {
       await saveVersion(deck, row.list_text, change.trim(), toDateKey(new Date()))
-      await update('tcg_decks', deck.id, row)
-    } else await create('tcg_decks', { ...row, is_built: true })
+      await update('tcg_decks', deck.id, { ...row, changelog: changelog.trim() })
+    } else if (isVersion === 'yes' && parent) {
+      // The parent becomes v1 of the family when it was not versioned yet.
+      if (!parent.version) await update('tcg_decks', parent.id, { version: 1 })
+      await create('tcg_decks', { ...row, is_built: true, parent_id: parent.id, version: nextVersion(data.tcg_decks, parent.id), changelog: (changelog.trim() || autoChange).slice(0, 2000) })
+    } else await create('tcg_decks', { ...row, is_built: true, parent_id: null, version: null, changelog: '' })
     if (!p.valid) toast('error', `Guardado, pero la lista no es legal: ${p.errors[0]}`)
   }
 
@@ -330,6 +368,52 @@ function DeckEditor({ deck, onClose, onDeleted }: { deck: TcgDeck | null; onClos
     >
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[400px_minmax(0,1fr)]">
         <div className="space-y-4">
+          {!deck && data.tcg_decks.length > 0 && (
+            <div>
+              <span className="label">¿Esta lista es una nueva versión de otro mazo que ya tienes registrado?</span>
+              <Choice<'yes' | 'no'> label="¿Nueva versión?" value={isVersion} onChange={setIsVersion} options={[{ value: 'yes', label: 'Sí, es una versión nueva' }, { value: 'no', label: 'No, es un mazo nuevo' }]} />
+            </div>
+          )}
+          {isVersion === 'yes' && !deck && (
+            <div className="space-y-3 rounded-xl border border-accent/40 bg-accent/5 p-3">
+              <Field label="Versión de">
+                <select className="field" value={parentId} onChange={(e) => pickParent(e.target.value)}>
+                  <option value="">Elige el mazo anterior…</option>
+                  {data.tcg_decks.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                      {d.version ? ` (v${d.version})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {parent && (
+                <>
+                  <p className="text-sm">
+                    Se guardará como <span className="font-semibold">v{nextVersion(data.tcg_decks, parent.id)}</span> de la familia de {familyOf(data.tcg_decks, parent.id)[0]?.name ?? parent.name}.
+                  </p>
+                  <Field label="Qué cartas cambian respecto a la versión anterior">
+                    <input className="field" value={changelog} maxLength={2000} onChange={(e) => setChangelog(e.target.value)} placeholder={autoChange || 'Pega la lista y se rellena solo'} />
+                  </Field>
+                  {autoChange && !changelog && <p className="text-xs text-muted">Si lo dejas vacío se guarda: {autoChange}</p>}
+                </>
+              )}
+            </div>
+          )}
+          {deck?.version && (
+            <Field label={`Cambios de la ${versionTag(deck)} respecto a la anterior`}>
+              <input className="field" value={changelog} maxLength={2000} onChange={(e) => setChangelog(e.target.value)} />
+            </Field>
+          )}
+          <Field label="Arquetipo del meta (Road to Birmingham)">
+            <Combobox
+              label="Arquetipo"
+              value={archetype}
+              onChange={setArchetype}
+              placeholder={meta ? 'Busca el arquetipo…' : 'Cargando arquetipos…'}
+              options={(meta?.decks ?? []).map((d) => ({ value: d.id, label: d.name, icon: <DeckIcons icons={d.icons} size={20} /> }))}
+            />
+          </Field>
           <div className="grid grid-cols-[minmax(0,1fr)_120px] gap-3">
             <Field label="Nombre">
               <input className="field" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />

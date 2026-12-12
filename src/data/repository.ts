@@ -184,6 +184,11 @@ function normalise<K extends TableName>(table: K, row: Tables[K]): Tables[K] {
     const s = row as Tables['step_logs']
     return { ...s, steps: Number(s.steps), distance_km: num(s.distance_km) } as Tables[K]
   }
+  if (table === 'tcg_decks') {
+    const d = row as Tables['tcg_decks']
+    // Missing in rows saved before deck versions existed.
+    return { ...d, archetype: d.archetype ?? '', parent_id: d.parent_id ?? null, version: d.version ?? null, changelog: d.changelog ?? '' } as Tables[K]
+  }
   if (table === 'tournaments') {
     const r = row as unknown as Tournament
     // Missing in rows saved before multi-phase Swiss existed.
@@ -350,7 +355,7 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
 // ---------------------------------------------------------------------------
 // Local (Demo Mode) — synthetic data persisted in localStorage, zero network.
 // ---------------------------------------------------------------------------
-const DEMO_KEY = 'ph-demo-dataset-v24'
+const DEMO_KEY = 'ph-demo-dataset-v25'
 export const STUDY_BUCKET = 'study-files'
 
 function readDemo(): Dataset {

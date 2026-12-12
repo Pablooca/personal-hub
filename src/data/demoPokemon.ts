@@ -7,8 +7,9 @@ import type { Dataset, OwnedCard, PokemonMatch, RivalPokemon, TcgDeck, Tournamen
 export function buildDemoPokemon(today: Date): Pick<Dataset, 'tcg_decks' | 'vgc_teams' | 'tournaments' | 'tournament_rounds' | 'pokemon_matches' | 'deck_versions' | 'matchup_notes' | 'owned_cards' | 'collection_snapshots'> {
   const now = new Date().toISOString()
   const day = (n: number) => toDateKey(addDays(today, n))
-  const deck: TcgDeck = { id: uid(), ...EXAMPLE_DECK, icons: [...EXAMPLE_DECK.icons], created_at: now }
-  const deck2: TcgDeck = { ...deck, id: uid(), name: 'Dragapult de ejemplo', icons: ['dragapult'], is_built: false }
+  const deck: TcgDeck = { id: uid(), ...EXAMPLE_DECK, icons: [...EXAMPLE_DECK.icons], archetype: 'basic-box-m', parent_id: null, version: 1, changelog: '', created_at: now }
+  const deck2: TcgDeck = { ...deck, id: uid(), name: 'Dragapult de ejemplo', icons: ['dragapult'], is_built: false, archetype: 'dragapult-ex', version: null }
+  const deck3: TcgDeck = { ...deck, id: uid(), name: 'Mega Kangaskhan · Cocinada 2', parent_id: deck.id, version: 2, changelog: '+1 Boss\'s Orders, −1 Ultra Ball' }
   const team: VgcTeam = { id: uid(), ...EXAMPLE_TEAM, created_at: now }
 
   const base: Omit<Tournament, 'id' | 'game' | 'name' | 'date'> = {
@@ -104,5 +105,5 @@ export function buildDemoPokemon(today: Date): Pick<Dataset, 'tcg_decks' | 'vgc_
     card('me01-131', 'MEG', '131', 'Ultra Ball', 6, 0.02, { category: 'trainer', subtype: 'item', signature: 't|ultra ball', finish: 'normal', rarity: 'Infrecuente', location: 'Caja' }),
     card('sv06-165', 'TWM', '165', 'Unfair Stamp', 1, 7.99, { category: 'trainer', subtype: 'item', signature: 't|unfair stamp', rarity: 'ACE SPEC', language: 'en', for_sale: true }),
   ]
-  return { pokemon_matches, deck_versions: [], matchup_notes: [], owned_cards, collection_snapshots: [], tcg_decks: [deck, deck2], vgc_teams: [team], tournaments: [live, vgc, online, cup], tournament_rounds: rounds }
+  return { pokemon_matches, deck_versions: [], matchup_notes: [], owned_cards, collection_snapshots: [], tcg_decks: [deck, deck3, deck2], vgc_teams: [team], tournaments: [live, vgc, online, cup], tournament_rounds: rounds }
 }

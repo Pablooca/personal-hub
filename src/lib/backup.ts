@@ -23,7 +23,7 @@ export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   study_tests: ['id', 'subject_id', 'topic_id', 'position', 'name', 'kind', 'level', 'questions', 'minutes', 'path', 'score', 'best', 'attempts', 'last_done', 'notes', 'created_at'],
   study_plans: ['id', 'program_id', 'name', 'start_date', 'end_date', 'exam_date', 'phases', 'notes', 'created_at'],
   study_plan_items: ['id', 'plan_id', 'subject_id', 'topic_id', 'test_id', 'kind', 'date', 'end_date', 'title', 'notes', 'is_done', 'origin', 'created_at'],
-  tcg_decks: ['id', 'name', 'format', 'icons', 'list_text', 'notes', 'is_built', 'created_at'],
+  tcg_decks: ['id', 'name', 'format', 'icons', 'list_text', 'notes', 'is_built', 'archetype', 'parent_id', 'version', 'changelog', 'created_at'],
   deck_versions: ['id', 'deck_id', 'from_date', 'list_text', 'note', 'created_at'],
   matchup_notes: ['id', 'deck_id', 'archetype', 'name', 'icons', 'notes', 'created_at'],
   owned_cards: [
