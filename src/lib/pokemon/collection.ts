@@ -58,6 +58,8 @@ export interface Print {
   trend: number | null
   lowHolo: number | null
   trendHolo: number | null
+  /** Regulation mark ("G", "H"…), for the official deck list. */
+  reg?: string
 }
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/’/g, "'").toLowerCase().replace(/\s+/g, ' ').trim()

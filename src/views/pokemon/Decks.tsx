@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Copy, ExternalLink, GitBranch, Layers, Pencil, Plus, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Copy, ExternalLink, FileDown, GitBranch, Layers, Pencil, Plus, Trash2, XCircle } from 'lucide-react'
 import { Badge, Button, Empty, Field, Modal, Segmented, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import { DECK_SECTIONS, DECK_SIZE, formatDeck, isBasicEnergy, parseDeck, type DeckCard, type DeckSection, type ParsedDeck } from '../../lib/pokemon/deck'
@@ -10,6 +10,7 @@ import type { TcgDeck } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import { useAllocation } from './Collection'
+import { DecklistExport } from './DecklistExport'
 import { MatchupNotes, Owned, Versions, useSaveVersion } from './DeckExtras'
 import { descendants, families, familyOf, nextVersion, renumber, versionTag } from '../../lib/pokemon/family'
 import { diffLists } from '../../lib/pokemon/season'
@@ -267,6 +268,7 @@ function DeckViewer({ deck, onClose, onEdit, onNewVersion }: { deck: TcgDeck; on
   const toast = useToast()
   const { update } = useData()
   const [mode, setMode] = useState<'cards' | 'list' | 'owned' | 'versions' | 'notes'>('cards')
+  const [pdf, setPdf] = useState(false)
   const p = useMemo(() => parse(deck.list_text), [deck.list_text])
   const { alloc, prints } = useAllocation()
   async function copy() {
@@ -292,6 +294,9 @@ function DeckViewer({ deck, onClose, onEdit, onNewVersion }: { deck: TcgDeck; on
           <Button className="mr-auto" onClick={() => void copy()}>
             <Copy className="size-4" /> Copiar lista
           </Button>
+          <Button onClick={() => setPdf(true)}>
+            <FileDown className="size-4" /> PDF para torneo
+          </Button>
           <Button onClick={onNewVersion}>
             <GitBranch className="size-4" /> Nueva versión
           </Button>
@@ -313,6 +318,7 @@ function DeckViewer({ deck, onClose, onEdit, onNewVersion }: { deck: TcgDeck; on
         {mode === 'owned' ? <Owned deck={deck} parsed={p} alloc={alloc} prints={prints} /> : mode === 'versions' ? <Versions deck={deck} /> : mode === 'notes' ? <MatchupNotes deckId={deck.id} /> : <DeckContents deck={p} mode={mode} />}
         {deck.notes && (mode === 'cards' || mode === 'list') && <p className="text-sm whitespace-pre-wrap text-muted">{deck.notes}</p>}
       </div>
+      {pdf && <DecklistExport deck={deck} onClose={() => setPdf(false)} />}
     </Modal>
   )
 }

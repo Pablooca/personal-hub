@@ -138,7 +138,7 @@ export function priceOf(c: ApiCard): { cm: number | null; low: number | null; tr
 /** The English card, reduced to what deck building and prices need. */
 export function toPrint(c: ApiCard): Print {
   const set = SET_BY_ID.get(c.set.id)
-  return { id: c.id, set: set?.code ?? c.set.id, number: c.localId.replace(/^0+(?=\d)/, ''), name: c.name, category: categoryOf(c), signature: signatureOf(c), image: c.image ?? null, rarity: c.rarity ?? '', ...priceOf(c) }
+  return { id: c.id, set: set?.code ?? c.set.id, number: c.localId.replace(/^0+(?=\d)/, ''), name: c.name, category: categoryOf(c), signature: signatureOf(c), image: c.image ?? null, rarity: c.rarity ?? '', reg: c.regulationMark ?? '', ...priceOf(c) }
 }
 
 // --------------------------------------------------------------- legality
@@ -170,7 +170,7 @@ export async function isStandard(c: ApiCard): Promise<boolean> {
 }
 
 // ------------------------------------------------------------- prints cache
-const CACHE_KEY = 'ph-prints-v1'
+const CACHE_KEY = 'ph-prints-v2'
 const MAX = 1500
 type Stored = Record<string, { p: Print; d: string }>
 let store: Stored | null = null
