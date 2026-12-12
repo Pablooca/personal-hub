@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { addDay, billMessage, blockText, budgetAlert, chargesOn, dayMessage, isDue, localInstant, localMidnight, localNow, parseAt, runReminder, weekMessage } from '../_shared/brief.ts'
 import { goodFriday, isHoliday } from '../_shared/holidays.ts'
-import { parseAmount, parseCommand, takeDate } from '../_shared/bot.ts'
+import { HELP, parseAmount, parseCommand, takeDate } from '../_shared/bot.ts'
 
 const TZ = 'Europe/Madrid'
 
@@ -61,11 +61,11 @@ test('morning message: only what there is, everything escaped', () => {
 })
 
 test('weekly message', () => {
-  const m = weekMessage({ from: '2026-11-23', to: '2026-11-29', expense: 120, previousExpense: 100, top: [{ category: 'dining', total: 60 }], kmDone: 30, kmPlanned: 40, sessionsDone: 3, sessionsPlanned: 4, hours: 34.5, rounds: { w: 4, l: 2, t: 0 }, nextWeek: ['x'], openTasks: 1 })
-  for (const part of ['+20 % que la anterior', 'Restaurantes: 60', '30 km</b> de 40 km · 3 de 4', '34,5 h', '4-2', '1 tarea abierta']) assert.ok(m.includes(part), part)
+  const m = weekMessage({ from: '2026-11-23', to: '2026-11-29', expense: 120, previousExpense: 100, top: [{ category: 'dining', total: 60 }], kmDone: 30, kmPlanned: 40, sessionsDone: 3, sessionsPlanned: 4, rounds: { w: 4, l: 2, t: 0 }, nextWeek: ['x'], openTasks: 1 })
+  for (const part of ['+20 % que la anterior', 'Restaurantes: 60', '30 km</b> de 40 km · 3 de 4', '4-2', '1 tarea abierta']) assert.ok(m.includes(part), part)
 })
 
-test('holidays used by the hours reminder', () => {
+test('official holidays (shared with the app)', () => {
   assert.ok(isHoliday('2026-12-08', 'AN') && isHoliday('2026-12-07', 'AN') && isHoliday('2027-03-26', 'AN'))
   assert.ok(!isHoliday('2026-10-09', 'AN') && isHoliday('2026-10-09', 'VC') && !isHoliday('2026-11-25', 'AN'))
   assert.equal(goodFriday(2027), '2027-03-26')
@@ -99,15 +99,14 @@ test('bot: expenses and income', () => {
   assert.equal(parseAmount('0'), null)
 })
 
-test('bot: tasks, events, hours and queries', () => {
+test('bot: tasks, events and queries', () => {
   const c = (s: string) => parseCommand(s, today)
   assert.deepEqual(c('tarea llamar al banco mañana'), { kind: 'task', title: 'Llamar al banco', due: '2026-11-26', jira: null })
   assert.deepEqual(c('tarea PLAT-142 arreglar login'), { kind: 'task', title: 'Arreglar login', due: null, jira: 'PLAT-142' })
   assert.deepEqual(c('evento viernes 18:00 dentista'), { kind: 'event', title: 'Dentista', date: '2026-11-27', start: '18:00', end: '19:00' })
   assert.deepEqual(c('evento mañana 9:30-11:00 reunión'), { kind: 'event', title: 'Reunión', date: '2026-11-26', start: '09:30', end: '11:00' })
-  assert.deepEqual(c('horas 7,5 PLAT-1 daily'), { kind: 'hours', hours: 7.5, description: 'daily', jira: 'PLAT-1' })
-  assert.deepEqual(c('horas 8 PLAT-9'), { kind: 'hours', hours: 8, description: '', jira: 'PLAT-9' })
-  assert.deepEqual(c('horas 1:30 revisión'), { kind: 'hours', hours: 1.5, description: 'revisión', jira: null })
+  assert.equal(c('horas 8 PLAT-9').kind, 'unknown') // the Horas module is gone
+  assert.ok(!HELP.includes('horas'))
   assert.deepEqual([c('hoy').kind, c('Mañana').kind, c('semana').kind, c('mes').kind, c('deshacer').kind, c('/start').kind, c('').kind], ['day', 'day', 'week', 'month', 'undo', 'help', 'help'])
   assert.equal(c('evento dentista').kind, 'error')
   assert.equal(c('evento mañana 25:00 x').kind, 'error')

@@ -58,11 +58,10 @@ export async function loadWeek(db: SupabaseClient, owner: string, date: string, 
   const from = addDay(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7))
   const to = addDay(from, 6)
   const nextTo = addDay(from, 13)
-  const [txs, plan, runs, logs, tournaments, upcoming, races, tasks, assessments] = await Promise.all([
+  const [txs, plan, runs, tournaments, upcoming, races, tasks, assessments] = await Promise.all([
     loadTxs(db, owner, addDay(from, -7), to),
     loadPlan(db, owner, from, nextTo),
     rows<{ date: string; distance_km: number; plan_id: string | null }>(db.from('runs').select('date, distance_km, plan_id').eq('user_id', owner).gte('date', from).lte('date', to)),
-    rows<{ hours: number }>(db.from('work_logs').select('hours').eq('user_id', owner).gte('date', from).lte('date', to)),
     rows<{ id: string }>(db.from('tournaments').select('id').eq('user_id', owner).gte('date', from).lte('date', to)),
     rows<{ name: string; date: string }>(db.from('tournaments').select('name, date').eq('user_id', owner).gt('date', to).lte('date', nextTo).order('date')),
     rows<{ name: string; date: string }>(db.from('race_goals').select('name, date').eq('user_id', owner).gt('date', to).lte('date', nextTo)),
@@ -88,7 +87,6 @@ export async function loadWeek(db: SupabaseClient, owner: string, date: string, 
     kmPlanned: round(planned.reduce((a, r) => a + Number(r.distance_km), 0)),
     sessionsDone: planned.filter((p) => runs.some((r) => r.plan_id === p.id || (!r.plan_id && r.date === p.date))).length,
     sessionsPlanned: planned.length,
-    hours: round(logs.reduce((a, l) => a + Number(l.hours), 0)),
     rounds: { w: count('win'), l: count('loss'), t: count('tie') },
     nextWeek: [
       ...races.map((r) => ({ d: r.date, t: `🏁 ${escapeHtml(r.name)}` })),

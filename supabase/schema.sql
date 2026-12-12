@@ -4,7 +4,7 @@
 --  Paste this whole file into Supabase → SQL Editor → Run.
 --  It is idempotent: safe to run more than once.
 --
---  Tables:   events · projects · project_tasks · transactions · categories · accounts · work_logs ·
+--  Tables:   events · projects · project_tasks · transactions · categories · accounts · work_logs (unused) ·
 --            study_programs · study_subjects · study_assessments · study_files ·
 --            study_topics · study_tests · study_plans · study_plan_items ·
 --            tcg_decks · vgc_teams · tournaments · tournament_rounds ·
@@ -306,6 +306,8 @@ create index if not exists accounts_user_idx on public.accounts (user_id);
 
 -- =============================================================================
 --  7. WORK_LOGS — daily work diary for filling in Jira hours at month end
+--  NO LONGER USED: the Horas module (app and Telegram bot) was removed. The table
+--  is kept so existing data is not lost; nothing reads or writes it any more.
 -- =============================================================================
 create table if not exists public.work_logs (
   id           uuid primary key default gen_random_uuid(),
@@ -318,7 +320,7 @@ create table if not exists public.work_logs (
   created_at   timestamptz not null default now()
 );
 
-comment on table public.work_logs is 'What was worked on each day, how long and on which Jira issue.';
+comment on table public.work_logs is 'No longer used by the app (Horas module removed). Kept so old data is not lost.';
 
 create index if not exists work_logs_user_date_idx on public.work_logs (user_id, date desc);
 create index if not exists work_logs_task_idx on public.work_logs (task_id);

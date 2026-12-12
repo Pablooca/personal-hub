@@ -5,7 +5,6 @@ import { daysUntil, fromDateKey, startOfDay } from '../lib/dates'
 import { fmtDate, uid } from '../lib/format'
 import { AREA_LABELS, AREA_STYLES, PRIORITY_LABELS, PRIORITY_STYLES, STATUS_STYLES, TASK_STATUS_STYLES } from '../lib/theme'
 import { TaskModal } from '../components/TaskModal'
-import { LogHoursModal, type LogDraft } from '../components/LogHoursModal'
 import { PRIORITIES, PROJECT_AREAS, PROJECT_STATUSES, TASK_STATUSES, type Project, type ProjectArea, type ProjectStatus, type ProjectTask, type TaskStatus } from '../lib/types'
 import { newTask as buildTask, taskStatusPatch } from '../lib/tasks'
 import { useData } from '../state/data'
@@ -83,7 +82,6 @@ export function ProjectDetail({
   const [newTask, setNewTask] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [detailTask, setDetailTask] = useState<ProjectTask | null>(null)
-  const [logDraft, setLogDraft] = useState<LogDraft | null>(null)
   const [saving, setSaving] = useState(false)
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
@@ -466,10 +464,8 @@ export function ProjectDetail({
           key={detailTask.id}
           task={tasks.find((x) => x.id === detailTask.id) ?? detailTask}
           onClose={() => setDetailTask(null)}
-          onLogHours={(t) => setLogDraft({ task_id: t.id })}
         />
       )}
-      <LogHoursModal draft={logDraft} onClose={() => setLogDraft(null)} />
 
       {/* --------------------------------------------------- save bar */}
       {dirty && (

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useState, type FormEvent } from 'react'
-import { CalendarPlus, CheckSquare, Clock, Footprints, Plus, Receipt } from 'lucide-react'
+import { CalendarPlus, CheckSquare, Footprints, Plus, Receipt } from 'lucide-react'
 import { toDateKey } from '../lib/dates'
 import { newTask, TASK_CATEGORY_LABELS } from '../lib/tasks'
 import type { TaskCategory } from '../lib/types'
@@ -7,20 +7,18 @@ import { useData } from '../state/data'
 import { useToast } from '../state/toast'
 import type { ManageTab } from '../views/finance/Manage'
 import { EventModal } from './EventModal'
-import { LogHoursModal } from './LogHoursModal'
 import { Button, Field, Modal, cx } from './ui'
 
 const QuickEntry = lazy(() => import('../views/finance/TxForms').then((m) => ({ default: m.QuickEntry })))
 const ManageModal = lazy(() => import('../views/finance/Manage').then((m) => ({ default: m.ManageModal })))
 const RunModal = lazy(() => import('../views/running/Runs').then((m) => ({ default: m.RunModal })))
 
-export type AddKind = 'task' | 'expense' | 'event' | 'run' | 'hours'
+export type AddKind = 'task' | 'expense' | 'event' | 'run'
 const KINDS: { id: AddKind; label: string; icon: typeof Plus; cls: string }[] = [
   { id: 'task', label: 'Tarea', icon: CheckSquare, cls: 'text-sky-600 dark:text-sky-400' },
   { id: 'expense', label: 'Movimiento', icon: Receipt, cls: 'text-rose-600 dark:text-rose-400' },
   { id: 'event', label: 'Evento', icon: CalendarPlus, cls: 'text-violet-600 dark:text-violet-400' },
   { id: 'run', label: 'Entreno', icon: Footprints, cls: 'text-emerald-600 dark:text-emerald-400' },
-  { id: 'hours', label: 'Horas', icon: Clock, cls: 'text-amber-600 dark:text-amber-400' },
 ]
 
 /** Add anything from any screen. */
@@ -32,7 +30,6 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
   const goal = data.race_goals.filter((g) => g.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] ?? data.race_goals[0] ?? null
 
   if (kind === 'event') return <EventModal draft={{ dateKey: today }} onClose={onClose} />
-  if (kind === 'hours') return <LogHoursModal draft={{ date: today }} onClose={onClose} />
   if (kind === 'run')
     return (
       <Suspense fallback={null}>

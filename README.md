@@ -14,16 +14,13 @@ React + TypeScript en el frontend y **Supabase** (PostgreSQL + Auth + Row Level 
 | **Resumen** | Agenda de hoy con checklist, próximos 7 días, proyectos activos con su progreso, finanzas del mes, **tasa de ahorro acumulada del año** y captura rápida de tareas y gastos. |
 | **Agenda** | Vistas de mes y semana (rejilla horaria, fila de «todo el día» y línea de «ahora»), categorías por colores con filtro (incluidas **Vacaciones** y **Festivo**) y checklist del día. **Eventos repetidos**: eliges días de la semana y un rango (p. ej. L–J 8:00–17:30) y se crean de golpe como una serie, que luego puedes editar o borrar entera. Los **festivos oficiales** del BOE (nacionales, Andalucía y C. Valenciana) se muestran siempre en el calendario. Al crear una serie solo se saltan los que afectan a su categoría (**Máster** → nacionales + C. Valenciana; **resto**, incluido Trabajo → nacionales + Andalucía, configurable), y en su lugar se añade un evento «Festivo». |
 | **Proyectos** | Cartera de proyectos en tarjetas o lista, con filtros por estado y área. Cada proyecto tiene su propia página con descripción, fechas de inicio y fin, cronograma, subtareas (cada una con estado, prioridad, fechas de inicio y fin y descripción), progreso (manual o calculado a partir de las subtareas), notas técnicas y enlace al repositorio. |
-| **Tareas** | Kanban (Por hacer · En curso · En revisión · Hecho) con las subtareas de todos los proyectos más tareas sueltas de **Trabajo** y **Personal**. Filtros por categoría o proyecto, arrastrar y soltar, clave de Jira opcional (escribe `PLAT-142 Título` y se separa sola) y registro de horas desde cada tarjeta. |
+| **Tareas** | Kanban (Por hacer · En curso · En revisión · Hecho) con las subtareas de todos los proyectos más tareas sueltas de **Trabajo** y **Personal**. Filtros por categoría o proyecto, arrastrar y soltar, clave de Jira opcional (escribe `PLAT-142 Título` y se separa sola). |
 | **Estudios** | **Programas** (p. ej. Máster) → **asignaturas** con créditos ECTS. Cada asignatura tiene su **evaluación**: entregas y exámenes, cada uno con su % de la nota, su nota y su fecha y hora, con la nota actual, la media hasta ahora, **qué necesitas sacar en lo que queda** para tu objetivo y nota oficial opcional. Los programas muestran la **media ponderada por ECTS** y los créditos aprobados. **Apuntes en PDF** (hasta 50 MB) por tema, guardados en almacenamiento privado. Las entregas y los exámenes pueden añadirse a la Agenda y avisan por Telegram (ver más abajo). |
-| **Horas** | Diario de trabajo: qué hiciste cada día, cuántas horas y en qué issue de Jira. Resalta los días laborables sin registrar, calcula el total por issue y genera una **hoja de horas issue × día** que puedes copiar o exportar a CSV para imputar en Jira a final de mes. |
 | **Finanzas** | Registro rápido de ingresos, gastos y ahorro, **varias cuentas bancarias con una cuenta principal**, saldo por cuenta y patrimonio, **categorías propias**, KPIs del mes, tasa de ahorro anual, evolución de 12 meses, movimientos filtrables con exportación a CSV y bandeja **«Por revisar»** para los pagos de Apple Pay sin categoría. |
 | **Running & Race Prep** | **Carrera objetivo** (10K, media, maratón o personalizada) con ritmo objetivo automático. **Planning semanal** con editor rápido (copiar y repetir semanas) o importación CSV/JSON, y registro de entrenamientos (distancia, tiempo o ritmo, FC, RPE). **Toda sesión tiene calentamiento, bloque principal y enfriamiento**: bloques con repeticiones, recuperación y objetivo por serie o por km (`5 min cal + 4x30s cortas rec 30s + 5-6x800 en 4:30 rec 3 min + 5 min enf`), **repeticiones en colina** (subida, recuperación y bajada), plantillas reutilizables y tiempo de cada serie. El semáforo **«¿Voy bien preparado?»** combina adherencia y volumen, proyección de marca con Riegel (`T2 = T1 · (D2/D1)^1.06`) y cumplimiento de sesiones clave, con alertas de ritmo y fatiga. |
 | **Pokémon Competitive** | TCG y VGC en **apartados separados** (torneos, mazos o equipos, y estadísticas) con la calculadora en común. **Torneos** ronda a ronda (suizo y Top Cut con su propio formato BO1/BO3, que siempre se pregunta), dado y turno de salida, rivales TCG por **iconos de arquetipo** (o «Otro» con 1–2 Pokémon) y constructor VGC de hasta 4 Pokémon. **Seguimiento de rivales** (récord de cada uno, Op Win % oficial) con las posibilidades de entrar en el Top Cut y quedar Top 8, Top 4 o Top 2. **Calculadora Play! Pokémon** (rondas oficiales, puntos de corte y simulador de abandonos en vivo), **biblioteca de mazos** (60 cartas, PTCGL/Limitless), **equipos VGC** (Showdown/Pokepaste, EVs o Stat Points) y **Colección** de cartas con idioma, estado, acabado y gradeo, valor según Cardmarket (mínimo en el idioma de cada carta, con la guía diaria como referencia), qué cartas están en mazos montados y **qué falta** para cualquier lista. **estadísticas** con matriz de emparejamientos filtrable por mazo. |
 | **Copia y sin conexión** | Exportar e importar JSON (todo, solo Pokémon o solo Running; importar nunca borra). Con sesión iniciada, una copia local abre la app al instante y los cambios hechos sin cobertura se envían en orden al recuperar la red. |
 | **Apple Pay** | Una Edge Function de Supabase recibe cada pago hecho con Apple Pay desde un Atajo de iPhone y lo registra como gasto, categorizado automáticamente. |
-
-Los festivos y los días de vacaciones tampoco cuentan como «sin registrar» en **Horas**.
 
 También incluye: modo claro/oscuro, barra lateral colapsable en escritorio, navegación inferior en móvil (con las zonas seguras del iPhone), interfaz optimista con rollback y sincronización en tiempo real entre dispositivos.
 
@@ -49,7 +46,7 @@ src/
 ├── lib/                    # tipos, fechas, finanzas, categorías, formato (es-ES)
 ├── components/             # Shell, Login, EventModal, primitivas de UI
 └── views/
-    ├── Overview.tsx · Calendar.tsx · Projects.tsx · ProjectDetail.tsx · Tasks.tsx · Hours.tsx
+    ├── Overview.tsx · Calendar.tsx · Projects.tsx · ProjectDetail.tsx · Tasks.tsx
     ├── pokemon/            # torneos, calculadora, mazos, equipos, estadísticas
     ├── running/            # preparación, planning, entrenamientos
     └── finance/            # FinanceView, Ledger, TxForms, Manage (cuentas y categorías)
@@ -64,12 +61,12 @@ La interfaz solo habla con un `Repository`. El modo demo y la base de datos real
 
 ### Modelo de datos
 
-`events` · `projects` · `project_tasks` · `transactions` · `categories` · `accounts` · `work_logs` · `study_programs` · `study_subjects` · `study_assessments` · `study_files` · `tcg_decks` · `vgc_teams` · `tournaments` · `tournament_rounds` · `race_goals` · `run_plan` · `runs` · `run_workouts`
+`events` · `projects` · `project_tasks` · `transactions` · `categories` · `accounts` · `study_programs` · `study_subjects` · `study_assessments` · `study_files` · `tcg_decks` · `vgc_teams` · `tournaments` · `tournament_rounds` · `race_goals` · `run_plan` · `runs` · `run_workouts`
 
 - `project_tasks` alimenta el Kanban de tareas: o pertenece a un proyecto (`project_id`) o es una tarea suelta con `category` (`work` / `personal`). `status` e `is_done` se mantienen sincronizados mediante un trigger.
 - `events.series_id` agrupa los eventos creados con «Repetir»; `events.all_day` marca los de todo el día.
 - Los festivos oficiales están en [`src/lib/holidays.ts`](src/lib/holidays.ts), extraídos de las resoluciones del BOE (BOE-A-2025-21667 para 2026 y BOE-A-2026-21254 para 2027). Para otros años se calculan los nacionales fijos más el Viernes Santo. Los festivos locales de tu municipio se añaden como eventos «Festivo».
-- `work_logs` guarda cada entrada del diario de horas (`date`, `hours`, `description`, `jira_key`, `task_id` opcional).
+- `work_logs` ya no se usa (el módulo de Horas se quitó); la tabla sigue en el esquema para no perder datos antiguos.
 
 - Los importes siempre son positivos y el `type` indica el signo: `income` (ingreso), `expense` (gasto) o `investment` (en la interfaz aparece como **Ahorro**).
 - Un movimiento de **Ahorro** es una transferencia desde la cuenta principal hacia la cuenta en la que se registra.
@@ -223,14 +220,13 @@ curl -X POST "https://<project-ref>.supabase.co/functions/v1/apple-pay-webhook" 
   | Aviso | Por defecto | Secreto |
   | --- | --- | --- |
   | Buenos días: agenda, entreno, tareas, entregas y cobros | 7:30 | `MORNING_AT` |
-  | Horas sin registrar (no avisa en festivos ni vacaciones) | 17:45, lunes a jueves | `HOURS_AT`, `HOURS_DAYS`, `HOLIDAY_REGION` |
   | Entreno de mañana con su estructura | 21:00 | `WORKOUT_AT` |
   | Resumen semanal | domingo 20:00 | `WEEKLY_AT` |
   | Cobro de un recibo (según sus días de aviso) | 10:00 | `BILLS_AT` |
   | Precios de la colección desde la guía diaria de Cardmarket (sin mensaje) | 9:00 | `PRICES_AT` |
   | Presupuesto al 80 % y al 100 % | al momento | `BUDGET_ALERTS` |
 
-- **Escribir al bot** (función `telegram-bot`, solo responde a tu chat): `gasto 12,50 café`, `ingreso 30 bizum`, `tarea llamar al banco mañana`, `evento viernes 18:00 dentista`, `horas 8 PLAT-142 revisión`, `carta Latias ex` o `¿tengo SSP 76?` (copias, idioma, dónde está, precio, en mazo y fuera), `hoy`, `mañana`, `semana`, `mes`, `deshacer`, `ayuda`.
+- **Escribir al bot** (función `telegram-bot`, solo responde a tu chat): `gasto 12,50 café`, `ingreso 30 bizum`, `tarea llamar al banco mañana`, `evento viernes 18:00 dentista`, `carta Latias ex` o `¿tengo SSP 76?` (copias, idioma, dónde está, precio, en mazo y fuera), `hoy`, `mañana`, `semana`, `mes`, `deshacer`, `ayuda`.
 
 Configuración (una vez):
 

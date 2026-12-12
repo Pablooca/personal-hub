@@ -1,7 +1,7 @@
 import type { Dataset, TableName } from '../lib/types'
 
 export const TABLES: TableName[] = [
-  'events', 'projects', 'project_tasks', 'transactions', 'categories', 'accounts', 'work_logs',
+  'events', 'projects', 'project_tasks', 'transactions', 'categories', 'accounts',
   'study_programs', 'study_subjects', 'study_assessments', 'study_files', 'study_topics', 'study_tests', 'study_plans', 'study_plan_items',
   'tcg_decks', 'vgc_teams', 'deck_versions', 'matchup_notes', 'tournaments', 'tournament_rounds', 'pokemon_matches', 'owned_cards', 'collection_snapshots',
   'shoes', 'race_goals', 'run_plan', 'runs', 'run_workouts',
@@ -18,7 +18,6 @@ export const emptyDataset = (): Dataset => ({
   transactions: [],
   categories: [],
   accounts: [],
-  work_logs: [],
   study_programs: [],
   study_subjects: [],
   study_assessments: [],
@@ -76,7 +75,6 @@ export function completeDataset(partial: Partial<Dataset> | null | undefined): D
 export function cascadeRemove(d: Dataset, table: TableName, ids: Set<string>): Dataset {
   const next = { ...d, [table]: (d[table] as { id: string }[]).filter((r) => !ids.has(r.id)) } as Dataset
   if (table === 'projects') next.project_tasks = next.project_tasks.filter((t) => !t.project_id || !ids.has(t.project_id))
-  if (table === 'project_tasks') next.work_logs = next.work_logs.map((w) => (w.task_id && ids.has(w.task_id) ? { ...w, task_id: null } : w))
   if (table === 'study_programs') {
     const plans = new Set(next.study_plans.filter((p) => ids.has(p.program_id)).map((p) => p.id))
     const subjects = new Set(next.study_subjects.filter((s) => ids.has(s.program_id)).map((s) => s.id))

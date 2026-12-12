@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { Clock, ExternalLink, Trash2 } from 'lucide-react'
+import { ExternalLink, Trash2 } from 'lucide-react'
 import { RECURRENCE_LABELS, TASK_CATEGORY_LABELS, normaliseJiraKey } from '../lib/tasks'
 import { PRIORITY_LABELS, TASK_STATUS_STYLES } from '../lib/theme'
 import { PRIORITIES, RECURRENCES, TASK_STATUSES, type Priority, type ProjectTask, type Recurrence, type TaskCategory, type TaskStatus } from '../lib/types'
-import { fmtHours } from '../lib/worklog'
 import { useData } from '../state/data'
 import { useTaskActions } from '../state/useTasks'
 import { Button, Field, Modal, cx } from './ui'
@@ -21,13 +20,10 @@ const ownerValue = (t: Pick<ProjectTask, 'project_id' | 'category'>) => (t.proje
 export function TaskModal({
   task,
   onClose,
-  onLogHours,
   onOpenProject,
 }: {
   task: ProjectTask
   onClose: () => void
-  /** Omitted → the "Registrar horas" button is hidden. */
-  onLogHours?: (t: ProjectTask) => void
   /** Omitted (e.g. already on the project page) → no "Abrir proyecto" link. */
   onOpenProject?: (projectId: string) => void
 }) {
@@ -43,7 +39,6 @@ export function TaskModal({
   const [dueDate, setDueDate] = useState(task.due_date ?? '')
   const [recurrence, setRecurrence] = useState<Recurrence | ''>(task.recurrence ?? '')
   const datesValid = !startDate || !dueDate || dueDate >= startDate
-  const logged = data.work_logs.filter((l) => l.task_id === task.id).reduce((a, l) => a + l.hours, 0)
 
   async function save() {
     if (!title.trim() || !datesValid) return
@@ -192,25 +187,6 @@ export function TaskModal({
           </div>
           {!datesValid && <p className="-mt-2 text-xs text-rose-500">La fecha de fin debe ser igual o posterior a la de inicio.</p>}
 
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2.5 text-sm">
-            <Clock className="size-4 text-faint" />
-            <span className="text-muted">
-              Horas registradas: <span className="num font-medium text-fg">{fmtHours(logged)}</span>
-            </span>
-            {onLogHours && (
-              <Button
-                type="button"
-                size="sm"
-                className="ml-auto"
-                onClick={() => {
-                  onClose()
-                  onLogHours(task)
-                }}
-              >
-                Registrar horas
-              </Button>
-            )}
-          </div>
           {task.project_id && onOpenProject && (
             <button
               type="button"

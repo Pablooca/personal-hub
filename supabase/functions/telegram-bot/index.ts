@@ -66,9 +66,6 @@ async function answer(db: SupabaseClient, owner: string, tz: string, cmd: Comman
       await add('events', { title: cmd.title, start_at: at(cmd.start), end_at: at(cmd.end), category: 'personal', all_day: false }, cmd.title)
       return `📅 <b>${escapeHtml(cmd.title)}</b>\n${dayText(cmd.date)}, ${cmd.start}–${cmd.end}`
     }
-    case 'hours':
-      await add('work_logs', { date: today, hours: cmd.hours, description: cmd.description, jira_key: cmd.jira }, `${cmd.hours} h`)
-      return `🕗 <b>${cmd.hours.toLocaleString('es-ES')} h</b> registradas hoy${cmd.jira ? ` · ${escapeHtml(cmd.jira)}` : ''}${cmd.description ? `\n${escapeHtml(cmd.description)}` : ''}`
     case 'day':
       return dayMessage(await loadDay(db, owner, cmd.date, tz), '📋', tz)
     case 'week':

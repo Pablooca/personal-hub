@@ -40,3 +40,10 @@ test('modes, natural keys and the single primary account', () => {
   assert.equal(missing.rows.accounts![0].is_primary, false)
   assert.deepEqual(planImport(d, { accounts: rows }, 'overwrite').counts[0], { table: 'accounts', add: 1, update: 1, skip: 1 })
 })
+
+test('old backups with the removed work_logs table still import (the table is ignored)', () => {
+  const p = parseBackup(JSON.stringify({ app: 'personal-hub', version: 1, data: { work_logs: [{ id: id(2), date: '2026-01-01', hours: 8 }], events: [{ id: id(3), title: 'ok' }] } }))
+  assert.equal(p.data.events?.length, 1)
+  assert.ok(!('work_logs' in p.data))
+  assert.ok(planImport(empty(), p.data, 'missing').counts.every((c) => (c.table as string) !== 'work_logs'))
+})

@@ -336,7 +336,7 @@ function HolidayRulesModal({ rules, onSave, onClose }: { rules: HolidayRules; on
           </label>
         ))}
         <p className="text-xs text-muted">
-          Al crear eventos repetidos se saltan los festivos que correspondan a su categoría, y «Horas» usa los de «Resto». El calendario muestra
+          Al crear eventos repetidos se saltan los festivos que correspondan a su categoría. El calendario muestra
           siempre los nacionales, los de Andalucía y los de la C. Valenciana (indicando la comunidad). Los festivos locales de tu municipio
           añádelos como evento «Festivo».
         </p>

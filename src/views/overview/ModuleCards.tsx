@@ -3,7 +3,7 @@
  * deliveries and progress per subject) and a KPI strip of the other modules.
  */
 import { useMemo, type ReactNode } from 'react'
-import { ArrowRight, Footprints, GraduationCap, HeartPulse, Swords, Clock, FolderKanban } from 'lucide-react'
+import { ArrowRight, Footprints, GraduationCap, HeartPulse, Swords, FolderKanban } from 'lucide-react'
 import type { ViewId } from '../../components/Shell'
 import { Button, Card, Empty, ProgressBar, cx } from '../../components/ui'
 import { daysUntil, fromDateKey, monthKey, startOfWeek, toDateKey } from '../../lib/dates'
@@ -13,7 +13,6 @@ import { fmtKm } from '../../lib/running'
 import { matchesOf, recordText, tally, winRate } from '../../lib/pokemon/stats'
 import { SEASON } from '../../lib/pokemon/season'
 import { topicProgress } from '../../lib/studyPlan'
-import { fmtHours } from '../../lib/worklog'
 import { useData } from '../../state/data'
 import { useNav } from '../../state/nav'
 
@@ -203,13 +202,6 @@ export function ModulesCard({ onNavigate }: { onNavigate: (v: ViewId) => void })
           onClick={() => onNavigate('health')}
         />,
       )
-    }
-    // Worked hours (month)
-    if (data.work_logs.length) {
-      const month = data.work_logs.filter((w) => w.date.startsWith(ym))
-      const h = month.reduce((a, w) => a + w.hours, 0)
-      const days = new Set(month.map((w) => w.date)).size
-      out.push(<Kpi key="hours" icon={<Clock className="size-4 text-amber-500" />} label="Horas trabajadas" value={fmtHours(h)} detail={`este mes · ${days} ${days === 1 ? 'día' : 'días'} registrados`} onClick={() => onNavigate('hours')} />)
     }
     return out
   }, [data, today, week, ym, onNavigate])

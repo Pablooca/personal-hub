@@ -1,7 +1,7 @@
 import { addDays, combineDateTime, startOfWeek, toDateKey } from '../lib/dates'
 import { holidayMap } from '../lib/holidays'
 import { uid } from '../lib/format'
-import type { Account, CalendarEvent, Category, Dataset, Project, ProjectTask, StudyAssessment, StudyFile, StudyPlan, StudyPlanItem, StudyProgram, StudySubject, StudyTest, StudyTopic, Transaction, WorkLog } from '../lib/types'
+import type { Account, CalendarEvent, Category, Dataset, Project, ProjectTask, StudyAssessment, StudyFile, StudyPlan, StudyPlanItem, StudyProgram, StudySubject, StudyTest, StudyTopic, Transaction } from '../lib/types'
 import { buildDemoPokemon } from './demoPokemon'
 import { buildDemoRunning } from './demoRunning'
 import { buildDemoHealth } from './demoHealth'
@@ -255,35 +255,6 @@ export function buildDemoDataset(today = new Date()): Dataset {
     wk('Renovar DNI', 'todo', null, 'personal'),
   ]
 
-  // Work diary for the last weeks (weekdays only, a few days deliberately missing).
-  const byKey = new Map(project_tasks.filter((t) => t.jira_key).map((t) => [t.jira_key!, t.id]))
-  const work_logs: WorkLog[] = []
-  const plan: [string, number, string][][] = [
-    [['PLAT-142', 5, 'Migración de endpoints de facturación'], ['MEET', 1, 'Daily + refinamiento'], ['PLAT-151', 2, 'Análisis del timeout de conciliación']],
-    [['PLAT-142', 6, 'Tests de integración de facturación v2'], ['MEET', 2, 'Planning del sprint']],
-    [['PLAT-151', 4, 'Fix del timeout y PR'], ['PLAT-158', 2, 'Revisión PR SSO'], ['MEET', 1.5, 'Daily + 1:1']],
-    [['PLAT-133', 6, 'Spike SQS: pruebas de rendimiento'], ['MEET', 1, 'Daily']],
-    [['OBS-37', 3, 'Paneles de latencia p95/p99'], ['PLAT-142', 4, 'Feedback de la revisión'], ['MEET', 1, 'Daily']],
-  ]
-  for (let back = 1, n = 0; back <= 24; back++) {
-    const d = addDays(today, -back)
-    const dow = d.getDay()
-    if (dow === 0 || dow === 6) continue
-    n++
-    if (n === 4 || n === 9) continue // forgotten days → highlighted as "sin registrar"
-    for (const [key, hours, description] of plan[n % plan.length]) {
-      work_logs.push({
-        id: uid(),
-        date: toDateKey(d),
-        hours,
-        description,
-        jira_key: key === 'MEET' ? 'PLAT-1' : key,
-        task_id: byKey.get(key) ?? null,
-        created_at: now,
-      })
-    }
-  }
-
   // ---------------------------------------------------------- transactions
   const transactions: Transaction[] = []
   const tx = (date: string, type: Transaction['type'], category: string, concept: string, amount: number, account = 'Cuenta nómina') =>
@@ -456,7 +427,6 @@ export function buildDemoDataset(today = new Date()): Dataset {
     transactions: transactions.filter((t) => t.amount > 0),
     categories,
     accounts,
-    work_logs,
     study_programs: [program],
     study_subjects,
     study_assessments,
