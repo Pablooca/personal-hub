@@ -35,6 +35,9 @@ export const fmtMeters = (m: number) => (m >= 1000 && m % 100 === 0 ? `${dec(m /
 export const fmtAmount = (b: Pick<WorkoutBlock, 'unit' | 'amount'>) => (b.unit === 'm' ? fmtMeters(b.amount) : fmtSeconds(b.amount))
 export const fmtReps = (b: Pick<WorkoutBlock, 'reps' | 'reps_max'>) => (b.reps_max && b.reps_max > b.reps ? `${b.reps}–${b.reps_max}` : String(b.reps))
 
+/** One mile in metres (magic mile tests). */
+export const MILE = 1609
+
 const SUFFIX: Record<BlockKind, string> = { warmup: 'cal', strides: 'cortas', progressive: 'prog', main: '', hills: 'subida', easy: 'suave', cooldown: 'enf' }
 
 export function formatBlock(b: WorkoutBlock): string {
@@ -43,6 +46,7 @@ export function formatBlock(b: WorkoutBlock): string {
     const mid = b.hill.recovery_s ? ` rec ${fmtSeconds(b.hill.recovery_s)},` : ''
     return `${reps}${fmtAmount(b)} subida,${mid} ${fmtAmount({ unit: b.unit, amount: b.hill.down })} bajada${b.recovery_s ? ` (rec ${fmtSeconds(b.recovery_s)})` : ''}`
   }
+  if (b.all_out && !b.target_s) return b.unit === 'm' && b.amount % MILE === 0 && b.reps === 1 ? `${b.amount / MILE} magic mile` : `${reps}${fmtAmount(b)} a tope${b.recovery_s ? ` (rec ${fmtSeconds(b.recovery_s)})` : ''}`
   const target = b.target_s && b.target_kind ? (b.target_kind === 'time' ? ` en ${clock(b.target_s)}` : ` a ${clock(b.target_s)}/km`) : ''
   const rec = b.recovery_s ? ` (rec ${fmtSeconds(b.recovery_s)})` : ''
   // "main" needs no word, except where a bare amount would be read as something else.
@@ -95,6 +99,9 @@ export function parseTarget(text: string): number | null {
   return a && a.unit === 's' ? a.amount : null
 }
 
+const CADENCE = /(?:\b(?:entre|a|de)\s+)?\d{2,3}(?:\s*(?:y|-|–|a)\s*\d{2,3})?\s*(?:pasos(?:\s*(?:por|\/)\s*min\w*)?|ppm|spm|zancadas\w*)/g
+const MILE_WORDS = /\b(magic\s*miles?|millas?|mile)\b/
+const ALL_OUT = /\b(a\s+tope|a\s+muerte|test|al\s+maximo|maximo)\b/
 const HILL_WORDS = /\b(subid\w*|subiend\w*|ascend\w*|bajad\w*|bajand\w*|descend\w*|colinas?|cuestas?)\b/
 /** "6 x 15 s subida, rec 1 min, 15 s bajada (rec 2 min)": up, recovery, down and rest, in that order. */
 function parseHills(t: string): WorkoutBlock | null {
@@ -134,6 +141,20 @@ export function parseWorkout(text: string): { blocks: WorkoutBlock[]; errors: st
       else errors.push(`no se entiende el bloque «${part.slice(0, 40)}».`)
       return
     }
+    // Cadence cues ("entre 150 y 200 pasos por minuto", "180 ppm") do not change the time.
+    t = t.replace(CADENCE, ' ')
+    const mile = t.match(MILE_WORDS)
+    if (mile) {
+      const n = Number(t.match(/^\s*(\d{1,2})\s*(?:[x×]\s*)?(?=[a-z])/)?.[1] ?? 1)
+      if (n >= 1 && n <= 10) blocks.push({ ...newBlock('main'), reps: 1, unit: 'm', amount: n * MILE, recovery_s: null, all_out: true })
+      else errors.push(`no se entiende el bloque «${part.slice(0, 40)}».`)
+      return
+    }
+    let allOut = false
+    if (ALL_OUT.test(t)) {
+      allOut = true
+      t = t.replace(ALL_OUT, ' ')
+    }
     let kind: BlockKind | null = null
     for (const [re, k] of KIND_WORDS)
       if (re.test(t)) {
@@ -167,7 +188,7 @@ export function parseWorkout(text: string): { blocks: WorkoutBlock[]; errors: st
     // No word: edges without reps are warm-up / cool-down, very short reps without target are strides.
     const plain = reps === 1 && !target_s && amount.unit === 's'
     kind ??= plain && i === 0 && parts.length > 1 ? 'warmup' : plain && i === parts.length - 1 && parts.length > 1 ? 'cooldown' : reps > 1 && amount.unit === 's' && amount.amount <= 40 && !target_s ? 'strides' : 'main'
-    blocks.push({ kind, reps, reps_max: max !== null && max > reps ? max : null, ...amount, recovery_s, target_kind, target_s })
+    blocks.push({ kind, reps, reps_max: max !== null && max > reps ? max : null, ...amount, recovery_s, target_kind, target_s, ...(allOut && !target_s && { all_out: true }) })
   })
   return { blocks, errors }
 }
@@ -336,17 +357,29 @@ export interface Estimate {
   km: number
 }
 
+export interface BlockEstimate extends Estimate {
+  /** Assumed (or recorded) pace of the running part, s/km. */
+  pace: number
+  /** Where the pace comes from. */
+  source: 'split' | 'target' | 'fitness' | 'guess'
+  /** Seconds standing or walking between reps. */
+  rest_s: number
+}
+
+/** Time an all-out effort over `km` would take today; null = unknown. */
+export type AllOut = (km: number) => number | null
+
+const WALK = 600
+
 /**
- * Rough totals. Recovery counts between reps (not after the last one) at walking pace.
- * `easy` = easy pace in s/km. Recorded splits are used when there are any.
+ * Per-block totals. Recovery counts between reps (not after the last one) at walking pace.
+ * `easy` = easy pace in s/km. Recorded splits are used when there are any; all-out blocks
+ * without a target take their pace from `allOut` (current fitness).
  */
-export function estimate(blocks: readonly (WorkoutBlock | RunBlock)[], easy: number): Estimate {
-  const WALK = 600
-  let seconds = 0
-  let km = 0
-  for (const b of blocks) {
+export function blockEstimates(blocks: readonly (WorkoutBlock | RunBlock)[], easy: number, allOut?: AllOut): (BlockEstimate | null)[] {
+  return blocks.map((b) => {
     const run = 'done' in b ? b : null
-    if (run && !run.done) continue
+    if (run && !run.done) return null
     const timed = run ? run.splits.filter((s): s is number => Boolean(s)) : []
     const reps = run?.kind === 'hills' ? repsDone(run) : timed.length || b.reps
     if (b.kind === 'hills' && b.hill) {
@@ -354,18 +387,38 @@ export function estimate(blocks: readonly (WorkoutBlock | RunBlock)[], easy: num
       const legS = (x: number, pace: number) => (b.unit === 'm' ? (x / 1000) * pace : x)
       const legKm = (x: number, pace: number) => (b.unit === 'm' ? x / 1000 : x / pace)
       const rest = (b.hill.recovery_s ?? 0) * reps + (b.recovery_s ?? 0) * Math.max(0, reps - 1)
-      seconds += (legS(b.amount, up) + legS(b.hill.down, down)) * reps + rest
-      km += (legKm(b.amount, up) + legKm(b.hill.down, down)) * reps + rest / WALK
-      continue
+      const runKm = (legKm(b.amount, up) + legKm(b.hill.down, down)) * reps
+      const runS = (legS(b.amount, up) + legS(b.hill.down, down)) * reps
+      return { seconds: runS + rest, km: runKm + rest / WALK, pace: runS / runKm, source: 'guess', rest_s: rest }
     }
     const fallback = b.kind === 'strides' || b.kind === 'progressive' ? easy * 0.8 : b.kind === 'main' ? easy * 0.87 : easy
-    const pace = timed.length ? timed.reduce((a, s) => a + splitPace(b, s), 0) / timed.length : (blockPace(b) ?? fallback)
+    let pace = fallback
+    let source: BlockEstimate['source'] = 'guess'
+    if (timed.length) {
+      pace = timed.reduce((a, s) => a + splitPace(b, s), 0) / timed.length
+      source = 'split'
+    } else if (blockPace(b) !== null) {
+      pace = blockPace(b)!
+      source = 'target'
+    } else if (b.all_out && allOut) {
+      // A rep in metres is a known distance; one in time covers about what fallback pace says.
+      const km = b.unit === 'm' ? b.amount / 1000 : b.amount / fallback
+      const t = allOut(km)
+      if (t) {
+        pace = t / km
+        source = 'fitness'
+      }
+    }
     const workS = b.unit === 'm' ? (pace * b.amount) / 1000 : b.amount
     const restS = (b.recovery_s ?? 0) * Math.max(0, reps - 1)
-    seconds += workS * reps + restS
-    km += (b.unit === 'm' ? b.amount / 1000 : b.amount / pace) * reps + restS / WALK
-  }
-  return { seconds: Math.round(seconds), km: Math.round(km * 10) / 10 }
+    return { seconds: workS * reps + restS, km: (b.unit === 'm' ? b.amount / 1000 : b.amount / pace) * reps + restS / WALK, pace, source, rest_s: restS }
+  })
+}
+
+/** Rough totals of a session (see blockEstimates). */
+export function estimate(blocks: readonly (WorkoutBlock | RunBlock)[], easy: number, allOut?: AllOut): Estimate {
+  const list = blockEstimates(blocks, easy, allOut).filter((e): e is BlockEstimate => e !== null)
+  return { seconds: Math.round(list.reduce((a, e) => a + e.seconds, 0)), km: Math.round(list.reduce((a, e) => a + e.km, 0) * 10) / 10 }
 }
 
 /** Typical easy pace: median of recent easy runs, or derived from the goal pace. */

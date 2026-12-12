@@ -331,6 +331,16 @@ export const projections = (runs: readonly Run[], km: number, minKm: number) =>
 
 export const minEffortKm = (goalKm: number) => Math.max(3, goalKm * 0.2)
 
+/**
+ * Time a flat-out effort over `km` would take now: the best Riegel projection of the
+ * efforts of the last 6 weeks (12 when there are none), from runs of 3 km or more.
+ */
+export function allOutTime(runs: readonly Run[], km: number, today: string): { time: number; basis: Effort } | null {
+  const pick = (days: number) => projections(runs.filter((r) => r.date <= today && daysBetween(r.date, today) <= days), km, 3).sort((a, b) => a.time - b.time)[0]
+  const best = pick(42) ?? pick(84)
+  return best ? { time: best.time, basis: best.effort } : null
+}
+
 export function project(goal: RaceGoal, runs: Run[], today: string): Projection | null {
   const pick = (days: number, minKm: number) =>
     projections(runs.filter((r) => r.date <= today && daysBetween(r.date, today) <= days), goal.distance_km, minKm).sort((a, b) => a.time - b.time)[0]

@@ -194,3 +194,21 @@ test('block times accept hours: 1:25:26', () => {
   assert.equal(byTime[1].amount, 5126)
   assert.deepEqual(parseWorkout(formatWorkout(byTime)).blocks, byTime)
 })
+
+test('estimator: coach wording with cadence cues and a magic mile', () => {
+  const text = `5 minutos de calentamiento + 4x30" con 30" entre 150 y 200 pasos por minuto + 4x30" de aceleración gradual + 1 magic mile + 5 minutos de enfriamiento`
+  const { blocks, errors } = parseWorkout(text)
+  assert.deepEqual(errors, [])
+  assert.deepEqual(blocks.map((b) => b.kind), ['warmup', 'strides', 'progressive', 'main', 'cooldown'])
+  assert.equal(blocks[1].recovery_s, 30)
+  assert.equal(blocks[3].amount, 1609)
+  assert.equal(blocks[3].all_out, true)
+  assert.equal(formatWorkout(blocks), '5 min cal + 4 × 30 s cortas (rec 30 s) + 4 × 30 s prog + 1 magic mile + 5 min enf')
+  assert.deepEqual(parseWorkout(formatWorkout(blocks)).blocks, blocks)
+  // 10 min + 4×30 s + 3×30 s rest + 4×30 s + the mile: 7:30 all out (from fitness) vs easy*0.87 guess.
+  const fast = estimate(blocks, 400, (km) => (Math.abs(km - 1.609) < 0.001 ? 450 : null))
+  assert.equal(fast.seconds, 600 + 120 + 90 + 120 + 450)
+  const guess = estimate(blocks, 400)
+  assert.equal(guess.seconds, Math.round(930 + 1.609 * 400 * 0.87))
+  assert.ok(parseWorkout('6 x 400 a tope r1:30').blocks[0].all_out)
+})

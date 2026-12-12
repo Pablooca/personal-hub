@@ -838,6 +838,8 @@ export interface WorkoutBlock {
   target_s: number | null
   /** Hill reps only: `amount` goes up, then recovery, then `down` (same unit) back down. */
   hill?: { recovery_s: number | null; down: number }
+  /** Run flat out (a test such as the magic mile): its pace comes from current fitness. */
+  all_out?: boolean
 }
 
 /** A block as it was actually run. */
