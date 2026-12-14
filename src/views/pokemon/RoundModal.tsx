@@ -1,4 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import prevo from '../../data/pokemon/prevo.json'
+import { detectArchetype } from '../../lib/pokemon/ptcgl'
+import { listPokemon } from '../../lib/pokemon/rivalList'
+import { rivalFields } from '../birmingham/shared'
+import { useMeta } from '../birmingham/useMeta'
+import { RivalListField, RoundLogsField, type PendingLog } from './RoundLogs'
 import { ClipboardPaste, Plus, Search, Trash2, X } from 'lucide-react'
 import { Button, Field, Modal, cx } from '../../components/ui'
 import { cutRoundLabel } from '../../lib/pokemon/structure'
@@ -123,7 +129,7 @@ export function RoundModal({
   onClose: () => void
   onSaved: (another: boolean) => void
 }) {
-  const { create, update, remove } = useData()
+  const { data, create, update, remove } = useData()
   const champions = useChampions()
   const tcg = t.game === 'tcg'
   const format: MatchFormat = roundFormat(t, { phase, number })
@@ -138,6 +144,58 @@ export function RoundModal({
   const [mine, setMine] = useState<string[]>(round?.my_pokemon ?? [])
   const [notes, setNotes] = useState(round?.notes ?? '')
   const own = useMemo(() => (team ? parseTeam(team.paste).mons.map((m) => m.species) : []), [team])
+  const meta = useMeta()
+
+  // ---- TCG Live logs (one per game) and the rival's published list
+  const savedLogs = useMemo(() => (round ? data.ptcgl_replays.filter((r) => r.round_id === round.id).sort((a, b) => a.created_at.localeCompare(b.created_at)) : []), [data.ptcgl_replays, round])
+  const [dropped, setDropped] = useState<string[]>([])
+  const [pending, setPending] = useState<PendingLog[]>([])
+  const keptLogs = savedLogs.filter((r) => !dropped.includes(r.id))
+  const [list, setList] = useState(round?.opponent_list ?? '')
+  const showList = tcg && (t.mode === 'online' || !!round?.opponent_list)
+  /** The rival deck was guessed from a log, not chosen: a published list may correct it. */
+  const [guessed, setGuessed] = useState(false)
+
+  /** Most likely archetype of some Pokémon, as stored in a round. */
+  function detect(pokemon: string[]): RivalDeck | null {
+    if (!meta || !pokemon.length) return null
+    const found = detectArchetype(meta.decks.map((d) => ({ ...d, share: Object.values(d.ev).reduce((a, v) => a + v[0], 0) })), pokemon, prevo)
+    if (!found) return null
+    const f = rivalFields(found)
+    return { id: f.opponent_archetype, icons: f.opponent_icons, name: f.opponent_deck_name }
+  }
+  function addLog(p: PendingLog) {
+    const at = keptLogs.length + pending.length
+    setPending([...pending, p])
+    const { parsed } = p
+    if (parsed.result) {
+      const next = [...games]
+      next[at] = { ...(next[at] ?? {}), result: parsed.result, first: parsed.wentFirst }
+      changeGames(next.filter(Boolean).slice(0, maxGames(format)))
+    }
+    if (at === 0) {
+      setFirst(parsed.wentFirst)
+      setDice(parsed.wonCoin)
+    }
+    if (!opponent.trim()) setOpponent(parsed.opponent)
+    if (!rival.id) {
+      const d = detect(parsed.oppPokemon)
+      if (d) {
+        setRival(d)
+        setGuessed(true)
+      }
+    }
+  }
+  function changeList(v: string) {
+    setList(v)
+    if (!rival.id || guessed) {
+      const d = detect(listPokemon(v))
+      if (d) {
+        setRival(d)
+        setGuessed(true)
+      }
+    }
+  }
 
   const customInvalid = tcg && rival.id === 'other' && rival.icons.length === 0
   /** Nothing was played: no games, dice or decks to record. A no-show still has a rival. */
@@ -176,12 +234,23 @@ export function RoundModal({
       opponent_deck_name: free || !tcg ? '' : rival.name.trim(),
       opponent_pokemon: free || tcg ? [] : team.map((m) => ({ ...m, moves: m.moves.filter(Boolean) })),
       my_pokemon: free || tcg ? [] : brought.length ? brought : mine,
+      opponent_list: free || !tcg ? '' : list.trim(),
       notes,
     }
     onSaved(another)
     // The rival's record is kept in its own card: never overwrite it from here.
+    let id = round?.id ?? null
     if (round) await update('tournament_rounds', round.id, bye ? { ...row, opponent_record: null } : row)
-    else await create('tournament_rounds', { ...row, opponent_record: null })
+    else id = (await create('tournament_rounds', { ...row, opponent_record: null }))?.id ?? null
+    // The logs are kept to replay each game board by board in Road to Birmingham.
+    for (const r of dropped) await remove('ptcgl_replays', r)
+    if (!id || free) return
+    for (const p of pending)
+      await create('ptcgl_replays', {
+        match_id: null, round_id: id, deck_id: t.deck_id, date: t.date, player: p.parsed.player.slice(0, 60), opponent: p.parsed.opponent.slice(0, 60),
+        archetype: (meta && detectArchetype(meta.decks, p.parsed.oppPokemon, prevo)?.id) || '',
+        result: p.parsed.result, went_first: p.parsed.wentFirst, log_text: p.text, annotations: [],
+      })
   }
 
   const title = phase === 'swiss' ? `Ronda ${number}${isMultiPhase(t) ? ` · Fase ${phaseOf(t, number).index + 1}` : ''}` : cutRoundLabel(t.top_cut_size, number)
@@ -244,6 +313,17 @@ export function RoundModal({
             </div>
           )}
 
+          {tcg && !unplayed && (
+            <RoundLogsField
+              saved={keptLogs}
+              pending={pending}
+              max={maxGames(format)}
+              onAdd={addLog}
+              onRemovePending={(i) => setPending(pending.filter((_, j) => j !== i))}
+              onRemoveSaved={(id) => setDropped([...dropped, id])}
+            />
+          )}
+
           {!unplayed && (
             <div>
               <span className="label">{format === 'bo1' ? 'Partida' : 'Partidas (al mejor de 3)'}</span>
@@ -287,7 +367,19 @@ export function RoundModal({
           <div className="min-w-0 lg:border-l lg:border-line lg:pl-6">
             {tcg ? (
               <>
-                <RivalDeckPicker value={rival} onChange={setRival} invalid={customInvalid} />
+                {showList && (
+                  <div className="mb-5 rounded-xl border border-line p-3">
+                    <RivalListField value={list} onChange={changeList} />
+                  </div>
+                )}
+                <RivalDeckPicker
+                  value={rival}
+                  onChange={(v) => {
+                    setRival(v)
+                    setGuessed(false)
+                  }}
+                  invalid={customInvalid}
+                />
                 <RivalNote key={`${rival.id}-${rival.icons.join()}-${rival.name}`} deckId={t.deck_id} rival={rival} />
               </>
             ) : <VgcSide mons={mons} setMons={setMons} mine={mine} setMine={setMine} team={team} max={6} perGame />}

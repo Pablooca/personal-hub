@@ -797,6 +797,8 @@ export interface PtcglReplay {
   id: string
   user_id?: string
   match_id: string | null
+  /** Tournament round it was played in (one log per game). */
+  round_id: string | null
   deck_id: string | null
   date: string // YYYY-MM-DD
   player: string
@@ -859,6 +861,8 @@ export interface TournamentRound {
   opponent_record: RivalRecord | null
   /** VGC: the species I brought from my own team. */
   my_pokemon: string[]
+  /** TCG: the rival's deck list (PTCGL format), when the event publishes it. */
+  opponent_list: string
   notes: string
   created_at: string
 }

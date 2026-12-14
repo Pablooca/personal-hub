@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft, Calculator as CalcIcon, Copy, FileDown, Flag, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
+import { ArrowLeft, Calculator as CalcIcon, Copy, FileDown, FileText, Flag, ScrollText, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
 import { DecklistExport } from './DecklistExport'
 import { Badge, Button, Card, Empty, Field, Modal, Stat, cx } from '../../components/ui'
 import { fromDateKey } from '../../lib/dates'
@@ -87,6 +87,12 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
     onBack()
   }
 
+  const logs = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const r of data.ptcgl_replays) if (r.round_id) m.set(r.round_id, (m.get(r.round_id) ?? 0) + 1)
+    return m
+  }, [data.ptcgl_replays])
+
   const roundRow = (r: TournamentRound) => {
     const f = roundFormat(t, r)
     const st = RESULT_STYLES[r.result]
@@ -124,7 +130,21 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
                 </span>
               )}
             </span>
-            {r.opponent_name && <span className="block truncate text-xs text-muted">vs. {r.opponent_name}</span>}
+            {(r.opponent_name || logs.get(r.id) || r.opponent_list) && (
+              <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                {r.opponent_name && <span className="truncate">vs. {r.opponent_name}</span>}
+                {!!logs.get(r.id) && (
+                  <span className="inline-flex items-center gap-0.5 text-faint" title="Partidas con Game Log: se ven en Replays de Road to Birmingham">
+                    <ScrollText className="size-3" /> {logs.get(r.id)} log{logs.get(r.id)! > 1 ? 's' : ''}
+                  </span>
+                )}
+                {r.opponent_list && (
+                  <span className="inline-flex items-center gap-0.5 text-faint" title="Lista del rival guardada">
+                    <FileText className="size-3" /> lista
+                  </span>
+                )}
+              </span>
+            )}
           </span>
           <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs text-muted">
             <span className="num">

@@ -13,21 +13,14 @@ import { ReplayReport, shortFormat } from './ReplayReport'
 import { GamesEditor, RivalDeckPicker, Toggle, VgcSide, type RivalDeck } from './RoundModal'
 import { Choice, FORMAT_LABEL, RESULT_STYLES, SpeciesSprite } from './parts'
 import { loadSets, savedMatch } from './replays'
-import { DEFAULT_PLAYER, detectArchetype, isPtcglLog, parseLog } from '../../lib/pokemon/ptcgl'
+import { detectArchetype, isPtcglLog, parseLog } from '../../lib/pokemon/ptcgl'
 import { CAUSE_LABELS } from '../../lib/pokemon/training'
 import prevo from '../../data/pokemon/prevo.json'
 import { useMeta } from '../birmingham/useMeta'
 import { rivalFields } from '../birmingham/shared'
+import { readPlayer, savePlayer } from './RoundLogs'
 import type { GameCause } from '../../lib/types'
 
-const PLAYER_KEY = 'ph-ptcgl-player'
-const readPlayer = () => {
-  try {
-    return localStorage.getItem(PLAYER_KEY) || DEFAULT_PLAYER
-  } catch {
-    return DEFAULT_PLAYER
-  }
-}
 const CAUSES = Object.entries(CAUSE_LABELS) as [Exclude<GameCause, ''>, string][]
 
 type Result = RoundGame['result']
@@ -276,7 +269,7 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
       // The log is kept to replay the game board by board in Road to Birmingham.
       if (saved && parsed)
         await create('ptcgl_replays', {
-          match_id: saved.id, deck_id: row.deck_id, date, player: parsed.player.slice(0, 60), opponent: parsed.opponent.slice(0, 60), archetype: logArch,
+          match_id: saved.id, round_id: null, deck_id: row.deck_id, date, player: parsed.player.slice(0, 60), opponent: parsed.opponent.slice(0, 60), archetype: logArch,
           result: row.result === 'win' || row.result === 'loss' || row.result === 'tie' ? row.result : null, went_first: row.went_first, log_text: log.slice(0, 300000), annotations: [],
         })
     }
@@ -341,11 +334,7 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
                   value={player}
                   onChange={(e) => {
                     setPlayer(e.target.value)
-                    try {
-                      localStorage.setItem(PLAYER_KEY, e.target.value)
-                    } catch {
-                      /* ignore */
-                    }
+                    savePlayer(e.target.value)
                   }}
                 />
               </Field>

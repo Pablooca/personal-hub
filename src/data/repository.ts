@@ -190,9 +190,13 @@ function normalise<K extends TableName>(table: K, row: Tables[K]): Tables[K] {
     const m = row as Tables['pokemon_matches']
     if (m.cause === undefined) return { ...m, cause: '' } as Tables[K]
   }
+  if (table === 'tournament_rounds') {
+    const r = row as Tables['tournament_rounds']
+    if (r.opponent_list === undefined) return { ...r, opponent_list: '' } as Tables[K]
+  }
   if (table === 'ptcgl_replays') {
     const r = row as Tables['ptcgl_replays']
-    return { ...r, annotations: Array.isArray(r.annotations) ? r.annotations : [] } as Tables[K]
+    return { ...r, round_id: r.round_id ?? null, annotations: Array.isArray(r.annotations) ? r.annotations : [] } as Tables[K]
   }
   if (table === 'tcg_decks') {
     const d = row as Tables['tcg_decks']

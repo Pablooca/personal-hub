@@ -875,6 +875,11 @@ create table if not exists public.ptcgl_replays (
   created_at   timestamptz not null default now()
 );
 create index if not exists ptcgl_replays_user_idx on public.ptcgl_replays (user_id, date);
+-- A log can belong to a tournament round (one per game) instead of a single match.
+alter table public.ptcgl_replays add column if not exists round_id uuid references public.tournament_rounds (id) on delete set null;
+create index if not exists ptcgl_replays_round_idx on public.ptcgl_replays (round_id);
+-- The rival's 60-card list, when the tournament publishes it (online events).
+alter table public.tournament_rounds add column if not exists opponent_list text not null default '' check (char_length(opponent_list) <= 6000);
 
 create table if not exists public.matchup_blueprints (
   id           uuid primary key default gen_random_uuid(),
@@ -1098,7 +1103,8 @@ begin
       ('pokemon_matches',   '(deck_id is null or exists (select 1 from public.tcg_decks d where d.id = deck_id and d.user_id = (select auth.uid())))'
                             ' and (team_id is null or exists (select 1 from public.vgc_teams v where v.id = team_id and v.user_id = (select auth.uid())))'),
       ('ptcgl_replays',     '(deck_id is null or exists (select 1 from public.tcg_decks d where d.id = deck_id and d.user_id = (select auth.uid())))'
-                            ' and (match_id is null or exists (select 1 from public.pokemon_matches m where m.id = match_id and m.user_id = (select auth.uid())))'),
+                            ' and (match_id is null or exists (select 1 from public.pokemon_matches m where m.id = match_id and m.user_id = (select auth.uid())))'
+                            ' and (round_id is null or exists (select 1 from public.tournament_rounds r where r.id = round_id and r.user_id = (select auth.uid())))'),
       ('matchup_blueprints', 'true'),
       ('race_goals',        'true'),
       ('run_workouts',      'true'),

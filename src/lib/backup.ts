@@ -38,13 +38,13 @@ export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   ],
   tournament_rounds: [
     'id', 'tournament_id', 'phase', 'number', 'result', 'games', 'won_dice', 'went_first', 'opponent_name', 'opponent_archetype',
-    'opponent_icons', 'opponent_deck_name', 'opponent_pokemon', 'opponent_record', 'my_pokemon', 'notes', 'created_at',
+    'opponent_icons', 'opponent_deck_name', 'opponent_pokemon', 'opponent_record', 'my_pokemon', 'opponent_list', 'notes', 'created_at',
   ],
   pokemon_matches: [
     'id', 'game', 'date', 'format', 'result', 'games', 'won_dice', 'went_first', 'deck_id', 'team_id', 'venue', 'opponent_name', 'opponent_archetype', 'opponent_icons', 'opponent_deck_name',
     'opponent_pokemon', 'my_pokemon', 'teams', 'replays', 'notes', 'cause', 'created_at',
   ],
-  ptcgl_replays: ['id', 'match_id', 'deck_id', 'date', 'player', 'opponent', 'archetype', 'result', 'went_first', 'log_text', 'annotations', 'created_at'],
+  ptcgl_replays: ['id', 'match_id', 'round_id', 'deck_id', 'date', 'player', 'opponent', 'archetype', 'result', 'went_first', 'log_text', 'annotations', 'created_at'],
   matchup_blueprints: ['id', 'archetype', 'dice', 'turn1', 'turn2', 'prize_route', 'play_around', 'notes', 'created_at'],
   shoes: ['id', 'name', 'start_km', 'limit_km', 'retired', 'is_default', 'created_at'],
   race_goals: ['id', 'name', 'date', 'distance_km', 'previous_best_s', 'target_s', 'notes', 'created_at'],

@@ -26,7 +26,7 @@ export function buildDemoPokemon(today: Date): Pick<Dataset, 'tcg_decks' | 'vgc_
   const add = (t: Tournament, o: Partial<TournamentRound> & Pick<TournamentRound, 'number' | 'result'>) =>
     rounds.push({
       id: uid(), tournament_id: t.id, phase: 'swiss', games: [], won_dice: null, went_first: null, opponent_name: '', opponent_archetype: '', opponent_icons: [], opponent_deck_name: '',
-      opponent_pokemon: [], opponent_record: null, my_pokemon: [], notes: '', created_at: now, ...o,
+      opponent_pokemon: [], opponent_record: null, my_pokemon: [], opponent_list: '', notes: '', created_at: now, ...o,
     })
 
   const META: Record<string, [string, string[]]> = {

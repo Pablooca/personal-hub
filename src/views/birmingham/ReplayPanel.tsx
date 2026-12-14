@@ -7,6 +7,8 @@ import type { PtcglReplay, ReplayNote } from '../../lib/types'
 import { useData } from '../../state/data'
 import { META } from '../pokemon/data'
 import { DeckIcons, RESULT_STYLES } from '../pokemon/parts'
+import { RivalListView } from '../pokemon/RoundLogs'
+import { cutRoundLabel } from '../../lib/pokemon/structure'
 import { ActionFeed, CardZoom, DiscardView, NOTE_KINDS, Playmat, Scoreboard, TurnStrip } from './Board'
 import { artFor, useCardArt } from './cardArt'
 import { useBirmingham } from './context'
@@ -21,7 +23,7 @@ export function ReplayPanel({ onRegister }: { onRegister: () => void }) {
     return (
       <Card>
         <div className="flex flex-col items-center gap-3 py-6 text-center text-sm text-muted">
-          <p>Aún no hay logs. Registra una partida y pega su Game Log de TCG Live: aquí podrás revisarla tablero a tablero.</p>
+          <p>Aún no hay logs. Pega el Game Log de TCG Live al registrar una partida o una ronda de torneo: aquí podrás revisarla tablero a tablero.</p>
           <Button variant="primary" onClick={onRegister}>
             <Upload className="size-4" /> Registrar partida
           </Button>
@@ -42,9 +44,10 @@ export function ReplayPanel({ onRegister }: { onRegister: () => void }) {
 }
 
 function ReplayRow({ r, active, onOpen }: { r: PtcglReplay; active: boolean; onOpen: () => void }) {
-  const { remove } = useData()
+  const { data, remove } = useData()
   const { meta } = useBirmingham()
   const arch = meta.decks.find((d) => d.id === r.archetype)
+  const where = roundLabel(data, r)
   return (
     <li className={cx('flex w-64 shrink-0 items-center gap-2 rounded-xl border px-3 py-2', active ? 'border-accent bg-accent/10' : 'border-line bg-surface')}>
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
@@ -53,6 +56,7 @@ function ReplayRow({ r, active, onOpen }: { r: PtcglReplay; active: boolean; onO
         <span className="min-w-0">
           <span className="block truncate text-sm">vs {r.opponent}</span>
           <span className="block truncate text-[11px] text-faint">
+            {where ? `${where} · ` : ''}
             {arch?.name ?? 'Arquetipo sin detectar'} · {r.date.slice(8)}/{r.date.slice(5, 7)}
             {r.went_first !== null ? ` · ${r.went_first ? '1.º' : '2.º'}` : ''}
           </span>
@@ -63,6 +67,16 @@ function ReplayRow({ r, active, onOpen }: { r: PtcglReplay; active: boolean; onO
       </button>
     </li>
   )
+}
+
+/** "Liga Cup · R3 · P2" for a log played in a tournament round. */
+function roundLabel(data: ReturnType<typeof useData>['data'], r: PtcglReplay): string {
+  const round = r.round_id ? data.tournament_rounds.find((x) => x.id === r.round_id) : null
+  if (!round) return ''
+  const t = data.tournaments.find((x) => x.id === round.tournament_id)
+  const games = data.ptcgl_replays.filter((x) => x.round_id === round.id).sort((a, b) => a.created_at.localeCompare(b.created_at))
+  const n = games.length > 1 ? ` · P${games.findIndex((x) => x.id === r.id) + 1}` : ''
+  return `${t?.name ?? 'Torneo'} · ${round.phase === 'swiss' ? `R${round.number}` : cutRoundLabel(t?.top_cut_size ?? null, round.number)}${n}`
 }
 
 // ---------------------------------------------------------------- player
@@ -86,7 +100,9 @@ function Player({ replay }: { replay: PtcglReplay }) {
   const notesHere = replay.annotations.filter((a) => a.step === i)
 
   // Every card that shows up, for the art (basic Energy is drawn as a coloured pip).
-  const list = useMemo(() => (myDeck ? parseDeck(myDeck.list_text, META.aceSpecs).cards : []), [myDeck])
+  // The rival's published list (online tournaments): exact prints for the art and cards still unseen.
+  const rivalList = (replay.round_id && data.tournament_rounds.find((r) => r.id === replay.round_id)?.opponent_list) || ''
+  const list = useMemo(() => [...(myDeck ? parseDeck(myDeck.list_text, META.aceSpecs).cards : []), ...(rivalList ? parseDeck(rivalList, META.aceSpecs).cards : [])], [myDeck, rivalList])
   const names = useMemo(() => {
     const out = new Set<string>()
     for (const st of game.steps)
@@ -200,6 +216,13 @@ function Player({ replay }: { replay: PtcglReplay }) {
           <ActionFeed game={game} current={i} notes={replay.annotations} onGo={go} />
         </Card>
       </div>
+
+      {rivalList && (
+        <Card title={`Lista de ${game.opponent} · lo que le queda por ver`}>
+          <p className="mb-3 text-xs text-muted">Cartas de su lista que aún no han salido en esta acción (están en su mazo, mano o premios). Las vistas son las que tiene en juego o en el descarte; se actualiza al avanzar el replay.</p>
+          <RivalListView text={rivalList} side={step.board.opp} />
+        </Card>
+      )}
 
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="Anotación de coaching">
