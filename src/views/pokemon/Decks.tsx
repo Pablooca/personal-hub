@@ -191,7 +191,7 @@ function Counters({ deck }: { deck: ParsedDeck }) {
   )
 }
 
-function CardTile({ card }: { card: DeckCard }) {
+export function CardTile({ card }: { card: DeckCard }) {
   const [broken, setBroken] = useState(false)
   const url = card.set ? cardImage(card.set, card.number) : null
   const slug = card.section === 'pokemon' ? cardSlug(card.name, KNOWN_SLUGS) : ''
@@ -225,7 +225,7 @@ function CardTile({ card }: { card: DeckCard }) {
   )
 }
 
-function DeckContents({ deck, mode }: { deck: ParsedDeck; mode: 'cards' | 'list' }) {
+export function DeckContents({ deck, mode }: { deck: ParsedDeck; mode: 'cards' | 'list' }) {
   return (
     <div className="space-y-5">
       {DECK_SECTIONS.map((s) => {

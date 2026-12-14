@@ -44,3 +44,18 @@ test('ranking puts top cuts first and the PTCGL export has the three sections', 
   assert.deepEqual(r.map((l) => l.id), ['y', 'z', 'x'])
   assert.equal(toPtcgl(b.cards), 'Pokémon: 4\n3 Riolu MEG 76\n1 Riolu PRE 50')
 })
+
+test('round half down and builds grouped around real lists', async () => {
+  const { roundHalfDown, builds } = await import('./archetypeStudy.ts')
+  assert.deepEqual([2.5, 2.6, 3.4, 3.55, 4].map(roundHalfDown), [2, 3, 3, 4, 4])
+  const base: StudyList['cards'] = [[4, 'Riolu', 'MEG', '76', 'pokemon'], [3, 'Mega Lucario ex', 'MEG', '77', 'pokemon']]
+  const hari: StudyList['cards'] = [...base, [2, 'Makuhita', 'MEG', '72', 'pokemon'], [2, 'Hariyama', 'MEG', '73', 'pokemon']]
+  const duns: StudyList['cards'] = [...base, [2, 'Dunsparce', 'JTG', '120', 'pokemon'], [2, 'Dudunsparce', 'TEF', '129', 'pokemon']]
+  const ls = [L('h1', hari, []), L('h2', hari, []), L('h3', hari, []), L('d1', duns, []), L('d2', duns, []), L('b1', base, [])]
+  const out = builds(ls, 2)
+  assert.equal(out.length, 2)
+  const first = out[0].lists.map((l) => l.id)
+  assert.ok(['h1', 'h2', 'h3'].every((x) => first.includes(x)) && !first.some((x) => x.startsWith('d')))
+  assert.ok(out[0].marks.some((m) => m.name === 'Hariyama' && m.diff > 0))
+  assert.ok(ls.includes(out[1].medoid))
+})

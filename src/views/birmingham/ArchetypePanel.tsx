@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Copy, ExternalLink, Loader2 } from 'lucide-react'
 import { Badge, Button, Card, Segmented, cx } from '../../components/ui'
-import { CORE, TECH, cardBreakdown, eventUrl, listUrl, games, matchups, overall, ranked, record, techImpact, toPtcgl, winRate, type CardRow, type RoundRes, type StudyFile, type StudyList } from '../../lib/pokemon/archetypeStudy'
-import type { DeckCard, DeckSection } from '../../lib/pokemon/deck'
+import { CORE, TECH, builds, cardBreakdown, roundHalfDown, eventUrl, listUrl, games, matchups, overall, ranked, record, techImpact, toPtcgl, winRate, type CardRow, type RoundRes, type StudyFile, type StudyList } from '../../lib/pokemon/archetypeStudy'
+import type { DeckCard, DeckSection, ParsedDeck } from '../../lib/pokemon/deck'
+import { DeckContents } from '../pokemon/Decks'
 import { useToast } from '../../state/toast'
 import { META } from '../pokemon/data'
 import { DeckIcons } from '../pokemon/parts'
-import { artFor, useCardArt } from './cardArt'
 import { Bar, Kpi } from './ui'
 import { PrintChips, PrintCompare } from './PrintCompare'
 import { pct } from './shared'
@@ -143,6 +143,7 @@ function Breakdown({ lists }: { lists: StudyList[] }) {
         <p className="mb-2 text-xs text-muted">Win rate de las listas que juegan la carta frente a las que no, la diferencia en puntos y el rival contra el que más se nota (mín. 8 rondas por lado). Es correlación con resultados reales, no prueba de causa.</p>
         <TechTable rows={techs} lists={lists} onOpen={setCompare} />
       </div>
+      <Builds lists={lists} />
       {compare && <PrintCompare row={compare} best={best.get(compare.name) ?? null} onClose={() => setCompare(null)} />}
     </Card>
   )
@@ -172,7 +173,7 @@ function CardTable({ rows, onOpen }: { rows: CardRow[]; onOpen: (r: CardRow) => 
                   <PrintChips row={r} onOpen={() => onOpen(r)} />
                 </span>
                 <span className="num text-right text-xs">{pct(r.share * 100, 0)}</span>
-                <span className="num text-right text-xs text-muted">{r.avg.toFixed(1)}</span>
+                <span className="num text-right text-xs text-muted">{roundHalfDown(r.avg)}</span>
                 <span className="num text-right text-xs text-muted" title={Object.entries(r.counts).sort((a, b) => Number(b[0]) - Number(a[0])).map(([c, n]) => `${c} copias: ${n} listas`).join('\n')}>
                   {r.mode} · {pct(r.modeShare * 100, 0)}
                 </span>
@@ -247,6 +248,59 @@ function TechRow({ row, lists, onOpen }: { row: CardRow; lists: StudyList[]; onO
         )}
       </span>
     </li>
+  )
+}
+
+// ------------------------------------------------------- the 3 builds
+function Builds({ lists }: { lists: StudyList[] }) {
+  const file = useStudy()!
+  const groups = useMemo(() => builds(lists, 3), [lists])
+  const [at, setAt] = useState('0')
+  const g = groups[Number(at)] ?? groups[0]
+  const copy = useCopy(g?.rep ?? lists[0])
+  if (!g) return null
+  const e = file.events.find((x) => x.id === g.rep.ev)
+  const rec = overall(g.lists)
+  const m = g.rep
+  return (
+    <div className="mt-6 border-t border-line pt-5">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Las {groups.length} formas de construirlo</h3>
+        <Segmented value={at} onChange={setAt} options={groups.map((x, i) => ({ value: String(i), label: `Mazo ${i + 1} · ${pct(x.share * 100, 0)}` }))} />
+      </div>
+      <p className="mb-3 text-xs text-muted">Todas las listas agrupadas por parecido en sus 60 cartas. De cada grupo se muestra una lista real, no inventada: la más típica del grupo entre las que llegaron a Day 2 o al Top (si no hay, entre las de mejor récord).</p>
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Kpi label="Listas" value={g.lists.length} hint={`${pct(g.share * 100, 0)} de las listas`} />
+        <Kpi label="Win rate" value={wr(rec)} hint={record(rec)} tone={wrTone(winRate(rec)) === 'good' ? 'good' : wrTone(winRate(rec)) === 'bad' ? 'bad' : undefined} />
+        <Kpi label="Day 2 / Top" value={g.lists.filter((l) => l.stage).length} hint="Listas que llegaron" />
+        <Kpi label="Qué lo distingue" value={<span className="text-sm">{g.marks.length ? '' : '—'}</span>}>
+          <ul className="mt-0.5 space-y-0.5 text-[11px] leading-snug">
+            {g.marks.map((x) => (
+              <li key={x.name} className={x.diff > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}>
+                {x.diff > 0 ? 'Más' : 'Menos'} {x.name} <span className="num">({x.diff > 0 ? '+' : '−'}{roundHalfDown(Math.abs(x.diff))})</span>
+              </li>
+            ))}
+          </ul>
+        </Kpi>
+      </div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted">
+          Lista de <b className="text-fg">{m.player}</b> · {e?.name} · {m.place ? `${m.place}.º · ` : ''}
+          {m.w}-{m.l}-{m.t}
+        </p>
+        <div className="flex gap-1.5">
+          <Button size="sm" variant="primary" onClick={() => void copy()}>
+            <Copy className="size-3.5" /> Copiar para PTCGL
+          </Button>
+          {e && (
+            <a href={listUrl(e, m.pid)} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium text-muted hover:text-fg">
+              <ExternalLink className="size-3.5" /> Limitless
+            </a>
+          )}
+        </div>
+      </div>
+      <DeckContents key={m.id} deck={parsedOf(m)} mode="cards" />
+    </div>
   )
 }
 
@@ -343,15 +397,17 @@ function BestLists({ lists, file }: { lists: StudyList[]; file: StudyFile }) {
   )
 }
 
-function ListDetail({ list, file }: { list: StudyList; file: StudyFile }) {
+/** A study list in the shape of the deck viewer. */
+function parsedOf(list: StudyList): ParsedDeck {
+  const cards: DeckCard[] = list.cards.map(([count, name, set, number, section]) => ({ count, name, set, number, section }))
+  const counts = { pokemon: 0, trainer: 0, energy: 0 }
+  for (const c of cards) counts[c.section] += c.count
+  return { cards, counts, total: counts.pokemon + counts.trainer + counts.energy, errors: [], warnings: [], valid: true }
+}
+
+function useCopy(list: StudyList) {
   const toast = useToast()
-  const e = file.events.find((x) => x.id === list.ev)
-  const cards: DeckCard[] = useMemo(() => list.cards.map(([count, name, set, number, section]) => ({ count, name, set, number, section })), [list])
-  const arts = useCardArt(
-    useMemo(() => cards.map((c) => c.name), [cards]),
-    cards,
-  )
-  async function copy() {
+  return async () => {
     try {
       await navigator.clipboard.writeText(toPtcgl(list.cards))
       toast('success', 'Lista copiada en formato PTCGL')
@@ -359,6 +415,11 @@ function ListDetail({ list, file }: { list: StudyList; file: StudyFile }) {
       toast('error', 'No se ha podido copiar la lista')
     }
   }
+}
+
+function ListDetail({ list, file }: { list: StudyList; file: StudyFile }) {
+  const e = file.events.find((x) => x.id === list.ev)
+  const copy = useCopy(list)
   const played = list.rounds.filter((r) => !r.bye)
   return (
     <div className="min-w-0 space-y-4">
@@ -386,32 +447,7 @@ function ListDetail({ list, file }: { list: StudyList; file: StudyFile }) {
         </div>
       </div>
 
-      {(['pokemon', 'trainer', 'energy'] as DeckSection[]).map((sec) => {
-        const rows = cards.filter((c) => c.section === sec)
-        if (!rows.length) return null
-        return (
-          <div key={sec}>
-            <p className="mb-1 text-[11px] font-semibold tracking-wide text-faint uppercase">
-              {SECTION_LABEL[sec]} · <span className="num">{rows.reduce((a, c) => a + c.count, 0)}</span>
-            </p>
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-1.5">
-              {rows.map((c, k) => {
-                const art = artFor(arts, c.name)
-                return (
-                  <li key={k} className="relative" title={`${c.count} ${c.name} ${c.set} ${c.number}`}>
-                    {art?.img ? (
-                      <img src={art.img} alt={c.name} loading="lazy" className="aspect-[63/88] w-full rounded-md border border-line object-cover" />
-                    ) : (
-                      <span className="flex aspect-[63/88] w-full items-center justify-center rounded-md border border-line bg-surface-2 p-1 text-center text-[10px] leading-tight text-muted">{c.name}</span>
-                    )}
-                    <span className="num absolute right-0.5 bottom-0.5 rounded bg-black/75 px-1 text-xs font-bold text-white">{c.count}</span>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        )
-      })}
+      <DeckContents deck={parsedOf(list)} mode="cards" />
 
       <div>
         <p className="mb-1 text-[11px] font-semibold tracking-wide text-faint uppercase">

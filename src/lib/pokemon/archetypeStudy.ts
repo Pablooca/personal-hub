@@ -217,3 +217,111 @@ export function toPtcgl(cards: readonly StudyCard[]): string {
 }
 
 export const record = (x: Tally) => `${x.w}-${x.l}-${x.t}`
+
+/** Rounds to a whole number with x.5 going down: 2.5 → 2, 2.6 → 3. */
+export const roundHalfDown = (x: number) => Math.ceil(x - 0.5)
+
+// ------------------------------------------------------------------- builds
+export interface Build {
+  /** The real list closest to every other list of its group. */
+  medoid: StudyList
+  /**
+   * The list to show: the most typical one among those with the best results of the group
+   * (Day 2 / top cut, else the best records with 5+ rounds), else the medoid.
+   */
+  rep: StudyList
+  lists: StudyList[]
+  share: number
+  /** Cards that set the group apart: played much more (+) or much less (−) than in the rest. */
+  marks: { name: string; diff: number }[]
+}
+
+/** Copies of each card name of a list. */
+const countsOf = (l: StudyList) => {
+  const m = new Map<string, number>()
+  for (const [n, name] of l.cards) m.set(name, (m.get(name) ?? 0) + n)
+  return m
+}
+/** Cards that differ between two lists (60 = nothing in common, 0 = identical by name). */
+function distance(a: Map<string, number>, b: Map<string, number>): number {
+  let d = 0
+  for (const [k, v] of a) d += Math.abs(v - (b.get(k) ?? 0))
+  for (const [k, v] of b) if (!a.has(k)) d += v
+  return d / 2
+}
+
+/**
+ * The `k` main ways the archetype is built: lists grouped by k-medoids on their card counts.
+ * Each group is represented by a real list (its medoid), never by a made-up one.
+ */
+export function builds(lists: readonly StudyList[], k = 3): Build[] {
+  const n = lists.length
+  if (!n) return []
+  const v = lists.map(countsOf)
+  const D = Array.from({ length: n }, () => new Float32Array(n))
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++) {
+      const d = distance(v[i], v[j])
+      D[i][j] = d
+      D[j][i] = d
+    }
+  const sum = (i: number, members: number[]) => members.reduce((a, j) => a + D[i][j], 0)
+  const all = [...Array(n).keys()]
+  // PAM BUILD: the most central list, then each time the list that lowers the total distance the most.
+  const med = [all.reduce((b, i) => (sum(i, all) < sum(b, all) ? i : b), 0)]
+  const near = Float32Array.from(all, (i) => D[i][med[0]])
+  while (med.length < Math.min(k, n)) {
+    let best = -1
+    let gain = 0
+    for (const c of all) {
+      if (med.includes(c)) continue
+      let g = 0
+      for (const i of all) g += Math.max(0, near[i] - D[i][c])
+      if (g > gain) {
+        gain = g
+        best = c
+      }
+    }
+    if (best < 0) break
+    med.push(best)
+    for (const i of all) near[i] = Math.min(near[i], D[i][best])
+  }
+  let groups: number[][] = []
+  for (let it = 0; it < 20; it++) {
+    groups = med.map(() => [])
+    for (const i of all) groups[med.reduce((b, m, g) => (D[i][m] < D[i][med[b]] ? g : b), 0)].push(i)
+    let moved = false
+    groups.forEach((g, gi) => {
+      if (!g.length) return
+      const best = g.reduce((b, i) => (sum(i, g) < sum(b, g) ? i : b), g[0])
+      if (best !== med[gi]) {
+        med[gi] = best
+        moved = true
+      }
+    })
+    if (!moved) break
+  }
+  const avg = (ids: number[], name: string) => ids.reduce((a, i) => a + (v[i].get(name) ?? 0), 0) / (ids.length || 1)
+  const names = [...new Set(v.flatMap((m) => [...m.keys()]))]
+  return groups
+    .map((g, gi) => {
+      const rest = all.filter((i) => !g.includes(i))
+      const marks = names
+        .map((name) => ({ name, diff: avg(g, name) - avg(rest, name) }))
+        .filter((m) => Math.abs(m.diff) >= 0.75)
+        .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))
+        .slice(0, 4)
+      const good = g.filter((i) => lists[i].stage)
+      const rounds = (i: number) => lists[i].rounds.filter((r) => !r.bye).length
+      const pool = good.length
+        ? good
+        : g
+            .filter((i) => rounds(i) >= 5)
+            .sort((a, b) => (winRate(overall([lists[b]])) ?? 0) - (winRate(overall([lists[a]])) ?? 0))
+            .slice(0, Math.max(1, Math.ceil(g.length / 4)))
+      const rep = pool.length ? pool.reduce((b, i) => (sum(i, g) < sum(b, g) ? i : b), pool[0]) : med[gi]
+      return { medoid: lists[med[gi]], rep: lists[rep], lists: g.map((i) => lists[i]), share: g.length / n, marks }
+    })
+    .filter((b) => b.lists.length)
+    .sort((a, b) => b.lists.length - a.lists.length)
+}
