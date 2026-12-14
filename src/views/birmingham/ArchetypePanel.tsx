@@ -8,6 +8,7 @@ import { META } from '../pokemon/data'
 import { DeckIcons } from '../pokemon/parts'
 import { artFor, useCardArt } from './cardArt'
 import { Bar, Kpi } from './ui'
+import { PrintChips, PrintCompare } from './PrintCompare'
 import { pct } from './shared'
 
 // ------------------------------------------------------------------ data
@@ -102,6 +103,9 @@ export function ArchetypePanel() {
 // ------------------------------------------------------- 1 · card breakdown
 function Breakdown({ lists }: { lists: StudyList[] }) {
   const rows = useMemo(() => cardBreakdown(lists), [lists])
+  // The same breakdown among the lists that made Day 2 or the top cut: which print the best players chose.
+  const best = useMemo(() => new Map(cardBreakdown(lists.filter((l) => l.stage)).map((r) => [r.name, r])), [lists])
+  const [compare, setCompare] = useState<CardRow | null>(null)
   const core = rows.filter((r) => r.share >= CORE)
   const techs = rows.filter((r) => r.share >= TECH && r.share < CORE)
   const ace = rows.filter((r) => META.aceSpecs.includes(r.name))
@@ -111,8 +115,8 @@ function Breakdown({ lists }: { lists: StudyList[] }) {
       <div className="grid gap-6 xl:grid-cols-2">
         <div className="min-w-0">
           <h3 className="mb-1 text-sm font-semibold">Esqueleto (en ≥ 75 % de las listas)</h3>
-          <p className="mb-2 text-xs text-muted">Lo que juega casi todo el mundo. «Moda» es el número de copias más habitual y en qué parte de las listas que la juegan.</p>
-          <CardTable rows={core} />
+          <p className="mb-2 text-xs text-muted">Lo que juega casi todo el mundo. «Moda» es el número de copias más habitual y en qué parte de las listas que la juegan. Debajo de cada carta, su versión exacta (set y número): si hay varias, pulsa para compararlas.</p>
+          <CardTable rows={core} onOpen={setCompare} />
         </div>
         <div className="min-w-0 space-y-5">
           {ace.length > 0 && (
@@ -132,22 +136,19 @@ function Breakdown({ lists }: { lists: StudyList[] }) {
               <p className="mt-1 text-[11px] text-faint">Sobre las {aceTotal} listas que llevan ACE SPEC.</p>
             </div>
           )}
-          <div>
-            <h3 className="mb-1 text-sm font-semibold">Variantes y techs (15–74 %)</h3>
-            <p className="mb-2 text-xs text-muted">Para cada carta, el win rate de las listas que la juegan frente a las que no, y el rival contra el que más se nota (mín. 8 rondas por lado). Es correlación con resultados reales, no prueba de causa.</p>
-            <ul className="divide-y divide-line">
-              {techs.map((r) => (
-                <Tech key={r.name} row={r} lists={lists} />
-              ))}
-            </ul>
-          </div>
         </div>
       </div>
+      <div className="mt-6">
+        <h3 className="mb-1 text-sm font-semibold">Variantes y techs (15–74 %)</h3>
+        <p className="mb-2 text-xs text-muted">Win rate de las listas que juegan la carta frente a las que no, la diferencia en puntos y el rival contra el que más se nota (mín. 8 rondas por lado). Es correlación con resultados reales, no prueba de causa.</p>
+        <TechTable rows={techs} lists={lists} onOpen={setCompare} />
+      </div>
+      {compare && <PrintCompare row={compare} best={best.get(compare.name) ?? null} onClose={() => setCompare(null)} />}
     </Card>
   )
 }
 
-function CardTable({ rows }: { rows: CardRow[] }) {
+function CardTable({ rows, onOpen }: { rows: CardRow[]; onOpen: (r: CardRow) => void }) {
   return (
     <div className="text-sm">
       <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_3.2rem_4.6rem] gap-2 border-b border-line pb-1 text-[11px] font-semibold text-faint uppercase">
@@ -164,8 +165,11 @@ function CardTable({ rows }: { rows: CardRow[] }) {
             <p className="mt-2 text-[11px] font-semibold tracking-wide text-faint uppercase">{SECTION_LABEL[sec]}</p>
             {list.map((r) => (
               <div key={r.name} className="grid grid-cols-[minmax(0,1fr)_4.5rem_3.2rem_4.6rem] items-center gap-2 py-0.5">
-                <span className="truncate" title={r.name}>
-                  {r.name}
+                <span className="min-w-0">
+                  <span className="block truncate" title={r.name}>
+                    {r.name}
+                  </span>
+                  <PrintChips row={r} onOpen={() => onOpen(r)} />
                 </span>
                 <span className="num text-right text-xs">{pct(r.share * 100, 0)}</span>
                 <span className="num text-right text-xs text-muted">{r.avg.toFixed(1)}</span>
@@ -181,32 +185,67 @@ function CardTable({ rows }: { rows: CardRow[] }) {
   )
 }
 
-function Tech({ row, lists }: { row: CardRow; lists: StudyList[] }) {
+const TECH_COLS = 'grid grid-cols-[minmax(0,1fr)_3.4rem_4rem] sm:grid-cols-[minmax(0,1fr)_3.8rem_3.2rem_4rem_4rem_4rem] lg:grid-cols-[minmax(0,1fr)_3.8rem_3.2rem_4.2rem_4.2rem_4rem_minmax(0,16rem)] items-center gap-x-3'
+
+function TechTable({ rows, lists, onOpen }: { rows: CardRow[]; lists: StudyList[]; onOpen: (r: CardRow) => void }) {
+  return (
+    <div className="text-sm">
+      <div className={cx(TECH_COLS, 'border-b border-line pb-1 text-[11px] font-semibold text-faint uppercase')}>
+        <span>Carta</span>
+        <span className="text-right">En listas</span>
+        <span className="hidden text-right sm:block">Moda</span>
+        <span className="text-right">Con ella</span>
+        <span className="hidden text-right sm:block">Sin ella</span>
+        <span className="hidden text-right sm:block">Dif.</span>
+        <span className="hidden lg:block">Donde más se nota</span>
+      </div>
+      <ul className="divide-y divide-line">
+        {rows.map((r) => (
+          <TechRow key={r.name} row={r} lists={lists} onOpen={() => onOpen(r)} />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function TechRow({ row, lists, onOpen }: { row: CardRow; lists: StudyList[]; onOpen: () => void }) {
   const { decks } = useStudy()!
   const t = useMemo(() => techImpact(lists, row.name), [lists, row.name])
   const a = winRate(t.with)
   const b = winRate(t.without)
   const diff = a !== null && b !== null ? (a - b) * 100 : null
+  const tone = diff === null ? 'text-faint' : diff >= 2 ? 'text-emerald-600 dark:text-emerald-400' : diff <= -2 ? 'text-rose-600 dark:text-rose-400' : 'text-muted'
+  const signed = diff === null ? '—' : `${diff >= 0 ? '+' : ''}${diff.toFixed(1)}`
   return (
-    <li className="py-2 text-sm">
-      <div className="flex items-baseline gap-2">
-        <span className="min-w-0 flex-1 truncate font-medium">{row.name}</span>
-        <span className="num shrink-0 text-xs text-muted">
-          {pct(row.share * 100, 0)} · moda {row.mode}
+    <li className={cx(TECH_COLS, 'py-1.5')}>
+      <span className="min-w-0">
+        <span className="block truncate" title={row.name}>
+          {row.name}
         </span>
-      </div>
-      <p className="mt-0.5 text-xs text-muted">
-        Con ella <b className="num text-fg">{wr(t.with)}</b> ({record(t.with)}) · sin ella <span className="num">{wr(t.without)}</span>
-        {diff !== null && <span className={cx('num ml-1 font-semibold', diff >= 2 ? 'text-emerald-600 dark:text-emerald-400' : diff <= -2 ? 'text-rose-600 dark:text-rose-400' : 'text-faint')}>({diff >= 0 ? '+' : ''}{diff.toFixed(1)} pts)</span>}
-      </p>
-      {t.best && (
-        <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted">
-          Donde más se nota: <DeckIcons icons={decks[t.best.deck]?.icons ?? []} size={18} /> {decks[t.best.deck]?.name ?? t.best.deck}
-          <span className="num">
-            {wr(t.best.with)} con ella ({games(t.best.with)}) frente a {wr(t.best.without)} sin ella ({games(t.best.without)})
-          </span>
-        </p>
-      )}
+        <PrintChips row={row} onOpen={onOpen} />
+      </span>
+      <span className="num text-right text-xs">{pct(row.share * 100, 0)}</span>
+      <span className="num hidden text-right text-xs text-muted sm:block">{row.mode}</span>
+      <span className="num text-right text-xs" title={record(t.with)}>
+        <span className="font-semibold">{wr(t.with)}</span>
+        <span className={cx('block text-[10px] sm:hidden', tone)}>{signed} pts</span>
+      </span>
+      <span className="num hidden text-right text-xs text-muted sm:block" title={record(t.without)}>
+        {wr(t.without)}
+      </span>
+      <span className={cx('num hidden text-right text-xs font-semibold sm:block', tone)}>{signed}</span>
+      <span className="hidden min-w-0 items-center gap-1.5 text-xs text-muted lg:flex">
+        {t.best ? (
+          <>
+            <DeckIcons icons={decks[t.best.deck]?.icons ?? []} size={18} />
+            <span className="truncate" title={`${decks[t.best.deck]?.name}: ${wr(t.best.with)} con ella (${games(t.best.with)} rondas) frente a ${wr(t.best.without)} sin ella (${games(t.best.without)})`}>
+              {decks[t.best.deck]?.name ?? t.best.deck} <span className="num">{wr(t.best.with)} vs {wr(t.best.without)}</span>
+            </span>
+          </>
+        ) : (
+          <span className="text-faint">—</span>
+        )}
+      </span>
     </li>
   )
 }

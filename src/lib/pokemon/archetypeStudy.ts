@@ -92,14 +92,35 @@ export interface CardRow {
   modeShare: number
   /** Count → lists. */
   counts: Record<number, number>
+  /** Each print played (set + number), most played first. */
+  prints: PrintRow[]
+}
+export interface PrintRow {
+  set: string
+  number: string
+  /** Lists that play this print (some play two prints of one name). */
+  lists: number
+  /** Share of the lists that play the card. */
+  share: number
+  /** Most common count of this print. */
+  mode: number
 }
 
 /** Every card of the lists, by name, with how often and how many copies it is played. */
 export function cardBreakdown(lists: readonly StudyList[]): CardRow[] {
   const by = new Map<string, { section: DeckSection; counts: Map<number, number> }>()
+  const prints = new Map<string, Map<string, Map<number, number>>>()
   for (const l of lists) {
     const per = new Map<string, { n: number; section: DeckSection }>()
-    for (const [n, name, , , section] of l.cards) per.set(name, { n: (per.get(name)?.n ?? 0) + n, section })
+    for (const [n, name, set, number, section] of l.cards) {
+      per.set(name, { n: (per.get(name)?.n ?? 0) + n, section })
+      const p = prints.get(name) ?? new Map<string, Map<number, number>>()
+      const k = `${set} ${number}`
+      const c = p.get(k) ?? new Map<number, number>()
+      c.set(n, (c.get(n) ?? 0) + 1)
+      p.set(k, c)
+      prints.set(name, p)
+    }
     for (const [name, { n, section }] of per) {
       const row = by.get(name) ?? { section, counts: new Map() }
       row.counts.set(n, (row.counts.get(n) ?? 0) + 1)
@@ -111,7 +132,14 @@ export function cardBreakdown(lists: readonly StudyList[]): CardRow[] {
     .map(([name, { section, counts }]) => {
       const n = [...counts.values()].reduce((a, b) => a + b, 0)
       const [mode, modeN] = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]
-      return { name, section, lists: n, share: n / total, avg: [...counts].reduce((a, [c, k]) => a + c * k, 0) / n, mode, modeShare: modeN / n, counts: Object.fromEntries(counts) }
+      const ps = [...(prints.get(name) ?? [])]
+        .map(([k, c]) => {
+          const [set, number] = k.split(' ')
+          const used = [...c.values()].reduce((a, b) => a + b, 0)
+          return { set, number, lists: used, share: used / n, mode: [...c].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0] }
+        })
+        .sort((a, b) => b.lists - a.lists)
+      return { name, section, lists: n, share: n / total, avg: [...counts].reduce((a, [c, k]) => a + c * k, 0) / n, mode, modeShare: modeN / n, counts: Object.fromEntries(counts), prints: ps }
     })
     .sort((a, b) => b.share - a.share || b.avg - a.avg || a.name.localeCompare(b.name))
 }

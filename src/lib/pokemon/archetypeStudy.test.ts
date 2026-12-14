@@ -18,6 +18,8 @@ test('card breakdown adds prints of the same name and finds the mode', () => {
   assert.equal(riolu.counts[4], 2)
   assert.ok(Math.abs(riolu.avg - 10 / 3) < 1e-9)
   assert.equal(rows.find((r) => r.name === 'Tech')!.share, 1 / 3)
+  // Prints: MEG 76 in the three lists, PRE 50 only in b.
+  assert.deepEqual(riolu.prints.map((p) => [p.set, p.number, p.lists, p.mode]), [['MEG', '76', 3, 4], ['PRE', '50', 1, 1]])
 })
 
 test('records leave byes out and count ties as half a win', () => {
