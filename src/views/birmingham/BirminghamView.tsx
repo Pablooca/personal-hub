@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BarChart3, BookOpen, CalendarDays, Dices, Dumbbell, Loader2, PlayCircle, Plus, Target, Trophy } from 'lucide-react'
+import { BarChart3, BookOpen, Swords, CalendarDays, Dices, Dumbbell, Loader2, PlayCircle, Plus, Target, Trophy } from 'lucide-react'
 import { PageHeader } from '../../components/Shell'
 import { Button, Modal, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
@@ -8,6 +8,7 @@ import { useData } from '../../state/data'
 import { Calculator, type CalcSeed } from '../pokemon/Calculator'
 import { MatchModal } from '../pokemon/MatchModal'
 import { Tournaments } from '../pokemon/Tournaments'
+import { ArchetypePanel } from './ArchetypePanel'
 import { BlueprintsPanel } from './BlueprintsPanel'
 import { BirminghamProvider, useBirmingham } from './context'
 import { Day2Panel } from './Day2Panel'
@@ -20,9 +21,10 @@ import { TodayPanel } from './TodayPanel'
 import { TrainingPanel } from './TrainingPanel'
 import { useMeta } from './useMeta'
 
-type Tab = 'today' | 'training' | 'tournaments' | 'replays' | 'day2' | 'impact' | 'blueprints' | 'meta'
+type Tab = 'today' | 'archetype' | 'training' | 'tournaments' | 'replays' | 'day2' | 'impact' | 'blueprints' | 'meta'
 const TABS: { id: Tab; label: string; icon: typeof Dumbbell }[] = [
   { id: 'today', label: 'Hoy', icon: CalendarDays },
+  { id: 'archetype', label: 'Mega Lucario', icon: Swords },
   { id: 'training', label: 'Entreno', icon: Dumbbell },
   { id: 'tournaments', label: 'Torneos', icon: Trophy },
   { id: 'replays', label: 'Replays', icon: PlayCircle },
@@ -88,6 +90,7 @@ export function BirminghamView() {
           <TabGuide tab={tab} />
           {tab !== 'today' && tab !== 'tournaments' && <MetaStrip />}
           {tab === 'today' && <TodayPanel onRegister={register} />}
+          {tab === 'archetype' && <ArchetypePanel />}
           {tab === 'training' && <TrainingPanel onRegister={register} />}
           {tab === 'tournaments' && <TournamentsTab onCalculator={setCalc} />}
           {tab === 'replays' && <ReplayPanel onRegister={register} />}
@@ -126,6 +129,12 @@ function TabGuide({ tab }: { tab: Tab }) {
       return (
         <Guide id="today" title="Hoy: qué toca entrenar y con qué mazo vas mejor">
           <p>Tus objetivos de hoy (volumen de ladder con el pool y un bloque de habilidad), la hoja de ruta día a día hasta Birmingham y la comparativa de los mazos que estás probando para elegir el que más opciones tiene de pasar el corte ({cut}).</p>
+        </Guide>
+      )
+    case 'archetype':
+      return (
+        <Guide id="archetype" title="Mega Lucario ex: el mazo que juegas en Birmingham, según todos los resultados reales">
+          <p>Todas las listas de Mega Lucario (y su versión con Hariyama) del formato actual en Limitless: los Regionals e Internacionales, con todos sus jugadores Máster, y los torneos online grandes. Tres bloques: qué cartas son esqueleto y cuáles techs (y qué cambian), el win rate contra cada rival sumando todas sus rondas, y las listas con mejores resultados, que puedes copiar para PTCGL con sus rondas una a una.</p>
         </Guide>
       )
     case 'training':
