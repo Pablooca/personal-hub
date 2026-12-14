@@ -118,3 +118,41 @@ test('archetype detection follows evolution lines', () => {
   assert.equal(detectArchetype(decks, ['Honedge'], prevo)?.id, 'doublade-por')
   assert.equal(detectArchetype(decks, ['Dreepy'], prevo)?.id, 'dragapult-ex')
 })
+
+test('curly apostrophes, damage counters, Energy Switch and named Prize cards', () => {
+  const log = `Setup
+Ana won the coin toss.
+Ana decided to go first.
+Ana drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • Riolu, Ultra Ball
+Bea drew 7 cards for the opening hand.
+- 7 drawn cards.
+Ana played Riolu to the Active Spot.
+Bea played Dreepy to the Active Spot.
+Bea played Duskull to the Bench.
+
+Ana's Turn
+Ana drew Fighting Gong.
+Ana attached Basic Fighting Energy to Riolu in the Active Spot.
+Ana's Riolu used Jab on Bea’s Dreepy for 30 damage.
+
+Bea's Turn
+Bea drew a card.
+Bea attached Basic Psychic Energy to Duskull on the Bench.
+Bea played Energy Switch.
+- Bea attached Basic Psychic Energy to Dreepy in the Active Spot.
+Bea put 2 damage counters on Bea's Riolu.
+Ana's Riolu was Knocked Out!
+Bea took a Prize card.
+A card was added to Bea's hand.`
+  const g = parseLog(log, 'Ana')
+  const at = (needle: string) => g.steps.find((s) => s.line.includes(needle))!
+  assert.equal(at('used Jab').board.opp.active!.damage, 30)
+  assert.deepEqual(at('used Jab').hit, [{ who: 'opp', name: 'Dreepy', amount: 30 }])
+  const sw = at('Energy Switch').board.opp
+  assert.equal(sw.active!.energy.length, 1)
+  assert.equal(sw.bench[0].energy.length, 0)
+  assert.deepEqual(at('damage counters').hit, [{ who: 'me', name: 'Riolu', amount: 20 }])
+  assert.equal(g.steps.at(-1)!.board.opp.prizes, 5)
+})

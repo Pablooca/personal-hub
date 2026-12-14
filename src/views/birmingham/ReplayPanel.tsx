@@ -1,30 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Flag, Trash2, Upload } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Flag, Pause, Play, Trash2, Upload } from 'lucide-react'
 import { Badge, Button, Card, cx } from '../../components/ui'
-import { DEFAULT_PLAYER, parseLog, type Mon, type Side } from '../../lib/pokemon/ptcgl'
+import { parseDeck } from '../../lib/pokemon/deck'
+import { DEFAULT_PLAYER, parseLog, type Mon } from '../../lib/pokemon/ptcgl'
 import type { PtcglReplay, ReplayNote } from '../../lib/types'
 import { useData } from '../../state/data'
-import { KNOWN_SLUGS } from '../pokemon/data'
-import { DeckIcons, RESULT_STYLES, Sprite } from '../pokemon/parts'
+import { META } from '../pokemon/data'
+import { DeckIcons, RESULT_STYLES } from '../pokemon/parts'
+import { ActionFeed, CardZoom, DiscardView, NOTE_KINDS, Playmat, Scoreboard, TurnStrip } from './Board'
+import { artFor, useCardArt } from './cardArt'
 import { useBirmingham } from './context'
-
-const NOTE_KINDS: { value: ReplayNote['kind']; label: string; cls: string }[] = [
-  { value: 'misplay', label: 'Misplay / error crítico', cls: 'bg-rose-500' },
-  { value: 'key', label: 'Jugada clave', cls: 'bg-emerald-500' },
-  { value: 'turning', label: 'Punto de inflexión', cls: 'bg-amber-500' },
-]
-
-/** Sprite slug of a card name: "Mega Kangaskhan ex" → kangaskhan-mega, "N's Zoroark ex" → zoroark. */
-function monSlug(name: string): string {
-  const base = name
-    .replace(/^[\w.]+'s\s+/, '')
-    .replace(/\s+(ex|V|VSTAR|VMAX)$/i, '')
-    .trim()
-  const mega = /^Mega\s+/i.test(base)
-  const s = base.replace(/^Mega\s+/i, '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-  for (const c of mega ? [`${s}-mega`, s] : [s]) if (KNOWN_SLUGS.has(c)) return c
-  return 'substitute'
-}
 
 /** Board-by-board replays of the TCG Live logs pasted when registering a game, with coaching notes. */
 export function ReplayPanel({ onRegister }: { onRegister: () => void }) {
@@ -44,14 +29,13 @@ export function ReplayPanel({ onRegister }: { onRegister: () => void }) {
       </Card>
     )
   return (
-    <div className="grid gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
-      <Card title={`Partidas con log · ${replays.length}`} bodyClass="p-0">
-        <ul className="max-h-[32rem] divide-y divide-line overflow-y-auto">
-          {replays.map((r) => (
-            <ReplayRow key={r.id} r={r} active={open?.id === r.id} onOpen={() => setOpenId(r.id)} />
-          ))}
-        </ul>
-      </Card>
+    <div className="space-y-3">
+      {/* The board gets the full width: games are picked from a strip on top. */}
+      <ul className="scrollbar-none flex gap-2 overflow-x-auto pb-1" aria-label={`Partidas con log (${replays.length})`}>
+        {replays.map((r) => (
+          <ReplayRow key={r.id} r={r} active={open?.id === r.id} onOpen={() => setOpenId(r.id)} />
+        ))}
+      </ul>
       {open && <Player key={open.id} replay={open} />}
     </div>
   )
@@ -62,7 +46,7 @@ function ReplayRow({ r, active, onOpen }: { r: PtcglReplay; active: boolean; onO
   const { meta } = useBirmingham()
   const arch = meta.decks.find((d) => d.id === r.archetype)
   return (
-    <li className={cx('flex items-center gap-2 px-3 py-2', active && 'bg-accent/5')}>
+    <li className={cx('flex w-64 shrink-0 items-center gap-2 rounded-xl border px-3 py-2', active ? 'border-accent bg-accent/10' : 'border-line bg-surface')}>
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
         {r.result ? <span className={cx('grid size-7 shrink-0 place-items-center rounded-lg border text-xs font-bold', RESULT_STYLES[r.result].cls)}>{RESULT_STYLES[r.result].short}</span> : <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-line text-xs text-faint">?</span>}
         {arch && <DeckIcons icons={arch.icons} size={20} />}
@@ -82,20 +66,41 @@ function ReplayRow({ r, active, onOpen }: { r: PtcglReplay; active: boolean; onO
 }
 
 // ---------------------------------------------------------------- player
+const SPEEDS = [0.5, 1, 2, 4]
+
 function Player({ replay }: { replay: PtcglReplay }) {
-  const { update } = useData()
+  const { data, update } = useData()
   const { meta } = useBirmingham()
   const game = useMemo(() => parseLog(replay.log_text, replay.player || DEFAULT_PLAYER), [replay.log_text, replay.player])
   const [i, setI] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const [speed, setSpeed] = useState(1)
+  const [zoom, setZoom] = useState<{ name: string; mon?: Mon } | null>(null)
+  const [discard, setDiscard] = useState<'me' | 'opp' | null>(null)
   const [noteKind, setNoteKind] = useState<ReplayNote['kind']>('key')
   const [noteText, setNoteText] = useState('')
   const last = game.steps.length - 1
   const step = game.steps[Math.min(i, last)]
-  const turn = game.turns[step?.turn ?? 0]
   const arch = meta.decks.find((d) => d.id === replay.archetype)
+  const myDeck = data.tcg_decks.find((d) => d.id === replay.deck_id) ?? null
   const notesHere = replay.annotations.filter((a) => a.step === i)
 
-  const go = (n: number) => setI(Math.max(0, Math.min(last, n)))
+  // Every card that shows up, for the art (basic Energy is drawn as a coloured pip).
+  const list = useMemo(() => (myDeck ? parseDeck(myDeck.list_text, META.aceSpecs).cards : []), [myDeck])
+  const names = useMemo(() => {
+    const out = new Set<string>()
+    for (const st of game.steps)
+      for (const sd of [st.board.me, st.board.opp]) {
+        for (const m of [sd.active, ...sd.bench]) if (m) [m.name, ...m.under, ...m.tools].forEach((n) => out.add(n))
+        sd.hand.forEach((n) => out.add(n))
+        sd.discard.forEach((n) => out.add(n))
+        if (st.board.stadium) out.add(st.board.stadium)
+      }
+    return [...out].filter((n) => !/^Basic .+ Energy$/i.test(n))
+  }, [game])
+  const arts = useCardArt(names, list)
+
+  const go = useCallback((n: number) => setI(Math.max(0, Math.min(last, n))), [last])
   const prevTurn = () => {
     const t = game.turns[step.turn]
     go(i > t.first ? t.first : (game.turns[step.turn - 1]?.first ?? 0))
@@ -103,10 +108,24 @@ function Player({ replay }: { replay: PtcglReplay }) {
   const nextTurn = () => go(game.turns[step.turn + 1]?.first ?? last)
 
   useEffect(() => {
+    if (!playing) return
+    if (i >= last) {
+      setPlaying(false)
+      return
+    }
+    const t = setTimeout(() => go(i + 1), 1100 / speed)
+    return () => clearTimeout(t)
+  }, [playing, i, last, speed, go])
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest('input,textarea,select')) return
+      if ((e.target as HTMLElement)?.closest('input,textarea,select,[role="dialog"]')) return
       if (e.key === 'ArrowRight') (e.shiftKey ? nextTurn : () => go(i + 1))()
-      if (e.key === 'ArrowLeft') (e.shiftKey ? prevTurn : () => go(i - 1))()
+      else if (e.key === 'ArrowLeft') (e.shiftKey ? prevTurn : () => go(i - 1))()
+      else if (e.key === ' ') {
+        e.preventDefault()
+        setPlaying((p) => !p)
+      } else return
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -122,64 +141,65 @@ function Player({ replay }: { replay: PtcglReplay }) {
   if (!step) return <Card>El log está vacío.</Card>
   return (
     <div className="min-w-0 space-y-3">
-      <Card bodyClass="p-3">
-        <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-          {arch && <DeckIcons icons={arch.icons} size={24} />}
-          <span className="font-semibold">
-            {game.player} vs {game.opponent}
+      <Scoreboard
+        game={game}
+        step={step}
+        myIcons={myDeck ? <DeckIcons icons={myDeck.icons} size={30} /> : null}
+        oppIcons={arch ? <DeckIcons icons={arch.icons} size={30} /> : null}
+        result={
+          <span className="flex flex-wrap justify-center gap-1">
+            {game.wentFirst !== null && <Badge className="border-white/20 text-white/80">{game.wentFirst ? '1.º' : '2.º'}</Badge>}
+            {replay.result && i === last && <Badge className={RESULT_STYLES[replay.result].cls}>{RESULT_STYLES[replay.result].label}</Badge>}
           </span>
-          {arch && <span className="text-muted">({arch.name})</span>}
-          {game.wentFirst !== null && <Badge>{game.wentFirst ? 'Going 1st' : 'Going 2nd'}</Badge>}
-          {replay.result && <Badge className={RESULT_STYLES[replay.result].cls}>{RESULT_STYLES[replay.result].label}</Badge>}
-          <span className="ml-auto text-xs text-muted">{turn?.label}</span>
-        </div>
-
-        <BoardSide side={step.board.opp} opp />
-        <div className="my-2 flex items-center justify-center gap-2 text-xs text-muted">
-          <span className="h-px flex-1 bg-line" />
-          Estadio: <span className="font-medium text-fg">{step.board.stadium ?? '—'}</span>
-          <span className="h-px flex-1 bg-line" />
-        </div>
-        <BoardSide side={step.board.me} />
-
-        <div className={cx('mt-3 rounded-lg border p-2 text-sm', step.who === 'me' ? 'border-accent/40 bg-accent/5' : step.who === 'opp' ? 'border-rose-500/30 bg-rose-500/5' : 'border-line bg-surface-2')}>
-          <p className="font-medium">{step.line}</p>
-          {step.details.map((d, k) => (
-            <p key={k} className={cx('text-xs', d.startsWith('•') ? 'pl-3 text-accent' : 'text-muted')}>
-              {d}
-            </p>
-          ))}
-        </div>
-
-        <div className="mt-3 flex items-center gap-1">
-          <Button size="sm" variant="ghost" aria-label="Turno anterior" onClick={prevTurn}>
-            <ChevronsLeft className="size-4" />
-          </Button>
-          <Button size="sm" variant="ghost" aria-label="Acción anterior" onClick={() => go(i - 1)}>
-            <ChevronLeft className="size-4" />
-          </Button>
-          <div className="relative flex-1">
-            <input type="range" min={0} max={last} value={i} onChange={(e) => go(Number(e.target.value))} aria-label="Línea de tiempo" className="w-full accent-[var(--module)]" />
-            <div className="pointer-events-none absolute inset-x-1.5 -bottom-1 h-1.5">
-              {game.turns.slice(1).map((t) => (
-                <span key={t.index} className={cx('absolute h-1.5 w-px', t.who === 'me' ? 'bg-accent' : 'bg-rose-400')} style={{ left: `${(t.first / Math.max(1, last)) * 100}%` }} />
-              ))}
-              {replay.annotations.map((a, k) => (
-                <span key={k} className={cx('absolute -top-4 size-2 -translate-x-1 rounded-full', NOTE_KINDS.find((n) => n.value === a.kind)?.cls)} style={{ left: `${(a.step / Math.max(1, last)) * 100}%` }} />
-              ))}
+        }
+      />
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-2">
+          <Playmat game={game} step={step} arts={arts} onZoom={(name, mon) => setZoom({ name, mon })} onDiscard={setDiscard} />
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface p-2">
+            <Button size="sm" variant="ghost" aria-label="Turno anterior (Mayús + ←)" title="Turno anterior (Mayús + ←)" onClick={prevTurn}>
+              <ChevronsLeft className="size-4" />
+            </Button>
+            <Button size="sm" variant="ghost" aria-label="Acción anterior (←)" title="Acción anterior (←)" onClick={() => go(i - 1)}>
+              <ChevronLeft className="size-4" />
+            </Button>
+            <Button size="sm" variant="primary" aria-label={playing ? 'Pausa (espacio)' : 'Reproducir (espacio)'} title={playing ? 'Pausa (espacio)' : 'Reproducir (espacio)'} onClick={() => (i >= last ? (go(0), setPlaying(true)) : setPlaying((p) => !p))}>
+              {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
+            </Button>
+            <Button size="sm" variant="ghost" aria-label="Siguiente acción (→)" title="Siguiente acción (→)" onClick={() => go(i + 1)}>
+              <ChevronRight className="size-4" />
+            </Button>
+            <Button size="sm" variant="ghost" aria-label="Siguiente turno (Mayús + →)" title="Siguiente turno (Mayús + →)" onClick={nextTurn}>
+              <ChevronsRight className="size-4" />
+            </Button>
+            <div className="relative order-first mx-1 mb-2 w-full sm:order-none sm:mx-2 sm:mb-0 sm:w-auto sm:flex-1">
+              <input type="range" min={0} max={last} value={i} onChange={(e) => go(Number(e.target.value))} aria-label="Línea de tiempo" className="w-full accent-[var(--module)]" />
+              <div className="pointer-events-none absolute inset-x-1.5 -bottom-1 h-1.5">
+                {game.turns.slice(1).map((t) => (
+                  <span key={t.index} className={cx('absolute h-1.5 w-px', t.who === 'me' ? 'bg-sky-500' : 'bg-rose-400')} style={{ left: `${(t.first / Math.max(1, last)) * 100}%` }} />
+                ))}
+                {replay.annotations.map((a, k) => (
+                  <span key={k} className={cx('absolute -top-4 size-2 -translate-x-1 rounded-full', NOTE_KINDS.find((n) => n.value === a.kind)?.cls)} style={{ left: `${(a.step / Math.max(1, last)) * 100}%` }} />
+                ))}
+              </div>
             </div>
+            <select className="field ml-auto h-8 w-16 px-1 text-xs sm:ml-0" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Velocidad">
+              {SPEEDS.map((s) => (
+                <option key={s} value={s}>
+                  {s}×
+                </option>
+              ))}
+            </select>
+            <span className="num w-14 text-right text-xs text-muted">
+              {i + 1}/{last + 1}
+            </span>
           </div>
-          <Button size="sm" variant="ghost" aria-label="Siguiente acción" onClick={() => go(i + 1)}>
-            <ChevronRight className="size-4" />
-          </Button>
-          <Button size="sm" variant="ghost" aria-label="Siguiente turno" onClick={nextTurn}>
-            <ChevronsRight className="size-4" />
-          </Button>
-          <span className="num w-14 text-right text-xs text-muted">
-            {i + 1}/{last + 1}
-          </span>
+          <TurnStrip game={game} current={step.turn} onGo={go} />
         </div>
-      </Card>
+        <Card title="Registro" bodyClass="p-0">
+          <ActionFeed game={game} current={i} notes={replay.annotations} onGo={go} />
+        </Card>
+      </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="Anotación de coaching">
@@ -214,11 +234,9 @@ function Player({ replay }: { replay: PtcglReplay }) {
                       </span>
                       {a.note || <span className="text-faint">sin texto</span>}
                     </button>
-                    {(
-                      <button type="button" aria-label="Borrar nota" className="text-faint hover:text-rose-600" onClick={() => removeNote(k)}>
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    )}
+                    <button type="button" aria-label="Borrar nota" className="text-faint hover:text-rose-600" onClick={() => removeNote(k)}>
+                      <Trash2 className="size-3.5" />
+                    </button>
                   </li>
                 )
               })}
@@ -226,61 +244,8 @@ function Player({ replay }: { replay: PtcglReplay }) {
           )}
         </Card>
       </div>
-    </div>
-  )
-}
-
-function BoardSide({ side, opp }: { side: Side; opp?: boolean }) {
-  return (
-    <div className={cx('flex gap-3', opp ? 'flex-col-reverse' : 'flex-col')}>
-      <div className="flex items-end justify-center gap-3">
-        <MonCard m={side.active} active />
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="w-24 shrink-0 text-xs">
-          <span className="block truncate font-semibold">{side.name}</span>
-          <span className="num block text-muted">
-            Premios {side.prizes} · Mano {side.handSize}
-          </span>
-          <span className="num block text-faint">Descarte {side.discard.length}</span>
-        </span>
-        <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-          {side.bench.length ? side.bench.map((m, k) => <MonCard key={k} m={m} />) : <span className="text-xs text-faint">Banca vacía</span>}
-        </div>
-      </div>
-      {!opp && side.hand.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          <span className="text-[11px] text-muted">Mano:</span>
-          {side.hand.map((c, k) => (
-            <span key={k} className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[11px]">
-              {c}
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function MonCard({ m, active }: { m: Mon | null; active?: boolean }) {
-  if (!m) return <div className={cx('grid place-items-center rounded-lg border border-dashed border-line text-[11px] text-faint', active ? 'h-24 w-28' : 'h-16 w-20')}>{active ? 'Sin activo' : ''}</div>
-  return (
-    <div className={cx('relative flex flex-col items-center rounded-lg border bg-surface-2 px-1.5 py-1 text-center', active ? 'w-28 border-accent/50' : 'w-20 border-line')}>
-      <Sprite slug={monSlug(m.name)} size={active ? 48 : 32} />
-      <span className={cx('w-full truncate leading-tight', active ? 'text-xs font-semibold' : 'text-[10px]')} title={m.name}>
-        {m.name}
-      </span>
-      {m.damage > 0 && <span className="num absolute top-0.5 right-0.5 rounded bg-rose-600 px-1 text-[10px] font-bold text-white">{m.damage}</span>}
-      {(m.energy.length > 0 || m.tools.length > 0) && (
-        <span className="mt-0.5 flex flex-wrap justify-center gap-0.5" title={[...m.energy, ...m.tools].join(', ')}>
-          {m.energy.map((_, k) => (
-            <span key={k} className="size-2 rounded-full bg-amber-400" />
-          ))}
-          {m.tools.map((_, k) => (
-            <span key={`t${k}`} className="size-2 rounded-sm bg-sky-400" />
-          ))}
-        </span>
-      )}
+      {zoom && <CardZoom name={zoom.name} mon={zoom.mon} art={artFor(arts, zoom.name)} onClose={() => setZoom(null)} />}
+      {discard && <DiscardView side={step.board[discard]} arts={arts} onClose={() => setDiscard(null)} />}
     </div>
   )
 }

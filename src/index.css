@@ -157,6 +157,43 @@ input[type='range'] {
   animation: sheet-in 160ms ease-out;
 }
 
+/* Replay board: damage numbers float up, the acting card glows. */
+@keyframes ph-hit {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.8);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -4px) scale(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -10px) scale(1);
+  }
+}
+.ph-hit {
+  animation: ph-hit 700ms ease-out both;
+}
+@keyframes ph-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgb(56 189 248 / 0.9), 0 0 14px 2px rgb(56 189 248 / 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgb(56 189 248 / 1), 0 0 22px 6px rgb(56 189 248 / 0.75);
+  }
+}
+.ph-glow {
+  animation: ph-glow 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ph-hit,
+  .ph-glow {
+    animation: none;
+  }
+}
+
 /* Printing a page (Ctrl+P): no navigation or action buttons, white paper. */
 @media print {
   aside,

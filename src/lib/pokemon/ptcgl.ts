@@ -11,6 +11,8 @@ export interface Mon {
   damage: number
   energy: string[]
   tools: string[]
+  /** Pre-evolutions under it, oldest first (Duskull, Dusclops under Dusknoir). */
+  under: string[]
 }
 export interface Side {
   name: string
@@ -41,6 +43,12 @@ export interface Step {
   details: string[]
   /** Board after this step. */
   board: Board
+  /** Cards this step acts on (played, evolved, attached to, attacking, switched in), after the step. */
+  focus: { who: 'me' | 'opp'; name: string }[]
+  /** Damage dealt in this step. */
+  hit: { who: 'me' | 'opp'; name: string; amount: number }[]
+  /** Pokémon Knocked Out in this step. */
+  ko: { who: 'me' | 'opp'; name: string }[]
 }
 export interface Turn {
   index: number
@@ -72,7 +80,7 @@ export const DEFAULT_PLAYER = 'Pablooca'
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const clone = (b: Board): Board => structuredClone(b)
 const side = (name: string): Side => ({ name, active: null, bench: [], prizes: 6, hand: [], handSize: 0, discard: [] })
-const mon = (name: string): Mon => ({ name, damage: 0, energy: [], tools: [] })
+const mon = (name: string): Mon => ({ name, damage: 0, energy: [], tools: [], under: [] })
 
 /** Player names in the log: whoever drew the opening hand or appears with "'s Turn". */
 export function playersOf(text: string): string[] {
@@ -137,14 +145,15 @@ export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
   const removeMon = (s: Side, name: string) => {
     const f = find(s, name)
     if (!f) return
-    s.discard.push(f.m.name, ...f.m.energy, ...f.m.tools)
+    s.discard.push(...f.m.under, f.m.name, ...f.m.energy, ...f.m.tools)
     if (f.where === 'active') s.active = null
     else s.bench.splice(f.where, 1)
   }
 
   // Group lines into actions.
   const actions: { line: string; details: string[] }[] = []
-  for (const raw of text.replace(/\r/g, '').split('\n')) {
+  // TCG Live mixes straight and curly apostrophes ("on Pablooca’s Groudon").
+  for (const raw of text.replace(/\r/g, '').replace(/[’‘]/g, "'").split('\n')) {
     const line = raw.trim()
     if (!line) continue
     if ((line.startsWith('-') || line.startsWith('•')) && actions.length) actions.at(-1)!.details.push(line)
@@ -155,9 +164,15 @@ export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
     return []
   }
 
+  let focus: Step['focus'] = []
+  let hit: Step['hit'] = []
+  let ko: Step['ko'] = []
+  /** Main line of the action being applied (for detail lines such as Energy Switch's attachment). */
+  let parent = ''
   const apply = (line: string, details: string[], top: boolean): { who: 'me' | 'opp' | null; kind: StepKind } => {
     let m: RegExpMatchArray | null
     const L = line.replace(/^-\s*/, '')
+    const count = (n: string) => (n === 'a' ? 1 : Number(n))
     if (top && /^Setup$/i.test(L)) {
       turnIdx++
       turnWho = null
@@ -213,6 +228,7 @@ export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
       fromHand(s, m[2])
       if (s.active) s.bench.push(s.active)
       s.active = mon(m[2])
+      focus.push({ who: w, name: m[2] })
       seen(w, m[2])
       return { who: w, kind: 'play' }
     }
@@ -221,6 +237,7 @@ export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
       const s = sideOf(w)
       fromHand(s, m[2])
       s.bench.push(mon(m[2]))
+      focus.push({ who: w, name: m[2] })
       seen(w, m[2])
       return { who: w, kind: 'play' }
     }
@@ -241,19 +258,25 @@ export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
       fromHand(s, m[3])
       const f = find(s, m[2])
       // The pre-evolution stays under the new card, with its damage and attachments.
-      if (f) f.m.name = m[3]
+      if (f) {
+        f.m.under.push(f.m.name)
+        f.m.name = m[3]
+      }
+      focus.push({ who: w, name: m[3] })
       seen(w, m[3])
       return { who: w, kind: 'evolve' }
     }
     if ((m = L.match(new RegExp(`^${P}'s (.+?) was switched with ${P}'s (.+?) to become the Active Pokémon`)))) {
       const w = whoOf(m[1])!
       toActive(sideOf(w), m[2])
+      focus.push({ who: w, name: m[2] })
       return { who: w, kind: 'switch' }
     }
     if ((m = L.match(new RegExp(`^${P}'s (.+?) is now in the Active Spot`)))) {
       const w = whoOf(m[1])!
       const s = sideOf(w)
       if (s.active?.name !== m[2]) toActive(s, m[2])
+      focus.push({ who: w, name: m[2] })
       return { who: w, kind: 'switch' }
     }
     if ((m = L.match(new RegExp(`^${P} retreated (.+?) to the Bench`)))) {
@@ -268,24 +291,42 @@ export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
     if ((m = L.match(new RegExp(`^${P} attached (.+?) to (?:${P}'s )?(.+?)(?: in the Active Spot| on the Bench)?\\.`)))) {
       const w = whoOf(m[1])!
       const s = sideOf(w)
-      fromHand(s, m[2])
-      const target = find(m[3] ? sideOf(whoOf(m[3])!) : s, m[4])
-      if (target) (/energy/i.test(m[2]) ? target.m.energy : target.m.tools).push(m[2])
+      const tw = m[3] ? whoOf(m[3])! : w
+      if (!top && /Energy Switch/i.test(parent)) {
+        // Moved from another of their Pokémon, not from the hand.
+        for (const o of [s.active, ...s.bench]) {
+          const k = o && o.name !== m[4] ? o.energy.indexOf(m[2]) : -1
+          if (o && k >= 0) {
+            o.energy.splice(k, 1)
+            break
+          }
+        }
+      } else if (top || !/Crispin|from (?:their|the) (?:deck|discard)/i.test(parent + L)) fromHand(s, m[2])
+      const target = find(sideOf(tw), m[4])
+      if (target) {
+        ;(/energy/i.test(m[2]) ? target.m.energy : target.m.tools).push(m[2])
+        focus.push({ who: tw, name: m[4] })
+      }
       seen(w, m[2], false)
       return { who: w, kind: 'attach' }
     }
     if ((m = L.match(new RegExp(`^${P}'s (.+?) used (.+?)(?: on ${P}'s (.+?) for (\\d+) damage)?\\.`)))) {
       const w = whoOf(m[1])!
+      focus.push({ who: w, name: m[2] })
       if (m[4] && m[6]) {
-        const t = find(sideOf(whoOf(m[4])!), m[5])
+        const tw = whoOf(m[4])!
+        const t = find(sideOf(tw), m[5])
         if (t) t.m.damage += Number(m[6])
+        hit.push({ who: tw, name: m[5], amount: Number(m[6]) })
       }
       return { who: w, kind: 'attack' }
     }
     if ((m = L.match(new RegExp(`^${P}'s (.+?) (?:took|was dealt) (\\d+) damage`)))) {
-      const t = find(sideOf(whoOf(m[1])!), m[2])
+      const tw = whoOf(m[1])!
+      const t = find(sideOf(tw), m[2])
       if (t) t.m.damage += Number(m[3])
-      return { who: whoOf(m[1]), kind: 'attack' }
+      hit.push({ who: tw, name: m[2], amount: Number(m[3]) })
+      return { who: tw, kind: 'attack' }
     }
     if ((m = L.match(new RegExp(`^${P}'s (.+?) (?:healed|was healed) (?:of )?(\\d+) damage`)))) {
       const t = find(sideOf(whoOf(m[1])!), m[2])
@@ -295,6 +336,7 @@ export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
     if ((m = L.match(new RegExp(`^${P}'s (.+?) was Knocked Out`)))) {
       const w = whoOf(m[1])!
       removeMon(sideOf(w), m[2])
+      ko.push({ who: w, name: m[2] })
       return { who: w, kind: 'ko' }
     }
     if ((m = L.match(new RegExp(`^${P} took (a|\\d+) Prize cards?`)))) {
@@ -333,6 +375,51 @@ export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
       winner = 'tie'
       return { who: null, kind: 'end' }
     }
+    if ((m = L.match(new RegExp(`^${P} put (\\d+) damage counters? on ${P}'s (.+?)\\.`)))) {
+      // TCG Live sometimes labels the wrong owner (Sand Stream): fall back to the other side.
+      let tw = whoOf(m[3])!
+      if (!find(sideOf(tw), m[4]) && find(sideOf(tw === 'me' ? 'opp' : 'me'), m[4])) tw = tw === 'me' ? 'opp' : 'me'
+      const t = find(sideOf(tw), m[4])
+      const amount = Number(m[2]) * 10
+      if (t) t.m.damage += amount
+      hit.push({ who: tw, name: m[4], amount })
+      return { who: whoOf(m[1]), kind: 'attack' }
+    }
+    if ((m = L.match(new RegExp(`^(.+?) was added to ${P}'s hand`)))) {
+      // Named Prize cards (only mine): the count was already added by "took N Prize cards".
+      const w = whoOf(m[2])!
+      if (w === 'me' && !/^A card$/i.test(m[1])) board.me.hand.push(m[1])
+      return { who: w, kind: 'prize' }
+    }
+    if ((m = L.match(new RegExp(`^${P} (?:put (\\d+|a) cards? on the (?:bottom|top) of|shuffled (\\d+|a) cards? into) their deck`)))) {
+      const w = whoOf(m[1])!
+      const s = sideOf(w)
+      const cards = bullets(details)
+      const n = count(m[2] ?? m[3])
+      for (const c of cards) fromHand(s, c)
+      if (!cards.length) s.handSize = Math.max(0, s.handSize - n)
+      return { who: w, kind: 'other' }
+    }
+    if ((m = L.match(new RegExp(`^${P} shuffled their hand into their deck`)))) {
+      const s = sideOf(whoOf(m[1])!)
+      s.hand = []
+      s.handSize = 0
+      return { who: whoOf(m[1]), kind: 'other' }
+    }
+    if ((m = L.match(new RegExp(`^${P} moved ${P}'s (\\d+) cards? to their hand`)))) {
+      const w = whoOf(m[1])!
+      toHand(sideOf(w), bullets(details), Number(m[3]))
+      return { who: w, kind: 'draw' }
+    }
+    if ((m = L.match(new RegExp(`^${P} moved ${P}'s (.+?) to their hand`)))) {
+      // Back from the discard pile (Night Stretcher, Super Rod…).
+      const w = whoOf(m[1])!
+      const s = sideOf(w)
+      const k = s.discard.lastIndexOf(m[3])
+      if (k >= 0) s.discard.splice(k, 1)
+      toHand(s, [m[3]], 1)
+      return { who: w, kind: 'draw' }
+    }
     if ((m = L.match(new RegExp(`^${P} played (.+?)\\.$`)))) {
       const w = whoOf(m[1])!
       const s = sideOf(w)
@@ -346,6 +433,10 @@ export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
   }
 
   for (const a of actions) {
+    focus = []
+    hit = []
+    ko = []
+    parent = a.line
     const r = apply(a.line, a.details, true)
     // Detail lines that are actions of their own ("- Pablooca drew Mega Kangaskhan ex.").
     for (let k = 0; k < a.details.length; k++) {
@@ -357,7 +448,10 @@ export function parseLog(text: string, player = DEFAULT_PLAYER): ParsedLog {
       turnIdx = 0
       turns.push({ index: 0, label: 'Preparación', who: null, number: 0, first: 0, last: 0 })
     }
-    steps.push({ i: steps.length, turn: turnIdx, who: r.who, kind: r.kind, line: a.line, details: a.details, board: clone(board) })
+    steps.push({ i: steps.length, turn: turnIdx, who: r.who, kind: r.kind, line: a.line, details: a.details, board: clone(board), focus, hit, ko })
+    focus = []
+    hit = []
+    ko = []
     turns[turnIdx].last = steps.length - 1
   }
   return {
