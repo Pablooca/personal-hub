@@ -2,8 +2,9 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode 
 import { Check, RotateCcw, UserMinus } from 'lucide-react'
 import { Card, cx } from '../../components/ui'
 import type { SimConfig } from '../../lib/pokemon/simulate'
-import { bracketChances, chances, currentOwp, estimatedRival, recordRounds, recordsBefore, rivalWinPct, simulateField } from '../../lib/pokemon/standings'
-import { knownDrops, recordText } from '../../lib/pokemon/stats'
+import type { TableFit } from '../../lib/pokemon/standings'
+import { bracketChances, chances, currentOwp, estimatedRival, recordRounds, recordsBefore, rivalWinPct, simulateField, tableFit } from '../../lib/pokemon/standings'
+import { knownDrops, recordText, scored } from '../../lib/pokemon/stats'
 import { bracketLabel } from '../../lib/pokemon/structure'
 import type { RivalRecord, Tournament, TournamentRound } from '../../lib/types'
 import { useData } from '../../state/data'
@@ -12,6 +13,20 @@ import { DeckIcons, RESULT_STYLES, SpeciesSprite } from './parts'
 const pct1 = (v: number) => `${(v * 100).toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %`
 /** 0–100 % without pretending to more precision than a simulation has. */
 const chance = (v: number) => (v <= 0 ? '0 %' : v < 0.01 ? '< 1 %' : v > 0.99 && v < 1 ? '> 99 %' : `${Math.round(v * 100)} %`)
+/** Table of the round about to be played, noted before the round exists (only on this device). */
+const nextTableKey = (tid: string) => `ph-next-table:${tid}`
+export function readNextTable(tid: string, round: number): number | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(nextTableKey(tid)) ?? 'null') as { round: number; table: number } | null
+    return v && v.round === round ? v.table : null
+  } catch {
+    return null
+  }
+}
+function saveNextTable(tid: string, round: number, table: number | null) {
+  if (table) localStorage.setItem(nextTableKey(tid), JSON.stringify({ round, table }))
+  else localStorage.removeItem(nextTableKey(tid))
+}
 const toMine = (rounds: readonly TournamentRound[]) => rounds.map((r) => ({ result: r.result, rival: r.opponent_record ?? null }))
 
 // ------------------------------------------------------------------- rivals
@@ -231,9 +246,25 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut }: { tournament: To
   const mine = useMemo(() => toMine(swiss.slice(0, cfg.rounds)), [swiss, cfg.rounds])
   const deferredMine = useDeferredValue(mine)
   const deferredWin = useDeferredValue(winPct)
+  // Tables: the ones noted in each round, plus the one of the round about to start.
+  const [nextTable, setNextTable] = useState(() => String(readNextTable(t.id, played + 1) ?? ''))
+  useEffect(() => setNextTable(String(readNextTable(t.id, played + 1) ?? '')), [t.id, played])
+  const tables = useMemo(() => {
+    const list: (number | null)[] = Array.from({ length: Math.min(cfg.rounds, played + 1) }, () => null)
+    for (const r of swiss) if (r.number <= cfg.rounds && r.table_number) list[r.number - 1] = r.table_number
+    const n = Number(nextTable)
+    if (left > 0 && n >= 1) list[played] = n
+    return list
+  }, [swiss, cfg.rounds, played, left, nextTable])
+  const points = useMemo(() => {
+    let acc = 0
+    return [0, ...mine.map((r) => (acc += scored(r.result) === 'win' ? 3 : r.result === 'tie' ? 1 : 0))]
+  }, [mine])
+  const deferredTables = useDeferredValue(tables)
+  const fit = useMemo(() => (field ? tableFit(field, deferredTables, points) : null), [field, deferredTables, points])
   const res = useMemo(
-    () => (field ? chances(deferredCfg, field, deferredMine, { winRate: deferredWin / 100, ks: KS, topCutType: t.top_cut_type }) : null),
-    [field, deferredCfg, deferredMine, deferredWin, t.top_cut_type],
+    () => (field ? chances(deferredCfg, field, deferredMine, { winRate: deferredWin / 100, ks: KS, topCutType: t.top_cut_type, weights: fit?.used.length ? fit.weights : undefined }) : null),
+    [field, deferredCfg, deferredMine, deferredWin, t.top_cut_type, fit],
   )
   const bracket = useMemo(() => (inBracket ? bracketChances(t.top_cut_size ?? 8, cut.map((r) => r.result), winPct / 100, KS) : null), [inBracket, t.top_cut_size, cut, winPct])
 
@@ -300,9 +331,43 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut }: { tournament: To
         </div>
       </dl>
       <WinSlider value={winPct} onChange={setWinPct} label="Probabilidad de ganar cada ronda" />
+      {left > 0 && (
+        <label className="mt-4 flex items-center gap-3">
+          <span className="label mb-0 shrink-0">Mesa en la ronda {played + 1}</span>
+          <input
+            className="field num h-9 w-24 px-2"
+            inputMode="numeric"
+            value={nextTable}
+            placeholder="—"
+            aria-label={`Mesa en la ronda ${played + 1}`}
+            onChange={(e) => {
+              const v = e.target.value.replace(/\D/g, '').slice(0, 4)
+              setNextTable(v)
+              saveNextTable(t.id, played + 1, Number(v) >= 1 ? Number(v) : null)
+            }}
+          />
+        </label>
+      )}
+      <TableNote fit={fit} tables={tables} points={points} />
       <DropsByRound tournament={t} played={Math.min(played, cfg.rounds)} />
-      <p className="mt-3 text-xs text-muted">Simulación con desempate por Op Win %. No conoce los resultados del resto de mesas, así que es una estimación.</p>
+      <p className="mt-3 text-xs text-muted">Simulación con desempate por Op Win %. No conoce los resultados del resto de mesas, así que es una estimación. La mesa dice cuántos van por delante, no tu desempate: dentro de tu puntuación el orden de mesas es aleatorio.</p>
     </>
+  )
+}
+
+/** What the tables told the simulation, in plain words. */
+function TableNote({ fit, tables, points }: { fit: TableFit | null; tables: readonly (number | null)[]; points: readonly number[] }) {
+  if (!fit) return null
+  const noted = tables.flatMap((tb, i) => (tb ? [i + 1] : []))
+  if (!noted.length) return <p className="mt-1.5 text-xs text-muted">Apunta la mesa de cada ronda (o la de la siguiente aquí) y el cálculo se ajusta a cuántos jugadores van por delante de ti.</p>
+  if (fit.mismatch) return <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">Las mesas apuntadas no encajan con los jugadores, rondas y abandonos del torneo: revisa esos datos. De momento no se usan.</p>
+  const last = fit.used[fit.used.length - 1]
+  const tb = tables[last - 1]!
+  return (
+    <p className="mt-1.5 text-xs text-muted">
+      Ajustado con la mesa de {fit.used.length === 1 ? 'la ronda' : 'las rondas'} {fit.used.join(', ')}. En la ronda {last}, mesa {tb}: {tb === 1 ? 'nadie tenía más puntos que tú' : `unos ${2 * (tb - 1)} jugadores tenían ${points[last - 1]} puntos o más`}.
+      {fit.ess < 20 && ' Es una mesa poco habitual para tu récord: el resultado es menos fiable.'}
+    </p>
   )
 }
 

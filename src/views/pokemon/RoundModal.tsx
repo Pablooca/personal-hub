@@ -14,6 +14,7 @@ import { NATURES, natureLabel, natureOf, parseTeam } from '../../lib/pokemon/tea
 import type { MatchFormat, RivalPokemon, RoundGame, RoundPhase, RoundResult, Tournament, TournamentRound, VgcTeam } from '../../lib/types'
 import { useData } from '../../state/data'
 import { RivalNote } from './DeckExtras'
+import { readNextTable } from './Rivals'
 import { META, SPECIES, useChampions, type Champions } from './data'
 import { Combobox, DeckIcons, FORMAT_LABEL, RESULT_STYLES, SpeciesSprite, SpritePicker } from './parts'
 
@@ -143,6 +144,7 @@ export function RoundModal({
   const [mons, setMons] = useState<RivalPokemon[]>(round?.opponent_pokemon ?? [])
   const [mine, setMine] = useState<string[]>(round?.my_pokemon ?? [])
   const [notes, setNotes] = useState(round?.notes ?? '')
+  const [table, setTable] = useState(() => String(round ? (round.table_number ?? '') : phase === 'swiss' ? (readNextTable(t.id, number) ?? '') : ''))
   const own = useMemo(() => (team ? parseTeam(team.paste).mons.map((m) => m.species) : []), [team])
   const meta = useMeta()
 
@@ -235,6 +237,7 @@ export function RoundModal({
       opponent_pokemon: free || tcg ? [] : team.map((m) => ({ ...m, moves: m.moves.filter(Boolean) })),
       my_pokemon: free || tcg ? [] : brought.length ? brought : mine,
       opponent_list: free || !tcg ? '' : list.trim(),
+      table_number: phase === 'swiss' && result !== 'bye' && Number(table) >= 1 ? Math.min(5000, Math.floor(Number(table))) : null,
       notes,
     }
     onSaved(another)
@@ -300,6 +303,13 @@ export function RoundModal({
       <div className={cx('mx-auto grid max-w-6xl grid-cols-1 gap-6', tcg ? 'lg:grid-cols-[360px_minmax(0,1fr)]' : 'lg:grid-cols-[340px_minmax(0,1fr)]')}>
         {/* ------------------------------------------------------------ result */}
         <div className="space-y-5">
+          {phase === 'swiss' && result !== 'bye' && (
+            <label className="flex items-center gap-3">
+              <span className="label mb-0 shrink-0">Mesa</span>
+              <input className="field num h-9 w-24 px-2" inputMode="numeric" value={table} placeholder="—" aria-label="Número de mesa" onChange={(e) => setTable(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+              <span className="text-xs text-muted">Afina la probabilidad de Top Cut</span>
+            </label>
+          )}
           {tcg && !unplayed && (
             <div className="grid grid-cols-2 gap-3">
               <div>

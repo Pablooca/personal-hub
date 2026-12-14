@@ -38,7 +38,7 @@ export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   ],
   tournament_rounds: [
     'id', 'tournament_id', 'phase', 'number', 'result', 'games', 'won_dice', 'went_first', 'opponent_name', 'opponent_archetype',
-    'opponent_icons', 'opponent_deck_name', 'opponent_pokemon', 'opponent_record', 'my_pokemon', 'opponent_list', 'notes', 'created_at',
+    'opponent_icons', 'opponent_deck_name', 'opponent_pokemon', 'opponent_record', 'my_pokemon', 'opponent_list', 'table_number', 'notes', 'created_at',
   ],
   pokemon_matches: [
     'id', 'game', 'date', 'format', 'result', 'games', 'won_dice', 'went_first', 'deck_id', 'team_id', 'venue', 'opponent_name', 'opponent_archetype', 'opponent_icons', 'opponent_deck_name',

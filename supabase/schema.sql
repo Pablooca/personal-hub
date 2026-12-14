@@ -880,6 +880,8 @@ alter table public.ptcgl_replays add column if not exists round_id uuid referenc
 create index if not exists ptcgl_replays_round_idx on public.ptcgl_replays (round_id);
 -- The rival's 60-card list, when the tournament publishes it (online events).
 alter table public.tournament_rounds add column if not exists opponent_list text not null default '' check (char_length(opponent_list) <= 6000);
+-- Table where the round was played (Swiss pairings go by score: it hints how many are above me).
+alter table public.tournament_rounds add column if not exists table_number integer check (table_number between 1 and 5000);
 
 create table if not exists public.matchup_blueprints (
   id           uuid primary key default gen_random_uuid(),

@@ -863,6 +863,8 @@ export interface TournamentRound {
   my_pokemon: string[]
   /** TCG: the rival's deck list (PTCGL format), when the event publishes it. */
   opponent_list: string
+  /** Table where it was played; null = not noted. */
+  table_number: number | null
   notes: string
   created_at: string
 }

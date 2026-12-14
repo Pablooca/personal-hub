@@ -192,7 +192,7 @@ function normalise<K extends TableName>(table: K, row: Tables[K]): Tables[K] {
   }
   if (table === 'tournament_rounds') {
     const r = row as Tables['tournament_rounds']
-    if (r.opponent_list === undefined) return { ...r, opponent_list: '' } as Tables[K]
+    return { ...r, opponent_list: r.opponent_list ?? '', table_number: r.table_number ?? null } as Tables[K]
   }
   if (table === 'ptcgl_replays') {
     const r = row as Tables['ptcgl_replays']

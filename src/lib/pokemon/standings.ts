@@ -23,6 +23,8 @@ export interface FieldSim {
   count: Int32Array
   /** Op Win % of the players on each score, ascending. */
   owp: Float64Array[]
+  /** Active players per score when each round was paired (index 0 = round 1). */
+  pre: Int32Array[]
 }
 
 export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
@@ -34,6 +36,7 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
   const opp = new Int32Array(n * R)
 
   for (let s = 0; s < runs; s++) {
+    const pre: Int32Array[] = []
     const pts = new Int32Array(n)
     const wins = new Int32Array(n) // without byes
     const rounds = new Int32Array(n) // without byes
@@ -45,6 +48,9 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
     let active = Array.from({ length: next }, (_, i) => i)
 
     for (let r = 1; r <= R; r++) {
+      const snap = new Int32Array(R * 3 + 1)
+      for (const p of active) snap[pts[p]]++
+      pre.push(snap)
       // Score groups, shuffled inside.
       const groups: number[][] = Array.from({ length: r * 3 + 1 }, () => [])
       for (const p of active) groups[pts[p]].push(p)
@@ -110,7 +116,7 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
       count[pts[p]]++
       lists[pts[p]].push(met[p] ? sum / met[p] : 0)
     }
-    out.push({ count, owp: lists.map((l) => Float64Array.from(l).sort()) })
+    out.push({ count, owp: lists.map((l) => Float64Array.from(l).sort()), pre })
   }
   return out
 }
@@ -167,6 +173,68 @@ export function currentOwp(rounds: readonly MyRound[]): number | null {
 
 const log2 = Math.log2
 
+// ------------------------------------------------------------------- tables
+export interface TableFit {
+  /** Weight of each simulated field (sums to 1). */
+  weights: Float64Array
+  /** Rounds whose table was used (1-based). */
+  used: number[]
+  /** Simulated fields that really fit the tables (effective sample size). */
+  ess: number
+  /** No simulated field fits the tables: they were ignored. */
+  mismatch: boolean
+}
+
+/**
+ * How well each simulated field fits the tables where I played. Pairings go by score, table 1
+ * for the highest, so table N in a round means about 2·(N − 1) players had my points or more.
+ * Inside my score group my seat is random. Real events are not perfectly ordered (byes,
+ * pair-downs, feature tables), so a table is a soft hint, not an exact count.
+ * `tables[i]` is the table of round i + 1; `points[i]` my points before that round.
+ */
+export function tableFit(field: readonly FieldSim[], tables: readonly (number | null)[], points: readonly number[]): TableFit {
+  const used = tables.flatMap((tb, i) => (tb && tb > 0 && points[i] !== undefined ? [i] : []))
+  const weights = new Float64Array(field.length).fill(1)
+  if (used.length) {
+    for (let s = 0; s < field.length; s++) {
+      let w = 1
+      for (const i of used) {
+        const snap = field[s].pre[i]
+        if (!snap) continue
+        const target = tables[i]!
+        const P = points[i]
+        let above = 0
+        for (let p = P + 1; p < snap.length; p++) above += snap[p]
+        const group = Math.max(1, snap[P] ?? 0)
+        const h = Math.max(2, target * 0.05)
+        // Seats far from the target add nothing: only look within 4 h tables.
+        const lo = Math.max(above, 2 * (target - 1) - Math.ceil(8 * h))
+        const hi = Math.min(above + group - 1, 2 * target + Math.ceil(8 * h))
+        let sum = 0
+        for (let seat = lo; seat <= hi; seat++) {
+          const d = (Math.floor(seat / 2) + 1 - target) / h
+          sum += Math.exp(-0.5 * d * d)
+        }
+        w *= sum / group
+        if (w === 0) break
+      }
+      weights[s] = w
+    }
+  }
+  let total = 0
+  let sq = 0
+  for (const w of weights) total += w
+  const mismatch = total <= 1e-300
+  if (mismatch) weights.fill(1)
+  total = 0
+  for (const w of weights) total += w
+  for (let s = 0; s < weights.length; s++) {
+    weights[s] /= total
+    sq += weights[s] ** 2
+  }
+  return { weights, used: mismatch ? [] : used.map((i) => i + 1), ess: 1 / sq, mismatch }
+}
+
 /** Match wins needed from a cut of `m` players to be in the last `k`, for a given seed. */
 export function winsNeeded(m: number, seed: number, k: number): number {
   if (k >= m) return seed <= k ? 0 : Number.POSITIVE_INFINITY
@@ -179,7 +247,7 @@ export function chances(
   cfg: SimConfig,
   field: readonly FieldSim[],
   mine: readonly MyRound[],
-  opts: { winRate: number; ks: readonly number[]; topCutType: TopCutType; draws?: number; seed?: number },
+  opts: { winRate: number; ks: readonly number[]; topCutType: TopCutType; draws?: number; seed?: number; weights?: Float64Array },
 ): Chances {
   const R = cfg.rounds
   const rnd = mulberry32(opts.seed ?? 4242)
@@ -207,8 +275,16 @@ export function chances(
     return rivalWinPct({ ...rec, w, l, t })
   }
 
-  for (const sim of field) {
-    for (let d = 0; d < perField; d++) {
+  // With table weights the draws go to the fields that fit what I saw at my tables.
+  const totalDraws = perField * field.length
+  for (let si = 0; si < field.length; si++) {
+    const sim = field[si]
+    let n = perField
+    if (opts.weights) {
+      const x = opts.weights[si] * totalDraws
+      n = Math.floor(x) + (rnd() < x % 1 ? 1 : 0)
+    }
+    for (let d = 0; d < n; d++) {
       total++
       const me = { w: 0, l: 0, t: 0 }
       let sum = 0
@@ -292,6 +368,7 @@ export function chances(
       }
     }
   }
+  if (!total) total = 1
   ranks.sort((a, b) => a - b)
   const q = (x: number) => ranks[Math.min(ranks.length - 1, Math.floor(ranks.length * x))]
   const norm = (map: Map<number, number>) => new Map([...map].map(([k, v]) => [k, v / total]))

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bracketChances, chances, currentOwp, estimatedRival, recordsBefore, rivalWinPct, simulateField, winPct, winsNeeded, type MyRound } from './standings.ts'
+import { bracketChances, chances, currentOwp, estimatedRival, recordsBefore, rivalWinPct, simulateField, tableFit, winPct, winsNeeded, type MyRound } from './standings.ts'
 import { simulateSwiss, type SimConfig } from './simulate.ts'
 import type { RivalRecord } from '../types.ts'
 
@@ -151,4 +151,29 @@ test('late registrations in round 2 join at 0-2', () => {
   near(unbeaten, 100 / 16, 0.8)
   near(simulateSwiss(c).lines.find((l) => l.points === 12)!.players, unbeaten, 0.8)
   near(simulateSwiss(c).active, 116, 0.01)
+})
+
+test('table number: the fields that fit my table are the ones used', () => {
+  const c: SimConfig = { ...cfg, players: 256, rounds: 8, tieRate: 0.05, dropRate: 0.08, topCut: 32, seed: 11 }
+  const f = simulateField(c, 300)
+  const points = [0, 3, 6, 9, 12, 12, 12]
+  /** Expected players with 12 points or more when round 7 was paired. */
+  const atOrAbove = (w: Float64Array) => f.reduce((a, s, i) => a + w[i] * s.pre[6].slice(12).reduce((x, y) => x + y, 0), 0)
+  const fit = (table: number) => tableFit(f, [null, null, null, null, null, null, table], points)
+  const plain = atOrAbove(tableFit(f, [], points).weights)
+  const low = fit(Math.round(plain / 2) + 9)
+  const high = fit(Math.round(plain / 2) - 22)
+  near(low.weights.reduce((a, b) => a + b, 0), 1, 1e-9)
+  assert.deepEqual(low.used, [7])
+  assert.ok(low.ess > 5 && high.ess > 5)
+  // A table further down means more players with my points or more.
+  assert.ok(atOrAbove(low.weights) > atOrAbove(high.weights) + 2, `${atOrAbove(low.weights)} vs ${atOrAbove(high.weights)}`)
+  const mine: MyRound[] = (['win', 'win', 'win', 'win', 'loss', 'loss'] as const).map((result) => ({ result, rival: null }))
+  const r = chances(c, f, mine, { ...opts, weights: low.weights })
+  assert.ok(r.cut! > 0 && r.cut! < 1)
+  // Without tables nothing changes; an impossible table is ignored.
+  assert.deepEqual(tableFit(f, [], points).used, [])
+  const off = fit(5000)
+  assert.ok(off.mismatch)
+  assert.deepEqual(off.used, [])
 })
