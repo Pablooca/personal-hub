@@ -87,6 +87,9 @@ create table if not exists public.projects (
 comment on table public.projects is 'Projects with Kanban status, progress, description, dates and technical notes.';
 comment on column public.projects.deadline is 'End date of the project.';
 
+-- Pinned to the overview (up to 4, ordered by when they were pinned); null = not pinned.
+alter table public.projects add column if not exists pinned_at timestamptz;
+
 -- Upgrade path for databases created before description/start_date existed.
 alter table public.projects add column if not exists description text not null default '';
 alter table public.projects add column if not exists start_date date;

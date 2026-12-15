@@ -46,6 +46,8 @@ export interface Project {
   deadline: string | null // YYYY-MM-DD — end date
   repo_url: string | null
   notes: string
+  /** When it was pinned to the overview; null = not pinned. */
+  pinned_at: string | null
   created_at: string
   updated_at: string
 }

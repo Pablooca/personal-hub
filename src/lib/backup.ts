@@ -10,7 +10,7 @@ export const BACKUP_VERSION = 1
 /** Every column written to / accepted from a backup. `user_id` is never exported. */
 export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   events: ['id', 'title', 'description', 'start_at', 'end_at', 'category', 'is_completed', 'all_day', 'series_id', 'created_at'],
-  projects: ['id', 'title', 'area', 'status', 'progress', 'priority', 'description', 'start_date', 'deadline', 'repo_url', 'notes', 'created_at', 'updated_at'],
+  projects: ['id', 'title', 'area', 'status', 'progress', 'priority', 'description', 'start_date', 'deadline', 'repo_url', 'notes', 'pinned_at', 'created_at', 'updated_at'],
   project_tasks: ['id', 'project_id', 'category', 'title', 'status', 'is_done', 'jira_key', 'description', 'priority', 'start_date', 'due_date', 'recurrence', 'created_at'],
   transactions: ['id', 'date', 'type', 'category', 'concept', 'amount', 'account', 'created_at'],
   categories: ['id', 'name', 'type', 'color', 'budget', 'created_at'],

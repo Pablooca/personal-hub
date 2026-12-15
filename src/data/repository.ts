@@ -104,6 +104,10 @@ const ORDER: Record<TableName, { column: string; ascending: boolean }> = {
 
 /** Postgres `numeric` arrives as a string — normalise it. */
 function normalise<K extends TableName>(table: K, row: Tables[K]): Tables[K] {
+  if (table === 'projects') {
+    const p = row as Tables['projects']
+    return { ...p, pinned_at: p.pinned_at ?? null } as Tables[K]
+  }
   if (table === 'transactions') {
     const tx = row as Tables['transactions']
     return { ...tx, amount: Number(tx.amount) } as Tables[K]

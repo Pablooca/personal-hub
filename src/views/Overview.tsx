@@ -1,9 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { ArrowRight, CalendarClock, CheckSquare, FolderKanban, PiggyBank, Plus, Receipt, TrendingDown, TrendingUp } from 'lucide-react'
+import { ArrowRight, CalendarClock, CheckSquare, FolderKanban, PiggyBank, Pin, Plus, Receipt, TrendingDown, TrendingUp } from 'lucide-react'
 import { PageHeader, type ViewId } from '../components/Shell'
 import { EventModal, type EventDraft } from '../components/EventModal'
 import { Badge, Button, Card, Check, Empty, ProgressBar, Stat, cx } from '../components/ui'
 import { addDays, daysUntil, fromDateKey, isSameDay, monthKey, startOfDay, toDateKey } from '../lib/dates'
+import { activeProjects, overviewProjects } from '../lib/projects'
 import { inMonth, summarise, yearToDate } from '../lib/finance'
 import { capitalize, fmtDate, fmtMoney, fmtMonth, fmtPct, fmtTime, fmtWeekday } from '../lib/format'
 import { AREA_LABELS, AREA_STYLES, CATEGORY_STYLES, SOURCE_STYLES, STATUS_STYLES } from '../lib/theme'
@@ -13,6 +14,7 @@ import { useNav } from '../state/nav'
 import { useTaskActions } from '../state/useTasks'
 import type { CalendarEvent } from '../lib/types'
 import { useData } from '../state/data'
+import { PinProjects } from './overview/PinProjects'
 import { AcademicCard, ModulesCard } from './overview/ModuleCards'
 import { TodayPlanCard, WeekHours } from './overview/PlanCards'
 
@@ -32,13 +34,9 @@ export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId
     [data.events, todayKey],
   )
 
-  const active = useMemo(
-    () =>
-      data.projects
-        .filter((p) => p.status === 'in_progress' || p.status === 'review')
-        .sort((a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999')),
-    [data.projects],
-  )
+  const active = useMemo(() => activeProjects(data.projects), [data.projects])
+  const shown = useMemo(() => overviewProjects(data.projects), [data.projects])
+  const [pinning, setPinning] = useState(false)
 
   const ym = monthKey(now)
   const month = useMemo(() => summarise(inMonth(data.transactions, ym)), [data.transactions, ym])
@@ -181,16 +179,23 @@ export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId
           className="lg:col-span-3"
           title="Proyectos activos"
           action={
-            <Button size="sm" variant="ghost" onClick={() => onNavigate('projects')}>
-              Proyectos <ArrowRight className="size-3.5" />
-            </Button>
+            <div className="flex gap-1">
+              {active.length > 0 && (
+                <Button size="sm" variant="ghost" onClick={() => setPinning(true)}>
+                  <Pin className="size-3.5" /> Fijar
+                </Button>
+              )}
+              <Button size="sm" variant="ghost" onClick={() => onNavigate('projects')}>
+                Proyectos <ArrowRight className="size-3.5" />
+              </Button>
+            </div>
           }
         >
           {active.length === 0 ? (
             <Empty icon={<FolderKanban className="size-5" />}>No hay proyectos activos.</Empty>
           ) : (
             <ul className="grid grid-cols-1 gap-x-8 lg:grid-cols-2">
-              {active.slice(0, 6).map((p) => {
+              {shown.map((p) => {
                 const tasks = data.project_tasks.filter((t) => t.project_id === p.id)
                 const due = p.deadline ? daysUntil(p.deadline) : null
                 return (
@@ -231,6 +236,7 @@ export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId
       </div>
 
       <EventModal draft={draft} onClose={() => setDraft(null)} />
+      <PinProjects open={pinning} onClose={() => setPinning(false)} />
     </>
   )
 }

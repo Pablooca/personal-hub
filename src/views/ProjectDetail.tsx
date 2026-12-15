@@ -51,6 +51,7 @@ function blank(status: ProjectStatus, area: ProjectArea): Form {
     deadline: null,
     repo_url: null,
     notes: '',
+    pinned_at: null,
   }
 }
 
@@ -107,6 +108,8 @@ export function ProjectDetail({
       repo_url: form.repo_url?.trim() || null,
       start_date: form.start_date || null,
       deadline: form.deadline || null,
+      // Pinned from the overview, maybe while this form was open.
+      pinned_at: project?.pinned_at ?? null,
     }
     setSaving(true)
     if (isNew) {
