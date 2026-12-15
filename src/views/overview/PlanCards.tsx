@@ -1,11 +1,8 @@
-import { ArrowRight, Languages, ListChecks } from 'lucide-react'
+import { ArrowRight, ListChecks } from 'lucide-react'
 import type { ViewId } from '../../components/Shell'
 import { Button, Card, Check, Empty, ProgressBar, cx } from '../../components/ui'
-import { fmtMinutes, settingsOf, totals } from '../../lib/dailyPlan'
-import { LANGUAGE_FLAGS, LANGUAGE_NAMES, PHASES, STATUS_LABELS, courseProgress, languageStatus, type Course } from '../../lib/languages'
-import { useData } from '../../state/data'
-import { useWeeklyActivity } from '../languages/parts'
-import { lessonStates, useCourses, usePlanner, usePlannerActions } from '../../state/usePlanner'
+import { fmtMinutes, totals } from '../../lib/dailyPlan'
+import { usePlanner, usePlannerActions } from '../../state/usePlanner'
 import { SourceBadge } from '../daily/parts'
 
 /** Today's Master blocks with a quick checkbox and the minutes left. */
@@ -16,7 +13,6 @@ export function TodayPlanCard({ onNavigate }: { onNavigate: (v: ViewId) => void 
   const t = totals(list)
   return (
     <Card
-      className="lg:col-span-2"
       title={
         <span className="flex items-center gap-2">
           <ListChecks className="size-4 text-indigo-500" /> Plan Diario de hoy
@@ -72,76 +68,5 @@ export function WeekHours() {
       </div>
       <ProgressBar className="mt-1.5" value={pct} label="Plan del Máster completado esta semana" />
     </div>
-  )
-}
-
-/** Idiomas: active languages, progress by level A1–C1, writings and exams, and this week's quota. */
-export function LanguagesSummaryCard({ onNavigate }: { onNavigate: (v: ViewId) => void }) {
-  const courses = useCourses()
-  const { data } = useData()
-  const settings = settingsOf(data.planner_settings)
-  const status = languageStatus(settings.language_phase, settings.language_status)
-  const shown = (courses ?? []).filter((c) => status[c.language] !== 'waiting')
-  const phase = PHASES.find((p) => p.n === settings.language_phase) ?? PHASES[0]
-  return (
-    <Card
-      title={
-        <span className="flex items-center gap-2">
-          <Languages className="size-4 text-cyan-600" /> Idiomas
-        </span>
-      }
-      action={
-        <Button size="sm" variant="ghost" onClick={() => onNavigate('languages')}>
-          Idiomas <ArrowRight className="size-3.5" />
-        </Button>
-      }
-    >
-      <p className="mb-3 text-xs text-muted">{phase.title}</p>
-      {!courses ? (
-        <p className="text-sm text-muted">Cargando temario…</p>
-      ) : shown.length === 0 ? (
-        <Empty>Ningún idioma activo.</Empty>
-      ) : (
-        <ul className="space-y-4">
-          {shown.map((c) => (
-            <LanguageSummary key={c.language} course={c} status={STATUS_LABELS[status[c.language]]} />
-          ))}
-        </ul>
-      )}
-    </Card>
-  )
-}
-
-function LanguageSummary({ course, status }: { course: Course; status: string }) {
-  const { data } = useData()
-  const week = useWeeklyActivity(course.language)
-  const p = courseProgress(course, lessonStates(data), data.language_writings.filter((w) => w.language === course.language))
-  return (
-    <li>
-      <div className="flex items-baseline justify-between gap-2 text-sm">
-        <span className="font-medium">
-          {LANGUAGE_FLAGS[course.language]} {LANGUAGE_NAMES[course.language]} <span className="text-xs font-normal text-muted">· {status}</span>
-        </span>
-        <span className="num text-xs text-muted">
-          {p.sectionsDone}/{p.sections} apartados · {p.decksDone} mazos
-        </span>
-      </div>
-      <div className="mt-1.5 grid grid-cols-5 gap-1">
-        {p.levels.map((l) => (
-          <div key={l.level} className="text-center">
-            <div className="h-1.5 overflow-hidden rounded-full bg-line">
-              <div className="h-full rounded-full bg-accent" style={{ width: `${l.percent}%` }} />
-            </div>
-            <span className="num text-[10px] text-muted">
-              {l.level} {l.percent}%
-            </span>
-          </div>
-        ))}
-      </div>
-      <p className="mt-1 text-xs text-muted">
-        Redacciones: {p.writings}
-        {p.average !== null ? ` (media ${p.average.toLocaleString('es-ES')}/10)` : ''} · Esta semana: {week.sections} apartados, {week.decks} mazos, {week.writings} redacciones
-      </p>
-    </li>
   )
 }

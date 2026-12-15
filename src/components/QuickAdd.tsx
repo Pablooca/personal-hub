@@ -67,7 +67,7 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
 const JIRA_PREFIX = /^([A-Za-z][A-Za-z0-9]+-\d+)[\s:·-]+(.+)$/
 
 /** A real task (it lands in Tareas), optionally with a date. */
-export function TaskForm({ onDone, compact }: { onDone?: () => void; compact?: boolean }) {
+export function TaskForm({ onDone }: { onDone?: () => void }) {
   const { data, create } = useData()
   const toast = useToast()
   const [title, setTitle] = useState('')
@@ -139,7 +139,6 @@ export function TaskForm({ onDone, compact }: { onDone?: () => void; compact?: b
       <Button type="submit" variant="primary" className="w-full" disabled={!title.trim()}>
         <Plus className="size-4" /> Añadir tarea
       </Button>
-      {compact && <p className="text-center font-mono text-[10px] text-faint">Se guarda en Tareas</p>}
     </form>
   )
 }

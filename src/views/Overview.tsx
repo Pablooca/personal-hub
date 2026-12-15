@@ -1,24 +1,20 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowRight, CalendarClock, CheckSquare, FolderKanban, PiggyBank, Plus, Receipt, TrendingDown, TrendingUp } from 'lucide-react'
 import { PageHeader, type ViewId } from '../components/Shell'
 import { EventModal, type EventDraft } from '../components/EventModal'
-import { Badge, Button, Card, Check, Empty, ProgressBar, Segmented, Stat, cx } from '../components/ui'
+import { Badge, Button, Card, Check, Empty, ProgressBar, Stat, cx } from '../components/ui'
 import { addDays, daysUntil, fromDateKey, isSameDay, monthKey, startOfDay, toDateKey } from '../lib/dates'
 import { inMonth, summarise, yearToDate } from '../lib/finance'
 import { capitalize, fmtDate, fmtMoney, fmtMonth, fmtPct, fmtTime, fmtWeekday } from '../lib/format'
 import { AREA_LABELS, AREA_STYLES, CATEGORY_STYLES, SOURCE_STYLES, STATUS_STYLES } from '../lib/theme'
-import { categoryLabel, categoryNames } from '../lib/categories'
 import { SOURCE_LABELS, type AgendaItem } from '../lib/agenda'
 import { useAgenda } from '../lib/useAgenda'
-import { TaskForm } from '../components/QuickAdd'
 import { useNav } from '../state/nav'
 import { useTaskActions } from '../state/useTasks'
-import { parseAmount, usePrimaryAccountName } from './finance/TxForms'
 import type { CalendarEvent } from '../lib/types'
 import { useData } from '../state/data'
 import { AcademicCard, ModulesCard } from './overview/ModuleCards'
-import { LanguagesSummaryCard, TodayPlanCard, WeekHours } from './overview/PlanCards'
-import { useToast } from '../state/toast'
+import { TodayPlanCard, WeekHours } from './overview/PlanCards'
 
 export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId) => void; onOpenProject: (id: string) => void }) {
   const { data, update } = useData()
@@ -31,17 +27,10 @@ export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId
     [data.events, todayKey],
   )
 
-  const upcoming = useMemo(() => {
-    const from = addDays(startOfDay(now), 1).getTime()
-    const to = addDays(startOfDay(now), 8).getTime()
-    return data.events
-      .filter((e) => {
-        const t = new Date(e.start_at).getTime()
-        return t >= from && t < to
-      })
-      .sort((a, b) => a.start_at.localeCompare(b.start_at))
-      .slice(0, 6)
-  }, [data.events, todayKey])
+  const tomorrowEvents = useMemo(
+    () => data.events.filter((e) => isSameDay(new Date(e.start_at), addDays(now, 1))).sort((a, b) => a.start_at.localeCompare(b.start_at)),
+    [data.events, todayKey],
+  )
 
   const active = useMemo(
     () =>
@@ -63,13 +52,12 @@ export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId
   const { open } = useNav()
   const { setStatus } = useTaskActions()
   const tomorrowKey = toDateKey(addDays(startOfDay(now), 1))
-  const weekKey = toDateKey(addDays(startOfDay(now), 7))
   const todayItems = items.filter((i) => i.date === todayKey)
   // Late tasks and deliveries never get lost; past runs and tournaments don't nag.
   const weekAgo = toDateKey(addDays(startOfDay(now), -7))
   // A missed study task stays visible for a week; after that it lives in the plan.
   const late = items.filter((i) => i.date < todayKey && !i.done && (i.source === 'task' || i.source === 'study' || (i.source === 'plan' && i.date >= weekAgo && !/^(Colchón|Descanso)/.test(i.detail))))
-  const soon = items.filter((i) => i.date > todayKey && i.date <= weekKey && !i.done)
+  const tomorrowItems = items.filter((i) => i.date === tomorrowKey && !i.done)
   const total = today.length + todayItems.length
   const done = doneToday + todayItems.filter((i) => i.done).length
 
@@ -160,21 +148,17 @@ export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId
               )}
             </div>
             <div className="min-w-0">
-              <div className="eyebrow mb-2">Próximos 7 días</div>
-              {upcoming.length + soon.length === 0 ? (
-                <Empty>No hay nada próximo.</Empty>
+              <div className="eyebrow mb-2">Mañana</div>
+              {tomorrowEvents.length + tomorrowItems.length === 0 ? (
+                <Empty>Nada programado para mañana.</Empty>
               ) : (
                 <ul className="space-y-1.5">
-                  {[...upcoming.map((e) => ({ at: e.start_at, day: toDateKey(new Date(e.start_at)), e, i: null })), ...soon.map((i) => ({ at: `${i.date}T${i.time ?? '23:59'}`, day: i.date, e: null, i }))]
-                    .sort((a, b) => a.day.localeCompare(b.day) || a.at.localeCompare(b.at))
-                    .slice(0, 9)
-                    .map(({ e, i }) =>
-                      e ? (
-                        <AgendaRow key={e.id} e={e} showDay onToggle={(v) => update('events', e.id, { is_completed: v })} onOpen={() => setDraft(e)} />
-                      ) : (
-                        <ItemRow key={i!.key} i={i!} showDay tomorrow={tomorrowKey} onToggle={canToggle(i!) ? (v) => toggleItem(i!, v) : undefined} onOpen={() => open(i!.target)} />
-                      ),
-                    )}
+                  {tomorrowEvents.map((e) => (
+                    <AgendaRow key={e.id} e={e} onToggle={(v) => update('events', e.id, { is_completed: v })} onOpen={() => setDraft(e)} />
+                  ))}
+                  {tomorrowItems.map((i) => (
+                    <ItemRow key={i.key} i={i} onToggle={canToggle(i) ? (v) => toggleItem(i, v) : undefined} onOpen={() => open(i.target)} />
+                  ))}
                 </ul>
               )}
             </div>
@@ -182,14 +166,12 @@ export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId
         </Card>
 
         {/* ------------------------------------------------ side column */}
-        <div className="flex flex-col gap-4">
-        <QuickCapture />
-        <MonthFinance month={month} now={now} onNavigate={onNavigate} />
+        <div className="flex min-w-0 flex-col gap-4">
+          <MonthFinance month={month} now={now} onNavigate={onNavigate} />
+          <TodayPlanCard onNavigate={onNavigate} />
         </div>
 
-        {/* ------------------------------------------------ plan + master */}
-        <TodayPlanCard onNavigate={onNavigate} />
-        <LanguagesSummaryCard onNavigate={onNavigate} />
+        {/* ------------------------------------------------ master */}
         <div className="lg:col-span-3">
           <AcademicCard onNavigate={onNavigate} hours={<WeekHours />} />
         </div>
@@ -308,9 +290,9 @@ const Upcoming = ({ color, label, detail, onClick }: { color: string; label: str
   </button>
 )
 
-function ItemRow({ i, onToggle, onOpen, showDay, tomorrow }: { i: AgendaItem; onToggle?: (v: boolean) => void; onOpen: () => void; showDay?: boolean; tomorrow?: string }) {
+function ItemRow({ i, onToggle, onOpen, showDay }: { i: AgendaItem; onToggle?: (v: boolean) => void; onOpen: () => void; showDay?: boolean }) {
   const d = fromDateKey(i.date)
-  const day = i.date === tomorrow ? 'mañana' : `${fmtWeekday(d)} ${fmtDate(d, { day: '2-digit' })}`
+  const day = `${fmtWeekday(d)} ${fmtDate(d, { day: '2-digit' })}`
   return (
     <li className={cx('flex items-center gap-3 rounded-lg border border-l-[3px] border-line bg-surface-2 px-3 transition hover:border-line-strong', SOURCE_STYLES[i.source].bar)}>
       {onToggle ? <Check checked={i.done} onChange={onToggle} label={`Completar ${i.title}`} /> : <span className={cx('grid size-[18px] shrink-0 place-items-center')} aria-hidden><span className={cx('size-2 rounded-full', SOURCE_STYLES[i.source].dot)} /></span>}
@@ -322,8 +304,7 @@ function ItemRow({ i, onToggle, onOpen, showDay, tomorrow }: { i: AgendaItem; on
   )
 }
 
-function AgendaRow({ e, onToggle, onOpen, showDay }: { e: CalendarEvent; onToggle: (v: boolean) => void; onOpen: () => void; showDay?: boolean }) {
-  const s = new Date(e.start_at)
+function AgendaRow({ e, onToggle, onOpen }: { e: CalendarEvent; onToggle: (v: boolean) => void; onOpen: () => void }) {
   return (
     <li
       onClick={onOpen}
@@ -336,57 +317,9 @@ function AgendaRow({ e, onToggle, onOpen, showDay }: { e: CalendarEvent; onToggl
       <div className="min-w-0 flex-1">
         <div className={cx('truncate text-sm', e.is_completed && 'text-faint line-through')}>{e.title}</div>
         <div className="num text-[11px] text-muted">
-          {showDay && `${fmtWeekday(s)} ${fmtDate(s, { day: '2-digit' })} · `}
           {e.all_day ? 'Todo el día' : `${fmtTime(e.start_at)}–${fmtTime(e.end_at)}`}
         </div>
       </div>
     </li>
-  )
-}
-
-function QuickCapture() {
-  const { data, create } = useData()
-  const toast = useToast()
-  const [mode, setMode] = useState<'task' | 'expense'>('task')
-  const [title, setTitle] = useState('')
-  const [amount, setAmount] = useState('')
-  const primary = usePrimaryAccountName()
-  const expenseCategories = categoryNames(data, 'expense')
-  const [category, setCategory] = useState(() => expenseCategories[0] ?? 'other')
-
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    const value = parseAmount(amount)
-    if (value === null) return
-    const ok = await create('transactions', { date: toDateKey(new Date()), type: 'expense', category: category.trim() || 'other', concept: title.trim(), amount: value, account: primary })
-    if (ok) toast('success', `Gasto de ${fmtMoney(value)} registrado`)
-    setAmount('')
-    setTitle('')
-  }
-
-  return (
-    <Card title="Captura rápida" action={<Segmented value={mode} onChange={setMode} options={[{ value: 'task', label: 'Tarea' }, { value: 'expense', label: 'Gasto' }]} />}>
-      {mode === 'task' ? (
-        <TaskForm compact />
-      ) : (
-        <form onSubmit={submit} className="space-y-3">
-          <input className="field" aria-label="Concepto" placeholder="Concepto (p. ej. Café)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
-          <div className="grid grid-cols-2 gap-2">
-            <input className="field num" aria-label="Importe" inputMode="decimal" placeholder="0,00 €" value={amount} onChange={(e) => setAmount(e.target.value)} />
-            <select className="field" aria-label="Categoría" value={category} onChange={(e) => setCategory(e.target.value)}>
-              {expenseCategories.map((c) => (
-                <option key={c} value={c}>
-                  {categoryLabel(c)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <Button type="submit" variant="primary" className="w-full" disabled={parseAmount(amount) === null}>
-            <Plus className="size-4" /> Registrar gasto
-          </Button>
-          <p className="text-center font-mono text-[10px] text-faint">Hoy · cuenta «{primary}»</p>
-        </form>
-      )}
-    </Card>
   )
 }
