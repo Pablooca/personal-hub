@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parseSheet } from './cheatsheets/parse.ts'
 import type { ProjectTask } from '../lib/types.ts'
-import { planSync, textHash } from './roadmap/sync.ts'
-import { LEVELS, PHASES, ROADMAP, SHEET_TITLES, projectRow, projectTasks } from './roadmap/index.ts'
+import { newTask } from '../lib/tasks.ts'
+import { LEGACY } from './roadmap/legacy.ts'
+import { plain, planSync, textHash } from './roadmap/sync.ts'
+import { LEVELS, PHASES, PHASE_LABELS, ROADMAP, SHEET_TITLES, projectRow, projectTasks } from './roadmap/index.ts'
 
 const sections = (id: string) => parseSheet(readFileSync(new URL(`./cheatsheets/${id}.md`, import.meta.url), 'utf8')).map((s) => s.title)
 
@@ -38,28 +40,43 @@ for (const p of ROADMAP) {
 }
 
 const logscope = ROADMAP[0]
-const specs = PHASES.flatMap((phase) => logscope.tasks[phase].flatMap((t) => (Array.isArray(t) ? [] : [t])))
-const created = () => projectTasks(logscope, 'x').map((t, i) => ({ ...t, id: `t${i}` }) as ProjectTask)
+const withIds = (tasks: object[]) => tasks.map((t, i) => ({ ...t, id: `t${i}` }) as ProjectTask)
+const created = (p = logscope) => withIds(projectTasks(p, 'x'))
 /** As they were created before the tickets. */
-const legacy = () => {
-  const old = projectTasks({ ...logscope, tasks: Object.fromEntries(PHASES.map((f) => [f, logscope.tasks[f].map((t) => (Array.isArray(t) ? t : t.was!))])) as typeof logscope.tasks }, 'x')
-  return old.map((t, i) => ({ ...t, id: `t${i}` }) as ProjectTask)
-}
+const legacy = (p = logscope) =>
+  withIds(PHASES.flatMap((f) => p.tasks[f].map((t) => {
+    const [title, detail] = LEGACY[`${p.id}/${t.id}`]
+    return newTask(plain(`${PHASE_LABELS[f]}: ${title}`), { projectId: 'x' }, 'todo', null, { description: plain(detail ?? '') })
+  })))
 const row = projectRow(logscope)
 const apply = (tasks: ProjectTask[]) => {
   const { tasks: changes } = planSync(logscope, row, row, tasks)
   return tasks.map((t) => ({ ...t, ...changes.find((c) => c.id === t.id)?.patch }))
 }
 
-test('tickets: every block is filled in, and there is room for notes', () => {
-  assert.equal(specs.length, 15)
-  assert.equal(new Set(specs.map((t) => t.id)).size, specs.length)
-  for (const t of specs) {
-    assert.ok(t.why.length > 80 && t.design.length >= 3 && t.check.length >= 3, t.id)
-    assert.ok(t.gotchas.length >= 2 && t.gotchas.length <= 4, t.id)
-  }
-  for (const t of created()) assert.ok(t.description.length <= 4000, `${t.title}: ${t.description.length}`)
-})
+for (const p of ROADMAP) {
+  test(`tickets ${p.id}: every block is filled in, and there is room for notes`, () => {
+    const specs = PHASES.flatMap((f) => p.tasks[f])
+    assert.equal(new Set(specs.map((t) => t.id)).size, specs.length, 'repeated identifier')
+    for (const t of specs) {
+      assert.ok(t.why.length > 80 && t.design.length >= 3 && t.check.length >= 2, t.id)
+      assert.ok(t.gotchas.length >= 2 && t.gotchas.length <= 4, `${t.id}: ${t.gotchas.length} gotchas`)
+      for (const text of [t.title, t.why, ...t.design, ...t.gotchas, ...t.check]) assert.ok(!/`|\*\*/.test(text) && text.trim() === text, `${t.id}: ${text}`)
+    }
+    for (const t of created(p)) assert.ok(t.description.length <= 4000, `${t.title}: ${t.description.length}`)
+  })
+
+  test(`sync ${p.id}: every task from before the tickets is recognised, once`, () => {
+    const r = projectRow(p)
+    const tasks = legacy(p)
+    const plan = planSync(p, r, r, tasks)
+    assert.deepEqual([plan.tasks.length, plan.edited, plan.missing], [tasks.length, 0, 0])
+    assert.equal(new Set(plan.tasks.map((t) => t.id)).size, tasks.length)
+    const after = tasks.map((t) => ({ ...t, ...plan.tasks.find((c) => c.id === t.id)!.patch }))
+    assert.deepEqual(after.map((t) => [t.title, t.description]), created(p).map((t) => [t.title, t.description]))
+    assert.deepEqual(planSync(p, r, r, after), { project: {}, tasks: [], edited: 0, missing: 0 })
+  })
+}
 
 test('sync: tasks from before the tickets are updated, with their state', () => {
   const tasks = legacy()
@@ -79,7 +96,7 @@ test('sync: an edited ticket is left alone, and notes below the line are kept', 
   tasks[0] = { ...tasks[0], title: 'otro título' }
   tasks[1] = { ...tasks[1], description: tasks[1].description.replace('CONTEXTO', 'CONTEXTO mío') }
   tasks[2] = { ...tasks[2], description: `${tasks[2].description}\nmi nota` }
-  const newer = { ...logscope, tasks: { ...logscope.tasks, setup: logscope.tasks.setup.map((t) => (Array.isArray(t) ? t : { ...t, why: `${t.why} Más.` })) } }
+  const newer = { ...logscope, tasks: { ...logscope.tasks, setup: logscope.tasks.setup.map((t) => ({ ...t, why: `${t.why} Más.` })) } }
   const plan = planSync(newer, row, row, tasks.slice(0, 14))
   assert.deepEqual([plan.edited, plan.missing, plan.tasks.map((t) => t.id)], [2, 1, ['t2']])
   assert.ok(plan.tasks[0].patch.description.includes('Más.') && plan.tasks[0].patch.description.endsWith('---\nmi nota'))

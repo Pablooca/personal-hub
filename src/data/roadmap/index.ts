@@ -4,7 +4,7 @@ import { C_PROJECTS } from './c.ts'
 import { JAVA_PROJECTS } from './java.ts'
 import { PYTHON_PROJECTS } from './python.ts'
 import { plain, ticket } from './sync.ts'
-import { PHASES, PHASE_LABELS, type RoadmapProject } from './types.ts'
+import { PHASES, type RoadmapProject } from './types.ts'
 
 export { LEVELS, PHASES, PHASE_LABELS, type RoadmapProject } from './types.ts'
 
@@ -78,7 +78,7 @@ export function projectRow(p: RoadmapProject): NewRow<'projects'> {
 export const projectTasks = (p: RoadmapProject, projectId: string): NewRow<'project_tasks'>[] =>
   PHASES.flatMap((phase) =>
     p.tasks[phase].map((t) => {
-      const { title, description } = Array.isArray(t) ? { title: plain(`${PHASE_LABELS[phase]}: ${t[0]}`), description: plain(t[1] ?? '') } : ticket(p, phase, t)
+      const { title, description } = ticket(p, phase, t)
       return newTask(title, { projectId }, 'todo', null, { description })
     }),
   )

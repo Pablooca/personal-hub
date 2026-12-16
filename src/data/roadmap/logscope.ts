@@ -5,7 +5,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
   setup: [
     {
       id: 'repositorio',
-      was: ['Crear el repositorio desde la plantilla y dejarlo en Python puro', '`make check` en verde antes de seguir.'],
       title: 'Crear el repositorio y dejar la plantilla en Python puro',
       why: 'La plantilla está pensada para paquetes con C y CUDA, y aquí no hay nada nativo. Si arrastras ese andamiaje, instalar exigirá un compilador y el CI tardará minutos para nada. Todo lo demás se apoya en que este paso quede limpio.',
       design: [
@@ -29,7 +28,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
     },
     {
       id: 'contratos',
-      was: ['Definir el registro `Entry` y la salida esperada', 'Dataclass inmutable: fecha con zona, método, ruta, estado, bytes y latencia opcional. Escribe a mano un informe de ejemplo.'],
       title: 'Definir el registro Entry y el contrato de salida',
       why: 'Entry es la frontera entre «leer formatos» y «calcular»: los parsers lo producen y las estadísticas lo consumen sin saber de dónde viene. Si lo cierras ahora, añadir un formato mañana no toca los cálculos. Lo mismo con el JSON de salida: habrá scripts que dependan de él.',
       design: [
@@ -52,7 +50,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
     },
     {
       id: 'generador',
-      was: ['Generar un log sintético de 1 GB con un script', 'Con semilla fija. No lo subas a git.'],
       title: 'Escribir el generador de logs sintéticos',
       why: 'Sin un archivo grande y repetible no puedes demostrar que la memoria es constante ni medir si una optimización sirve. Y como el generador sabe lo que ha escrito, también te da el resultado correcto contra el que comparar.',
       design: [
@@ -77,7 +74,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
   core: [
     {
       id: 'lectura',
-      was: ['Leer en streaming desde archivo, .gz y stdin', 'Generador: la memoria no depende del tamaño del archivo.'],
       title: 'Implementar la lectura en streaming de archivos, gzip y stdin',
       why: 'Los logs que importan son los que no caben en memoria, y casi siempre llegan rotados en .gz o por una tubería. Este módulo esconde todo eso: hacia arriba solo hay un flujo de líneas de texto, y los parsers no se enteran del origen.',
       design: [
@@ -102,7 +98,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
     },
     {
       id: 'combinado',
-      was: ['Parser del formato combinado de nginx', 'Las líneas que no encajan se cuentan y se siguen; nunca detienen el análisis.'],
       title: 'Implementar el parser del formato combinado (nginx y Apache)',
       why: 'Es el formato por defecto de los dos servidores web más usados. También fija el contrato que cumplirán todos los parsers, así que cuida la firma: el de JSON y la detección automática se apoyan en ella.',
       design: [
@@ -127,7 +122,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
     },
     {
       id: 'json-deteccion',
-      was: ['Parser de JSON por líneas y detección automática del formato'],
       title: 'Implementar el parser JSON Lines y la detección de formato',
       why: 'Los despliegues modernos escriben logs en JSON, y muchos llegan envueltos en una cabecera de syslog. Quien usa la herramienta no debería tener que saber cuál tiene. Con esto queda cerrada la entrada: lo que sigue solo ve Entry.',
       design: [
@@ -153,7 +147,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
     },
     {
       id: 'agregacion',
-      was: ['Agregar por ruta: peticiones, tasa de errores y p50/p95', 'Agrupa los identificadores: `/users/42` pasa a `/users/:id`.'],
       title: 'Implementar la agregación por ruta con percentiles exactos',
       why: 'Aquí está el valor de la herramienta: convertir millones de líneas en diez filas que dicen qué ruta va mal. También es donde la memoria se dispara si se guarda de más, así que la estructura de datos importa.',
       design: [
@@ -179,7 +172,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
     },
     {
       id: 'cli',
-      was: ['Filtros `--since`, `--status` y `--top`, y salida `--json`'],
       title: 'Implementar la CLI: filtros, informe de texto y JSON',
       why: 'Hasta ahora hay piezas sueltas; este ticket las conecta: leer, parsear, filtrar, agregar e informar. El objetivo es que cli.py sea solo ese cableado. Si empieza a tener lógica de negocio, está en el sitio equivocado.',
       design: [
@@ -205,7 +197,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
     },
     {
       id: 'salida',
-      was: ['Códigos de salida útiles', '0 correcto, 1 archivo ilegible, 2 argumentos. Los errores van a stderr.'],
       title: 'Definir los códigos de salida y el manejo de señales',
       why: 'Una CLI vive en scripts, tuberías y cron, y ahí el código de salida es la interfaz. Quien la use con | head o la pare con Ctrl+C no tiene que ver una traza de Python. Esto es lo que separa un script de una herramienta.',
       design: [
@@ -232,7 +223,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
   testing: [
     {
       id: 'tests-parsers',
-      was: ['Tests parametrizados de los dos parsers', 'Incluye líneas cortadas, IPv6, comillas escapadas y UTF-8 inválido.'],
       title: 'Completar los tests parametrizados de los parsers',
       why: 'Ya tienes un test por caso feliz. Ahora toca la entrada hostil: un log lo escriben, en parte, desconocidos desde internet. Estos tests son la red que te permitirá tocar la expresión regular sin miedo en el ticket de rendimiento.',
       design: [
@@ -255,7 +245,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
     },
     {
       id: 'tests-percentiles',
-      was: ['Comparar p50/p95 con `statistics.quantiles` sobre datos conocidos'],
       title: 'Verificar los percentiles contra una referencia independiente',
       why: 'Un percentil mal calculado no falla: da un número creíble, y alguien tomará una decisión con él. La forma barata de fiarse es comparar tu versión rápida con una lenta y evidente.',
       design: [
@@ -276,7 +265,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
     },
     {
       id: 'rendimiento',
-      was: ['Perfilar con py-spy y mejorar el punto más caro', 'Anota en el README los MB/s antes y después.'],
       title: 'Perfilar y acelerar el punto más caro',
       why: 'Ya es correcto y hay tests que lo vigilan: ahora sí se puede optimizar. El objetivo no es solo ir más rápido, es practicar el ciclo completo: medir, formular una hipótesis, cambiar una sola cosa y volver a medir.',
       design: [
@@ -303,7 +291,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
   delivery: [
     {
       id: 'ci',
-      was: ['CI con Python 3.13, 3.14 y 3.15'],
       title: 'Completar el CI con la prueba del paquete instalado',
       why: 'El CI ya pasa los tests en tres versiones de Python, pero lo hace dentro del repositorio. El usuario instalará un wheel. Hay una familia de fallos (módulos que no se empaquetan, entrada mal declarada) que solo aparece ahí.',
       design: [
@@ -325,7 +312,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
     },
     {
       id: 'readme',
-      was: ['README con instalación (`uv tool install`), ejemplos y límites'],
       title: 'Escribir el README orientado a quien lo va a usar',
       why: 'Es lo primero, y a menudo lo único, que verá quien evalúe el proyecto. En un minuto tiene que quedar claro qué hace, cómo se prueba y qué decisiones hay detrás.',
       design: [
@@ -349,7 +335,6 @@ export const LOGSCOPE_TASKS: RoadmapProject['tasks'] = {
     },
     {
       id: 'version',
-      was: ['Publicar la v0.1.0 con su changelog'],
       title: 'Publicar la versión 0.1.0',
       why: 'Cerrar una versión obliga a decidir que algo está terminado, y deja un punto fijo que otra persona puede instalar y citar. Desde aquí, el JSON y los códigos de salida son un compromiso: cambiarlos rompe scripts ajenos.',
       design: [

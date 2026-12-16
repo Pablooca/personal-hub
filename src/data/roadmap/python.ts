@@ -1,4 +1,6 @@
 import { LOGSCOPE_TASKS } from './logscope.ts'
+import { PRICEWATCH_TASKS } from './pricewatch.ts'
+import { VECSEARCH_TASKS } from './vecsearch.ts'
 import type { RoadmapProject } from './types.ts'
 
 export const PYTHON_PROJECTS: RoadmapProject[] = [
@@ -62,34 +64,7 @@ export const PYTHON_PROJECTS: RoadmapProject[] = [
       ['testing', 'Testcontainers'],
       ['production', 'Errores y resiliencia'],
     ],
-    tasks: {
-      setup: [
-        ['Crear el repositorio y levantarlo con `make up`'],
-        ['Elegir dos APIs públicas y leer sus condiciones', 'Respeta sus límites de uso y guarda las claves en `.env`.'],
-        ['ADR: por qué la cola vive en PostgreSQL'],
-        ['Diseñar las tablas `products`, `prices`, `rules` y `jobs`', 'Precios en `numeric` y con moneda. Clave única `(product_id, observed_at)`.'],
-      ],
-      core: [
-        ['CRUD de productos y reglas, con paginación por clave'],
-        ['Interfaz `PriceProvider` y dos adaptadores', 'Errores propios: pasajero, definitivo y límite alcanzado.'],
-        ['Worker que reserva trabajos con `SKIP LOCKED`', 'Con plazo: si el proceso muere, otro retoma el trabajo.'],
-        ['Consultas en paralelo con límite por proveedor y reintentos'],
-        ['Motor de reglas como funciones puras'],
-        ['Avisos por webhook, sin repetir el mismo', 'Clave única por regla y precio que la disparó.'],
-        ['Parada ordenada al recibir SIGTERM'],
-      ],
-      testing: [
-        ['Tests de las reglas sin base de datos'],
-        ['Proveedores contra un servidor HTTP local', 'Cubre 200, 429 con `Retry-After`, 500, tiempo agotado y JSON inesperado.'],
-        ['Dos workers a la vez sobre 1000 trabajos', 'Cada trabajo se completa una sola vez.'],
-        ['Matar un worker a mitad y comprobar que otro termina su trabajo'],
-      ],
-      delivery: [
-        ['Worker como servicio de Compose, con la misma imagen'],
-        ['Logs en JSON con el identificador del trabajo y endpoint de métricas'],
-        ['README con diagrama, decisiones y cómo añadir un proveedor'],
-      ],
-    },
+    tasks: PRICEWATCH_TASKS,
     done: [
       '`docker compose up` lo deja funcionando desde cero',
       'Con un proveedor caído, el otro sigue y los trabajos se recuperan solos',
@@ -97,6 +72,7 @@ export const PYTHON_PROJECTS: RoadmapProject[] = [
       'Checklist de Production Readiness completa hasta «Datos»',
       'CI en verde con Testcontainers y cobertura del 85 %',
     ],
+    previous: ['u9kqxt', '1wfh6bx'],
   },
   {
     id: 'vecsearch',
@@ -123,43 +99,14 @@ export const PYTHON_PROJECTS: RoadmapProject[] = [
       ['c', 'OpenMP: SIMD, tareas y rendimiento'],
       ['testing', 'CUDA: Nsight Systems y Nsight Compute'],
     ],
-    tasks: {
-      setup: [
-        ['Crear el repositorio y pasar `make check` y `make native`'],
-        ['Implementación de referencia en NumPy', 'Lenta y correcta: todo lo demás se compara con ella.'],
-        ['Banco de pruebas reproducible', 'Dimensiones 128 y 768; 10 000, 1 millón y, si cabe, 10 millones de vectores. Semilla fija y mediana de varias vueltas.'],
-        ['ADR: distancia (producto interno y L2), float32 y filas contiguas alineadas'],
-      ],
-      core: [
-        ['Kernel de distancia en C, vectorizado por el compilador', 'Comprueba con `-fopt-info-vec` que vectoriza. Después prueba con intrínsecos.'],
-        ['Top-k con un montículo por hilo y mezcla final'],
-        ['Bloques que quepan en la caché L2 y OpenMP entre consultas'],
-        ['Enlace en Cython sin copias y con el GIL suelto'],
-        ['Índice IVF: k-means, listas y parámetro `nprobe`'],
-        ['Búsqueda exacta en CUDA por lotes, con top-k en la GPU'],
-        ['Datos mayores que la GPU: por trozos con dos streams'],
-        ['Guardar y cargar el índice con `mmap` y número de versión'],
-        ['API `/search` que agrupa peticiones en lotes pequeños'],
-      ],
-      testing: [
-        ['CPU, IVF con todas las listas y GPU dan lo mismo que NumPy', 'Compara distancias con tolerancia; en los empates el índice puede cambiar.'],
-        ['ASan, UBSan y TSan sobre el núcleo'],
-        ['Curva de recall@10 frente a consultas por segundo al variar `nprobe`'],
-        ['Perfil con `perf` en CPU y con Nsight en GPU', 'Guarda capturas y qué cambio provocó cada una.'],
-        ['Comparar con FAISS en el mismo equipo, con honestidad'],
-      ],
-      delivery: [
-        ['Imagen de CPU e imagen con CUDA'],
-        ['CI: CPU completo y compilación de CUDA sin ejecutarla'],
-        ['README con gráficas, equipo usado y cómo repetir las medidas'],
-      ],
-    },
+    tasks: VECSEARCH_TASKS,
     done: [
       'Todos los motores coinciden con la referencia de NumPy',
-      'Al menos 5 veces más rápido que NumPy en CPU con 1 millón de vectores de 128, o explicación medida de por qué no',
-      'IVF con recall@10 de 0,95 o más y la curva publicada',
+      'Con lotes de 64 y top-10 sobre 1 millón de vectores de 128, al menos 3 veces más rápido que NumPy en CPU; con una consulta suelta, medido y explicado',
+      'IVF con recall@10 de 0,95 o más sobre datos agrupados, y la curva publicada',
       'Sanitizers limpios y sin fugas en la GPU',
       'Cualquiera puede repetir las medidas con una orden',
     ],
+    previous: ['hrcsbe', 'frxcud'],
   },
 ]

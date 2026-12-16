@@ -21,8 +21,6 @@ export type Template = 'template-python-hpc' | 'template-java-microservice' | 't
 export interface TaskSpec {
   /** Never changes: it is how a task already created is found again. */
   id: string
-  /** Title and description it had before being a ticket, to recognise the ones created back then. */
-  was?: [title: string, detail?: string]
   title: string
   why: string
   design: string[]
@@ -50,8 +48,7 @@ export interface RoadmapProject {
   patterns: [pattern: string, use: string][]
   /** Sections of the hub to use: sheet id and section title. */
   hub: [sheet: string, section: string][]
-  /** Tickets or, in the projects not rewritten yet, a title and how to do it. */
-  tasks: Record<Phase, (TaskSpec | [title: string, detail?: string])[]>
+  tasks: Record<Phase, TaskSpec[]>
   /** Definition of Done. */
   done: string[]
   /** `textHash` of every earlier description and notes, so they can be updated without stepping on the user's edits. */

@@ -1,4 +1,5 @@
 import type { Project, ProjectTask } from '../../lib/types.ts'
+import { LEGACY } from './legacy.ts'
 import { PHASES, PHASE_LABELS, type RoadmapProject, type TaskSpec } from './types.ts'
 
 /** FNV-1a. Only tells apart "as we wrote it" from "edited by the user"; not for security. */
@@ -64,9 +65,9 @@ export function planSync(p: RoadmapProject, current: Pick<Project, 'description'
   }
   for (const phase of PHASES) {
     for (const spec of p.tasks[phase]) {
-      if (Array.isArray(spec)) continue
       const next = ticket(p, phase, spec)
-      const known = byKey.get(`${p.id}/${spec.id}`)
+      const key = `${p.id}/${spec.id}`
+      const known = byKey.get(key)
       if (known) {
         const m = FOOTER.exec(known.description)!
         const above = known.description.slice(0, m.index).trimEnd()
@@ -77,14 +78,15 @@ export function planSync(p: RoadmapProject, current: Pick<Project, 'description'
         else plan.tasks.push({ id: known.id, patch: { title: next.title, description: next.description + notes } })
         continue
       }
-      const old = spec.was && byTitle.get(plain(`${PHASE_LABELS[phase]}: ${spec.was[0]}`))
+      const was = LEGACY[key]
+      const old = was && byTitle.get(plain(`${PHASE_LABELS[phase]}: ${was[0]}`))
       if (!old) {
         plan.missing++
         continue
       }
       // From before the tickets: what the user had written there is kept as notes.
       const mine = (old.description ?? '').trim()
-      const notes = mine && mine !== plain(spec.was![1] ?? '') ? `\n\n${mine}` : ''
+      const notes = mine && mine !== plain(was[1] ?? '') ? `\n\n${mine}` : ''
       plan.tasks.push({ id: old.id, patch: { title: next.title, description: next.description + notes } })
     }
   }

@@ -1,3 +1,6 @@
+import { LEDGER_TASKS } from './ledger.ts'
+import { BOOKING_TASKS } from './booking.ts'
+import { ORDER_SAGA_TASKS } from './ordersaga.ts'
 import type { RoadmapProject } from './types.ts'
 
 export const JAVA_PROJECTS: RoadmapProject[] = [
@@ -25,38 +28,14 @@ export const JAVA_PROJECTS: RoadmapProject[] = [
       ['patterns', 'Singleton e inyección de dependencias'],
       ['architecture', 'Hacer cumplir las reglas'],
     ],
-    tasks: {
-      setup: [
-        ['Crear el repositorio, quitar Spring y dejar `./mvnw verify` en verde'],
-        ['Documentar el formato del archivo con ejemplos', 'Fecha, concepto y líneas con cuenta e importe. Que se pueda editar a mano.'],
-        ['Reglas de ArchUnit: el dominio no importa `java.nio` ni `java.io`'],
-      ],
-      core: [
-        ['`Money` con `BigDecimal` y moneda', 'Sumar monedas distintas es un error, no una conversión.'],
-        ['`Entry` que solo se puede crear si cuadra a cero'],
-        ['Parser con errores que digan línea y motivo'],
-        ['Comandos `add`, `balance` y `report` como interfaz sellada', 'Con `switch` exhaustivo: el compilador avisa si falta un caso.'],
-        ['Saldos por cuenta y por sus cuentas padre', '`gastos:comida` suma también en `gastos`.'],
-        ['Guardar de forma atómica', 'Archivo temporal en la misma carpeta y `Files.move` con `ATOMIC_MOVE`.'],
-      ],
-      testing: [
-        ['Tests parametrizados de dinero y redondeo'],
-        ['Ida y vuelta: escribir y volver a leer da lo mismo', 'Genera cientos de diarios al azar con semilla fija.'],
-        ['Tests del comando completo con `@TempDir`'],
-        ['Medir un diario de 100 000 asientos con JFR'],
-      ],
-      delivery: [
-        ['Ejecutable con `jlink` o imagen de Docker pequeña'],
-        ['CI con formato, tests, arquitectura y cobertura'],
-        ['README con un tutorial de cinco minutos'],
-      ],
-    },
+    tasks: LEDGER_TASKS,
     done: [
       'Es imposible crear en código un asiento que no cuadre',
       'Nunca se usa `double` para dinero',
       'Un fallo al guardar no corrompe el archivo anterior',
       'Cobertura del 90 % en el dominio y ArchUnit en verde',
     ],
+    previous: ['fym0ai', '194040m'],
   },
   {
     id: 'booking-service',
@@ -67,7 +46,7 @@ export const JAVA_PROJECTS: RoadmapProject[] = [
     template: 'template-java-microservice',
     summary: 'API REST para reservar salas o pistas por franjas, con precios variables, cancelaciones y la garantía de que dos personas no reservan lo mismo.',
     value: 'La concurrencia sobre datos es la pregunta clásica de entrevista. Aquí se resuelve y se demuestra con un test que lanza cientos de peticiones a la vez.',
-    architecture: 'Hexagonal. La regla «sin solapamientos» se comprueba en el dominio para dar un buen mensaje y se **garantiza** en PostgreSQL con una restricción de exclusión.',
+    architecture: 'Hexagonal. La regla «sin solapamientos» se protege en dos capas: la transacción bloquea la fila del recurso, y una restricción de exclusión en PostgreSQL la **garantiza** aunque alguien se salte el bloqueo.',
     patterns: [
       ['Repository', 'reservas y recursos, con `JdbcClient`'],
       ['Strategy', 'precio por franja, por antigüedad del cliente o promoción'],
@@ -84,35 +63,7 @@ export const JAVA_PROJECTS: RoadmapProject[] = [
       ['java', 'Hilos virtuales'],
       ['testing', 'Testcontainers'],
     ],
-    tasks: {
-      setup: [
-        ['Crear el repositorio, cambiar el paquete y pasar `./mvnw verify`'],
-        ['Modelar `Resource`, `TimeSlot`, `Booking` y sus transiciones', 'Intervalos semiabiertos: termina a las 11 y otra empieza a las 11.'],
-        ['ADR: dónde se garantiza que no hay solapamientos', 'Compara bloqueo pesimista, aislamiento serializable y restricción de exclusión.'],
-        ['Migración con `EXCLUDE USING gist` sobre recurso y `tstzrange`', 'Necesita la extensión `btree_gist`. Las canceladas no cuentan.'],
-      ],
-      core: [
-        ['Crear, consultar y cancelar reservas'],
-        ['Traducir la violación de exclusión a un 409 claro'],
-        ['Consultar huecos libres de un día', 'Cuidado con los cambios de hora: cada recurso tiene su zona.'],
-        ['Precios con estrategias combinables'],
-        ['`Idempotency-Key` al crear'],
-        ['Autenticación con JWT y permisos por dueño'],
-        ['Aviso por correo tras confirmar la transacción'],
-      ],
-      testing: [
-        ['Dominio y casos de uso sin Spring'],
-        ['200 peticiones simultáneas a la misma franja', 'Exactamente una reserva y 199 respuestas 409.'],
-        ['Repetir la misma petición con la misma clave da la misma respuesta'],
-        ['Nadie puede ver ni cancelar reservas ajenas'],
-        ['Prueba de carga con k6 y `EXPLAIN` de las consultas lentas'],
-      ],
-      delivery: [
-        ['Compose con la aplicación, la base y un servidor de correo de prueba'],
-        ['Documentación OpenAPI con ejemplos'],
-        ['README con el problema de concurrencia y cómo se demuestra'],
-      ],
-    },
+    tasks: BOOKING_TASKS,
     done: [
       'El test de concurrencia pasa 50 veces seguidas',
       'Todos los errores siguen RFC 9457 y no filtran detalles',
@@ -120,6 +71,7 @@ export const JAVA_PROJECTS: RoadmapProject[] = [
       'p95 por debajo de 100 ms con 100 usuarios simultáneos en local',
       'Checklist de Revisión de PR aplicada a cada cambio',
     ],
+    previous: ['1xynfag', 'einc6v'],
   },
   {
     id: 'order-saga',
@@ -148,43 +100,14 @@ export const JAVA_PROJECTS: RoadmapProject[] = [
       ['production', 'Observabilidad'],
       ['actions', 'Construir y publicar una imagen'],
     ],
-    tasks: {
-      setup: [
-        ['Crear el repositorio con tres módulos y un `pom.xml` padre'],
-        ['Compose con Kafka en modo KRaft y una base por servicio'],
-        ['Definir los eventos y su versión', 'Identificador, tipo, versión, pedido, fecha y datos. Solo se añaden campos opcionales.'],
-        ['ADR: saga orquestada frente a coreografiada'],
-        ['Dibujar la máquina de estados con todos los fallos', 'Pago rechazado, sin existencias, tiempo agotado y cancelación tardía.'],
-      ],
-      core: [
-        ['Servicio de pedidos con la saga guardada en la base'],
-        ['Outbox y publicador en los tres servicios', 'Clave del mensaje = pedido: conserva el orden dentro de cada pedido.'],
-        ['Inventario: reservar, confirmar y liberar existencias'],
-        ['Pagos: cobrar y devolver, con clave de idempotencia'],
-        ['Consumidores idempotentes y cola de descartes'],
-        ['Tiempos máximos de la saga', 'Un trabajo periódico compensa los pedidos atascados.'],
-        ['Trazas que cruzan los tres servicios', 'Propaga el contexto en las cabeceras de Kafka y guárdalo en el outbox.'],
-      ],
-      testing: [
-        ['Máquina de estados: cada transición válida e inválida'],
-        ['Cada servicio con Kafka y PostgreSQL en Testcontainers'],
-        ['Enviar eventos repetidos y desordenados', 'El resultado final no cambia.'],
-        ['Matar servicios y Kafka durante una carga de pedidos', 'Al recuperarse, ningún pedido queda a medias y el inventario cuadra.'],
-        ['Contratos: cada servicio valida los eventos que consume'],
-      ],
-      delivery: [
-        ['Panel con pedidos por estado, retraso de consumidores y errores'],
-        ['CI que solo construye lo que cambia y publica imágenes'],
-        ['Guía de operación: reprocesar la cola de descartes y pedidos atascados'],
-        ['README con diagrama, demo de caída y límites conocidos'],
-      ],
-    },
+    tasks: ORDER_SAGA_TASKS,
     done: [
       'Tras el test de caídas: cobrado = entregado, y existencias cuadradas',
-      'Ningún evento se pierde al matar un servicio en cualquier punto',
+      'Ningún mensaje se pierde al matar un servicio en cualquier punto',
       'Una traza enseña la compra completa en los tres servicios',
       'Todo arranca con una orden y la demo de caída está guionizada',
       'Checklist de Production Readiness completa, o con excepciones justificadas',
     ],
+    previous: ['10wkvtm', '1trg2es'],
   },
 ]
