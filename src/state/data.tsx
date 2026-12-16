@@ -15,7 +15,8 @@ interface DataApi {
   source: Repository['kind']
   create<K extends TableName>(table: K, row: NewRow<K>): Promise<Tables[K] | null>
   createMany<K extends TableName>(table: K, rows: NewRow<K>[]): Promise<Tables[K][] | null>
-  update<K extends TableName>(table: K, id: string, patch: Partial<Tables[K]>): Promise<void>
+  /** False if it couldn't be saved (the user has already been told). */
+  update<K extends TableName>(table: K, id: string, patch: Partial<Tables[K]>): Promise<boolean>
   /** Deletes and offers to undo it for a few seconds (pass `silent` to skip the message). */
   remove(table: TableName, id: string, opts?: { silent?: boolean }): Promise<void>
   removeMany(table: TableName, ids: string[], opts?: { silent?: boolean }): Promise<void>
@@ -205,16 +206,18 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
   const update = useCallback<DataApi['update']>(
     async (table, id, patch) => {
       const prev = (dataRef.current[table] as { id: string }[]).find((r) => r.id === id)
-      if (!prev) return
+      if (!prev) return false
       const optimistic = { ...prev, ...patch, ...(table === 'projects' ? { updated_at: new Date().toISOString() } : {}) }
       const swap = (row: object) =>
         setData((d) => ({ ...d, [table]: (d[table] as { id: string }[]).map((r) => (r.id === id ? row : r)) }))
       swap(optimistic)
       try {
         swap(await repo.update(table, id, patch))
+        return true
       } catch (e) {
         swap(prev)
         toast('error', `No se ha podido actualizar: ${errMsg(e)}`)
+        return false
       }
     },
     [repo, toast],

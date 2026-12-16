@@ -3,6 +3,7 @@ import type { NewRow } from '../../lib/types.ts'
 import { C_PROJECTS } from './c.ts'
 import { JAVA_PROJECTS } from './java.ts'
 import { PYTHON_PROJECTS } from './python.ts'
+import { plain, ticket } from './sync.ts'
 import { PHASES, PHASE_LABELS, type RoadmapProject } from './types.ts'
 
 export { LEVELS, PHASES, PHASE_LABELS, type RoadmapProject } from './types.ts'
@@ -30,9 +31,6 @@ export const SHEET_TITLES: Record<string, string> = {
   kickoff: 'Project Kickoff',
   production: 'Production Readiness',
 }
-
-/** Titles and descriptions are shown as plain text in the app. */
-const plain = (s: string) => s.replace(/`|\*\*/g, '')
 
 /** The technical notes of the project: everything that isn't a task, in Markdown. */
 export function projectNotes(p: RoadmapProject): string {
@@ -78,4 +76,9 @@ export function projectRow(p: RoadmapProject): NewRow<'projects'> {
 
 /** One task per step, in order, with the phase in front of the title. */
 export const projectTasks = (p: RoadmapProject, projectId: string): NewRow<'project_tasks'>[] =>
-  PHASES.flatMap((phase) => p.tasks[phase].map(([title, detail]) => newTask(plain(`${PHASE_LABELS[phase]}: ${title}`), { projectId }, 'todo', null, { description: plain(detail ?? '') })))
+  PHASES.flatMap((phase) =>
+    p.tasks[phase].map((t) => {
+      const { title, description } = Array.isArray(t) ? { title: plain(`${PHASE_LABELS[phase]}: ${t[0]}`), description: plain(t[1] ?? '') } : ticket(p, phase, t)
+      return newTask(title, { projectId }, 'todo', null, { description })
+    }),
+  )

@@ -1,17 +1,61 @@
-import { useState } from 'react'
-import { Check, FolderOpen, Plus } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Check, FolderOpen, Plus, RefreshCw } from 'lucide-react'
 import { Badge, Button, Modal } from '../../components/ui'
 import { LEVELS, PHASES, PHASE_LABELS, ROADMAP, projectRow, projectTasks, type RoadmapProject } from '../../data/roadmap'
+import { planSync } from '../../data/roadmap/sync'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 
 /** Nine practice projects (three levels × Python, Java and C), created here as ordinary projects with their tasks. */
 export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string) => void }) {
-  const { data, create, createMany, remove } = useData()
+  const { data, create, createMany, remove, update } = useData()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const existing = (p: RoadmapProject) => data.projects.find((x) => x.title === p.title)
   const pending = ROADMAP.filter((p) => !existing(p))
+
+  const plans = useMemo(
+    () =>
+      ROADMAP.flatMap((p) => {
+        const project = data.projects.find((x) => x.title === p.title)
+        return project ? [{ project, plan: planSync(p, project, projectRow(p), data.project_tasks.filter((t) => t.project_id === project.id)) }] : []
+      }),
+    [data.projects, data.project_tasks],
+  )
+  const sum = (f: (x: (typeof plans)[number]) => number) => plans.reduce((n, x) => n + f(x), 0)
+  const outdated = sum(({ plan }) => plan.tasks.length + Object.keys(plan.project).length)
+  const untouched = [
+    [sum(({ plan }) => plan.edited), 'con cambios tuyos'],
+    [sum(({ plan }) => plan.missing), 'sin localizar (renombradas o borradas)'],
+  ].flatMap(([n, text]) => (n ? [`${n} ${text}`] : []))
+
+  /** Only titles, descriptions and notes. Keeps what there was, so that it can be undone. */
+  async function sync() {
+    setBusy(true)
+    const before: (() => Promise<boolean>)[] = []
+    let ok = true
+    for (const { project, plan } of plans) {
+      for (const { id, patch } of plan.tasks) {
+        const old = data.project_tasks.find((t) => t.id === id)!
+        ok = ok && (await update('project_tasks', id, patch))
+        if (!ok) break
+        before.push(() => update('project_tasks', id, { title: old.title, description: old.description }))
+      }
+      if (ok && Object.keys(plan.project).length) {
+        ok = await update('projects', project.id, plan.project)
+        if (ok) before.push(() => update('projects', project.id, { description: project.description, notes: project.notes }))
+      }
+      if (!ok) break
+    }
+    setBusy(false)
+    if (!before.length) return
+    toast('success', ok ? 'Descripciones sincronizadas' : 'Sincronización a medias: vuelve a pulsar para seguir', {
+      label: 'Deshacer',
+      onClick: () => void (async () => {
+        for (const undo of before) if (!(await undo())) return
+      })(),
+    })
+  }
 
   async function add(projects: RoadmapProject[]) {
     setBusy(true)
@@ -34,10 +78,23 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
     <Modal open full onClose={onClose} title="Roadmap: 9 proyectos prácticos">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted">Cada uno se crea en «Pendiente» con su descripción, notas técnicas, criterios de aceptación y subtareas por fases.</p>
-        <Button variant="primary" disabled={busy || pending.length === 0} onClick={() => void add(pending)}>
-          {pending.length === 0 ? <Check className="size-4" /> : <Plus className="size-4" />}
-          {busy ? 'Añadiendo…' : pending.length === 0 ? 'Todos añadidos' : pending.length === ROADMAP.length ? 'Añadir los 9' : `Añadir los ${pending.length} que faltan`}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {outdated > 0 && (
+            <Button disabled={busy} onClick={() => void sync()}>
+              <RefreshCw className="size-4" /> Sincronizar descripciones
+            </Button>
+          )}
+          <Button variant="primary" disabled={busy || pending.length === 0} onClick={() => void add(pending)}>
+            {pending.length === 0 ? <Check className="size-4" /> : <Plus className="size-4" />}
+            {busy ? 'Guardando…' : pending.length === 0 ? 'Todos añadidos' : pending.length === ROADMAP.length ? 'Añadir los 9' : `Añadir los ${pending.length} que faltan`}
+          </Button>
+        </div>
+        {(outdated > 0 || sum(({ plan }) => plan.edited) > 0) && (
+          <p className="w-full text-xs text-muted">
+            {outdated > 0 && 'Hay descripciones nuevas para proyectos que ya tienes. Sincronizar solo cambia títulos, descripciones y notas: no toca estados ni fechas. '}
+            {untouched.length > 0 && `No se tocan: ${untouched.join(' y ')}.`}
+          </p>
+        )}
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {LEVELS.flatMap((level) => ROADMAP.filter((p) => p.level === level)).map((p) => {

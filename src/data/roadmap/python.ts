@@ -1,3 +1,4 @@
+import { LOGSCOPE_TASKS } from './logscope.ts'
 import type { RoadmapProject } from './types.ts'
 
 export const PYTHON_PROJECTS: RoadmapProject[] = [
@@ -8,13 +9,14 @@ export const PYTHON_PROJECTS: RoadmapProject[] = [
     level: 'Básico',
     stack: ['Python 3.14', 'uv', 'argparse', 'pytest', 'ruff', 'mypy'],
     template: 'template-python-hpc',
-    templateNote: 'Es Python puro: borra `native/`, `CMakeLists.txt`, `CMakePresets.json` y `_core.*`, y cambia el build a `uv_build` (ficha Build, «pyproject.toml completo»).',
-    summary: 'CLI que lee logs de acceso (formato combinado de nginx y JSON, también en .gz) y resume tráfico, errores y latencia p50/p95 por ruta.',
+    templateNote: 'Es Python puro: borra el código nativo, CMake y Docker, y cambia el build a `uv_build` (ficha Build, «pyproject.toml completo»).',
+    summary: 'CLI que lee logs de acceso (combinado de nginx y Apache, JSON por líneas y ambos con cabecera de syslog; también en .gz o por stdin) y resume tráfico, errores y latencia p50/p95 por ruta.',
     value: 'Demuestra lo que se mira primero en una prueba técnica: código tipado, memoria constante con archivos grandes, errores bien tratados y tests que sirven.',
-    architecture: 'Capas sencillas: `parsers.py` (línea a registro), `stats.py` (agregación pura), `report.py` (texto y JSON) y `cli.py`. Solo `cli.py` toca archivos y la salida.',
+    architecture: 'Tubería de capas: `reader.py` (bytes a líneas) > `parsers.py` (línea a `Entry`) > `stats.py` (agregación) > `report.py` (texto y JSON). `cli.py` las conecta y decide mensajes y códigos de salida. Parsers, estadísticas e informes son funciones puras.',
     patterns: [
       ['Strategy', 'un parser por formato de log, con la misma firma'],
       ['Factory', 'detectar el formato con las primeras líneas y devolver su parser'],
+      ['Decorator', 'quitar la cabecera de syslog y pasar el resto a otro parser'],
     ],
     hub: [
       ['python', 'Iteradores, generadores y decoradores'],
@@ -23,37 +25,16 @@ export const PYTHON_PROJECTS: RoadmapProject[] = [
       ['patterns', 'Strategy'],
       ['kickoff', 'Repositorio el día 1'],
     ],
-    tasks: {
-      setup: [
-        ['Crear el repositorio desde la plantilla y dejarlo en Python puro', '`make check` en verde antes de seguir.'],
-        ['Definir el registro `Entry` y la salida esperada', 'Dataclass inmutable: fecha con zona, método, ruta, estado, bytes y latencia opcional. Escribe a mano un informe de ejemplo.'],
-        ['Generar un log sintético de 1 GB con un script', 'Con semilla fija. No lo subas a git.'],
-      ],
-      core: [
-        ['Leer en streaming desde archivo, .gz y stdin', 'Generador: la memoria no depende del tamaño del archivo.'],
-        ['Parser del formato combinado de nginx', 'Las líneas que no encajan se cuentan y se siguen; nunca detienen el análisis.'],
-        ['Parser de JSON por líneas y detección automática del formato'],
-        ['Agregar por ruta: peticiones, tasa de errores y p50/p95', 'Agrupa los identificadores: `/users/42` pasa a `/users/:id`.'],
-        ['Filtros `--since`, `--status` y `--top`, y salida `--json`'],
-        ['Códigos de salida útiles', '0 correcto, 1 archivo ilegible, 2 argumentos. Los errores van a stderr.'],
-      ],
-      testing: [
-        ['Tests parametrizados de los dos parsers', 'Incluye líneas cortadas, IPv6, comillas escapadas y UTF-8 inválido.'],
-        ['Comparar p50/p95 con `statistics.quantiles` sobre datos conocidos'],
-        ['Perfilar con py-spy y mejorar el punto más caro', 'Anota en el README los MB/s antes y después.'],
-      ],
-      delivery: [
-        ['CI con Python 3.13, 3.14 y 3.15'],
-        ['README con instalación (`uv tool install`), ejemplos y límites'],
-        ['Publicar la v0.1.0 con su changelog'],
-      ],
-    },
+    tasks: LOGSCOPE_TASKS,
     done: [
       'Procesa 1 GB con menos de 100 MB de memoria',
       'Una línea corrupta nunca detiene el análisis y se informa de cuántas hubo',
-      'mypy estricto y ruff sin avisos; cobertura del 90 % en parsers y estadísticas',
+      'mypy estricto y ruff sin avisos; cobertura del 90 %',
+      'Percentiles idénticos a los de una referencia independiente',
+      'Funciona en tuberías: códigos de salida documentados y sin trazas con `| head` o Ctrl+C',
       'Se instala y se usa siguiendo solo el README',
     ],
+    previous: ['erfnc4', '1sonrf0'],
   },
   {
     id: 'pricewatch',

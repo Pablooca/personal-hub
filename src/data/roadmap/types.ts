@@ -14,6 +14,22 @@ export const PHASE_LABELS: Record<Phase, string> = {
 
 export type Template = 'template-python-hpc' | 'template-java-microservice' | 'template-data-fullstack'
 
+/**
+ * A task written as a refined ticket. All the text is plain (the app shows it in a text box), and
+ * explains what to build and why without giving the code.
+ */
+export interface TaskSpec {
+  /** Never changes: it is how a task already created is found again. */
+  id: string
+  /** Title and description it had before being a ticket, to recognise the ones created back then. */
+  was?: [title: string, detail?: string]
+  title: string
+  why: string
+  design: string[]
+  gotchas: string[]
+  check: string[]
+}
+
 /** A practice project, ready to be created in "Proyectos" with its tasks. */
 export interface RoadmapProject {
   /** Also the suggested repository name. */
@@ -34,8 +50,10 @@ export interface RoadmapProject {
   patterns: [pattern: string, use: string][]
   /** Sections of the hub to use: sheet id and section title. */
   hub: [sheet: string, section: string][]
-  /** Task title and, optionally, how to do it. */
-  tasks: Record<Phase, [title: string, detail?: string][]>
+  /** Tickets or, in the projects not rewritten yet, a title and how to do it. */
+  tasks: Record<Phase, (TaskSpec | [title: string, detail?: string])[]>
   /** Definition of Done. */
   done: string[]
+  /** `textHash` of every earlier description and notes, so they can be updated without stepping on the user's edits. */
+  previous?: string[]
 }
