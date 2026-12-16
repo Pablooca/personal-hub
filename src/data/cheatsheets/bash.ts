@@ -3,6 +3,7 @@ import type { CheatSheet } from './types.ts'
 
 export const BASH: CheatSheet = {
   id: 'bash',
+  pillar: 'reference',
   name: 'Bash',
   version: '5.3',
   refs: [

@@ -3,6 +3,7 @@ import type { CheatSheet } from './types.ts'
 
 export const PYTHON: CheatSheet = {
   id: 'python',
+  pillar: 'reference',
   name: 'Python',
   version: '3.15',
   refs: [

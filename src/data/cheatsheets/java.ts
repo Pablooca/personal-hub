@@ -3,6 +3,7 @@ import type { CheatSheet } from './types.ts'
 
 export const JAVA: CheatSheet = {
   id: 'java',
+  pillar: 'reference',
   name: 'Java',
   version: '27 (LTS: 25)',
   refs: [

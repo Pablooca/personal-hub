@@ -1,12 +1,13 @@
 /**
  * The small Markdown subset the cheat sheets are written in:
- * "## section", "### subsection", paragraphs, "- " lists, "| tables |" and fenced code.
+ * "## section", "### subsection", paragraphs, "- " lists, "- [ ]" checklists, "| tables |" and fenced code.
  * Inline `code` and **bold** are split by `inline`.
  */
 export type Block =
   | { type: 'heading'; text: string }
   | { type: 'paragraph'; text: string }
   | { type: 'list'; items: string[] }
+  | { type: 'check'; items: string[] }
   | { type: 'table'; head: string[]; rows: string[][] }
   | { type: 'code'; lang: string; code: string }
 
@@ -37,11 +38,12 @@ export function parseSheet(source: string): Section[] {
   const lines = source.replace(/\r\n/g, '\n').split('\n')
   let paragraph: string[] = []
   let items: string[] = []
+  let listType: 'list' | 'check' = 'list'
 
   const push = (block: Block) => sections[sections.length - 1]?.blocks.push(block)
   const flush = () => {
     if (paragraph.length) push({ type: 'paragraph', text: paragraph.join(' ') })
-    if (items.length) push({ type: 'list', items })
+    if (items.length) push({ type: listType, items })
     paragraph = []
     items = []
   }
@@ -68,8 +70,10 @@ export function parseSheet(source: string): Section[] {
       const [head, , ...body] = rows // the second row is the "---" separator
       push({ type: 'table', head, rows: body })
     } else if (line.startsWith('- ')) {
-      if (paragraph.length) flush()
-      items.push(line.slice(2).trim())
+      const check = line.startsWith('- [ ] ')
+      if (paragraph.length || (items.length && check !== (listType === 'check'))) flush()
+      listType = check ? 'check' : 'list'
+      items.push(line.slice(check ? 6 : 2).trim())
     } else if (!line.trim()) {
       flush()
     } else if (items.length) {
@@ -103,6 +107,8 @@ const COMMENT: Record<string, RegExp> = {
   c: /(^|\s)\/\/ /,
   java: /(^|\s)\/\/ /,
   cuda: /(^|\s)\/\/ /,
+  cpp: /(^|\s)\/\/ /,
+  kotlin: /(^|\s)\/\/ /,
 }
 const HASH = /(^|\s)#!? /
 

@@ -1,7 +1,7 @@
 /** Cheat sheets as an A4 PDF with selectable text (jsPDF is loaded only when exporting). */
 import type { jsPDF } from 'jspdf'
 import { inline, parseSheet, splitComment, type Block, type Span } from '../data/cheatsheets/parse.ts'
-import type { CheatSheet } from '../data/cheatsheets/types.ts'
+import { PILLAR_LABELS, type CheatSheet } from '../data/cheatsheets/types.ts'
 
 /** The built-in jsPDF fonts only cover Latin-1. */
 const latin = (s: string) =>
@@ -75,7 +75,9 @@ class Writer {
           while (part.length > 1 && this.doc.getTextWidth(part) > width) part = part.slice(0, -1)
           rest = rest.slice(part.length)
           const w = this.doc.getTextWidth(part)
-          if (x > 0 && x + space + w > width) {
+          // Punctuation stays next to the code or bold text it follows.
+          const glued = space === 0 && /^[.,;:)»?!]+$/.test(part)
+          if (x > 0 && !glued && x + space + w > width) {
             lines.push([])
             x = 0
           }
@@ -199,6 +201,15 @@ class Writer {
       this.y += 1.5
       this.room(22)
       this.text(b.text, 11, { bold: true })
+    } else if (b.type === 'check') {
+      for (const item of b.items) {
+        this.room(5.5)
+        this.doc.setDrawColor(...MUTED)
+        this.doc.setLineWidth(0.25)
+        this.doc.rect(M + 0.5, this.y + 1.1, 3, 3)
+        this.text(item, 10, { indent: 6 })
+        this.y += 1
+      }
     } else if (b.type === 'list') {
       for (const item of b.items) {
         this.room(5)
@@ -217,10 +228,11 @@ function writeSheet(w: Writer, sheet: CheatSheet) {
   const { doc } = w
   const first = doc.getNumberOfPages()
   const sections = parseSheet(sheet.source)
-  doc.outline.add(null, sheet.name, { pageNumber: first })
+  const title = sheet.title ?? sheet.name
+  doc.outline.add(null, title, { pageNumber: first })
 
-  w.text(sheet.name, 26, { bold: true })
-  w.text(`Versión ${sheet.version}`, 11, { color: MUTED })
+  w.text(title, 26, { bold: true })
+  w.text(sheet.version ? `Versión ${sheet.version}` : PILLAR_LABELS[sheet.pillar], 11, { color: MUTED })
   w.y += 3
   doc.setDrawColor(...ACCENT)
   doc.setLineWidth(0.8)
@@ -275,7 +287,7 @@ function writeSheet(w: Writer, sheet: CheatSheet) {
   for (let p = first; p <= end; p++) {
     doc.setPage(p)
     w.font('text', 8, MUTED)
-    doc.text(`${sheet.name} - Cheat Sheet`, M, 290)
+    doc.text(latin(`${title} - Cheat Sheets`), M, 290)
     doc.text(String(p), M + W, 290, { align: 'right' })
   }
   doc.setPage(end)
@@ -285,7 +297,7 @@ function writeSheet(w: Writer, sheet: CheatSheet) {
 export async function buildCheatsheetPdf(sheets: CheatSheet[]): Promise<jsPDF> {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
-  doc.setProperties({ title: sheets.length === 1 ? `${sheets[0].name} - Cheat Sheet` : 'Cheat Sheets' })
+  doc.setProperties({ title: sheets.length === 1 ? `${sheets[0].title ?? sheets[0].name} - Cheat Sheets` : 'Cheat Sheets' })
   const w = new Writer(doc)
   sheets.forEach((sheet, i) => {
     if (i > 0) w.newPage()

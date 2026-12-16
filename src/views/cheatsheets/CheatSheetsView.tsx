@@ -1,11 +1,14 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Check, Copy, ExternalLink, FileDown, Search } from 'lucide-react'
 import { PageHeader } from '../../components/Shell'
-import { Button, Card, Empty, Segmented } from '../../components/ui'
-import { CHEATSHEETS, inline, parseSheet, splitComment, type Block, type CheatSheet } from '../../data/cheatsheets'
+import { Button, Card, Empty, Segmented, cx } from '../../components/ui'
+import { CHEATSHEETS, PILLARS, PILLAR_LABELS, inline, parseSheet, splitComment, type Block, type CheatSheet, type Pillar } from '../../data/cheatsheets'
 import { cheatsheetPdf } from '../../lib/cheatsheetPdf'
+import { CheckItems, ChecklistBar, ChecklistProvider } from './Checklist'
 
 const KEY = 'ph-cheatsheet'
+const DETAIL_KEY = 'ph-cheatsheet-detail'
+const MAX_ELSEWHERE = 12
 
 function readLanguage() {
   try {
@@ -21,25 +24,57 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').to
 
 function blockText(b: Block) {
   if (b.type === 'code') return b.code
-  if (b.type === 'list') return b.items.join(' ')
+  if (b.type === 'list' || b.type === 'check') return b.items.join(' ')
   if (b.type === 'table') return [b.head, ...b.rows].flat().join(' ')
   return b.text
+}
+
+/** Every section of every sheet with its searchable text. Built once, on the first search. */
+let searchIndex: { sheet: CheatSheet; id: string; title: string; text: string }[] | null = null
+const allSections = () =>
+  (searchIndex ??= CHEATSHEETS.flatMap((sheet) =>
+    parseSheet(sheet.source).map((s) => ({ sheet, id: s.id, title: s.title, text: fold(`${s.title}\n${s.blocks.map(blockText).join('\n')}`) })),
+  ))
+
+/** The quick view keeps code and tables only; a section with neither stays whole. */
+function quick(blocks: Block[]) {
+  const kept = blocks.filter((b) => b.type === 'code' || b.type === 'table' || b.type === 'heading')
+  return kept.length ? kept : blocks
 }
 
 export function CheatSheetsView() {
   const [language, setLanguage] = useState(readLanguage)
   const [query, setQuery] = useState('')
+  const [detail, setDetail] = useState<'quick' | 'full'>(() => {
+    try {
+      return localStorage.getItem(DETAIL_KEY) === 'full' ? 'full' : 'quick'
+    } catch {
+      return 'quick'
+    }
+  })
   const [exporting, setExporting] = useState<'one' | 'all' | null>(null)
   const [failed, setFailed] = useState(false)
   const sheet = CHEATSHEETS.find((s) => s.id === language) ?? CHEATSHEETS[0]
   const sections = useMemo(() => parseSheet(sheet.source), [sheet])
 
-  function pick(id: string) {
+  const isReference = sheet.pillar === 'reference'
+
+  function pick(id: string, section?: string) {
     setLanguage(id)
     setQuery('')
     setFailed(false)
     try {
       localStorage.setItem(KEY, id)
+    } catch {
+      /* ignore */
+    }
+    if (section) setTimeout(() => document.getElementById(`cs-${section}`)?.scrollIntoView())
+  }
+
+  function pickDetail(value: 'quick' | 'full') {
+    setDetail(value)
+    try {
+      localStorage.setItem(DETAIL_KEY, value)
     } catch {
       /* ignore */
     }
@@ -59,11 +94,12 @@ export function CheatSheetsView() {
 
   const q = fold(query.trim())
   const shown = q ? sections.filter((s) => fold(`${s.title}\n${s.blocks.map(blockText).join('\n')}`).includes(q)) : sections
+  const elsewhere = q ? allSections().filter((s) => s.sheet.id !== sheet.id && s.text.includes(q)) : []
 
   return (
-    <>
+    <ChecklistProvider sheetId={sheet.id}>
       <PageHeader
-        eyebrow={`${sheet.name} ${sheet.version}`}
+        eyebrow={[sheet.title ?? sheet.name, sheet.version].filter(Boolean).join(' · ')}
         title="Cheat Sheets"
         keep
         actions={
@@ -79,18 +115,50 @@ export function CheatSheetsView() {
       />
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
         {failed && <p className="text-sm text-muted">No se pudo generar el PDF. Recarga la página e inténtalo de nuevo.</p>}
-        <Segmented value={language} onChange={pick} options={CHEATSHEETS.map((s) => ({ value: s.id, label: s.name }))} />
+        <Segmented<Pillar>
+          value={sheet.pillar}
+          onChange={(p) => pick(CHEATSHEETS.find((s) => s.pillar === p)!.id)}
+          options={PILLARS.map((p) => ({ value: p, label: PILLAR_LABELS[p] }))}
+          className="self-start"
+        />
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Ficha">
+          {CHEATSHEETS.filter((s) => s.pillar === sheet.pillar).map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={s.id === sheet.id}
+              onClick={() => pick(s.id)}
+              className={cx('h-8 rounded-lg px-3 text-xs font-medium transition', s.id === sheet.id ? 'bg-fg text-bg' : 'text-muted hover:bg-surface-2 hover:text-fg')}
+            >
+              {s.name}
+            </button>
+          ))}
+        </div>
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
           <input
             type="search"
             className="field !pl-9"
-            placeholder={`Buscar en ${sheet.name}`}
-            aria-label="Buscar en la cheat sheet"
+            placeholder="Buscar en todas las fichas"
+            aria-label="Buscar en todas las fichas"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
+
+        {isReference && !q && (
+          <Segmented
+            value={detail}
+            onChange={pickDetail}
+            options={[
+              { value: 'quick', label: 'Rápida: código y tablas' },
+              { value: 'full', label: 'Completa: con teoría' },
+            ]}
+            className="self-start"
+          />
+        )}
+        {sheet.pillar === 'checklists' && !q && <ChecklistBar sections={sections} />}
 
         {!q && (
           <Card title="Índice">
@@ -109,12 +177,23 @@ export function CheatSheetsView() {
           </Card>
         )}
 
-        {shown.length === 0 && <Empty>Ningún apartado coincide con «{query}».</Empty>}
+        {elsewhere.length > 0 && (
+          <Card title={`En otras fichas (${elsewhere.length})`}>
+            <div className="grid gap-x-4 sm:grid-cols-2">
+              {elsewhere.slice(0, MAX_ELSEWHERE).map((s) => (
+                <button key={`${s.sheet.id}-${s.id}`} type="button" className="py-1 text-left text-sm text-muted hover:text-fg" onClick={() => pick(s.sheet.id, s.id)}>
+                  <span className="text-faint">{s.sheet.title ?? s.sheet.name} ·</span> {s.title}
+                </button>
+              ))}
+            </div>
+          </Card>
+        )}
+        {shown.length === 0 && elsewhere.length === 0 && <Empty>Ningún apartado coincide con «{query}».</Empty>}
         {shown.map((s) => (
           <div key={`${sheet.id}-${s.id}`} id={`cs-${s.id}`} className="scroll-mt-20">
             <Card title={`${sections.indexOf(s) + 1}. ${s.title}`} bodyClass="flex flex-col gap-3 p-4">
-              {s.blocks.map((b, i) => (
-                <BlockView key={i} block={b} />
+              {(isReference && detail === 'quick' && !q ? quick(s.blocks) : s.blocks).map((b, i) => (
+                <BlockView key={i} block={b} section={s.id} />
               ))}
             </Card>
           </div>
@@ -134,7 +213,7 @@ export function CheatSheetsView() {
           </Card>
         )}
       </div>
-    </>
+    </ChecklistProvider>
   )
 }
 
@@ -154,10 +233,11 @@ function Rich({ text }: { text: string }) {
   )
 }
 
-function BlockView({ block }: { block: Block }) {
+function BlockView({ block, section }: { block: Block; section: string }) {
   if (block.type === 'code') return <CodeBlock code={block.code} lang={block.lang} />
   if (block.type === 'table') return <TableBlock head={block.head} rows={block.rows} />
   if (block.type === 'heading') return <h3 className="text-sm font-semibold">{block.text}</h3>
+  if (block.type === 'check') return <CheckItems section={section} items={block.items} render={(text) => <Rich text={text} />} />
   if (block.type === 'list')
     return (
       <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed">

@@ -3,7 +3,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { inline, parseSheet, splitComment, type Block } from './cheatsheets/parse.ts'
 
-const IDS = ['python', 'java', 'c', 'sql', 'bash', 'cython', 'cuda']
+const LANGUAGES = ['python', 'java', 'c', 'sql', 'bash', 'cython', 'cuda']
+const TOOLING = ['git', 'docker', 'actions', 'build', 'testing']
+const GUIDES = ['patterns', 'architecture']
+const RECIPES = ['recipes-python', 'recipes-java', 'recipes-native', 'recipes-data']
+const CHECKLISTS = ['kickoff', 'review', 'production', 'templates']
+const IDS = [...LANGUAGES, ...TOOLING, ...GUIDES, ...RECIPES, ...CHECKLISTS]
 const read = (id: string, ext: string) => readFileSync(new URL(`./cheatsheets/${id}.${ext}`, import.meta.url), 'utf8')
 const isTheory = (b: Block) => b.type === 'paragraph' || b.type === 'list' || b.type === 'table'
 
@@ -22,9 +27,22 @@ for (const id of IDS) {
   const source = read(id, 'md')
   const sections = parseSheet(source)
 
-  test(`cheat sheet ${id}: every section has theory followed by examples`, () => {
+  test(`cheat sheet ${id}: is registered and its code blocks are closed`, () => {
     assert.equal((source.match(/^```/gm) ?? []).length % 2, 0, 'unclosed code block')
-    assert.ok(sections.length >= 14, 'too few sections')
+    assert.match(read(id, 'ts'), new RegExp(`id: '${id}',`))
+    assert.match(read('index', 'ts'), new RegExp(`\\b${id.toUpperCase().replace('-', '_')},`))
+  })
+
+  if (CHECKLISTS.includes(id))
+    test(`cheat sheet ${id}: has actionable checklists`, () => {
+      for (const s of sections) {
+        const items = s.blocks.flatMap((b) => (b.type === 'check' ? b.items : []))
+        assert.equal(new Set(items).size, items.length, `${s.title}: repeated item`)
+      }
+      assert.ok(sections.filter((s) => s.blocks.some((b) => b.type === 'check')).length >= 4)
+    })
+  else test(`cheat sheet ${id}: every section has theory followed by examples`, () => {
+    if (LANGUAGES.includes(id)) assert.ok(sections.length >= 14, 'too few sections')
     for (const s of sections) {
       const theory = s.blocks.findIndex(isTheory)
       const example = s.blocks.findIndex((b) => b.type === 'code')
@@ -39,7 +57,7 @@ for (const id of IDS) {
     for (const s of sections) assert.doesNotMatch(s.title, /b[aá]sico|intermedio|avanzado/i)
   })
 
-  test(`cheat sheet ${id}: covers parallelism and concurrency`, () => {
+  if (PARALLEL[id]) test(`cheat sheet ${id}: covers parallelism and concurrency`, () => {
     for (const term of PARALLEL[id]) assert.ok(source.includes(term), `missing ${term}`)
   })
 
@@ -71,6 +89,30 @@ test('cheat sheets: tables', () => {
   assert.deepEqual(s.blocks[1], { type: 'table', head: ['a', 'b'], rows: [['`1`', '']] })
   assert.equal(s.blocks.length, 3)
 })
+
+test('cheat sheets: checklists', () => {
+  const [s] = parseSheet('## X\n\n- [ ] uno\n- [ ] dos\n  sigue\n- normal')
+  assert.deepEqual(s.blocks, [
+    { type: 'check', items: ['uno', 'dos sigue'] },
+    { type: 'list', items: ['normal'] },
+  ])
+})
+
+/** What the request asked for, so a later edit can't drop it unnoticed. */
+const REQUIRED: Record<string, string[]> = {
+  git: ['Trunk-Based', 'GitFlow', 'Conventional Commits', 'rebase -i', 'git bisect', '.pre-commit-config.yaml'],
+  docker: ['--mount=type=cache', 'compose.yaml', 'nvidia-ctk', 'AS build'],
+  actions: ['ruff check', 'pytest', './mvnw', 'codeql', 'build-push-action'],
+  build: ['pyproject.toml', 'uv sync', 'cmake_minimum_required', 'scikit_build_core', './mvnw', 'build.gradle.kts'],
+  testing: ['@pytest.fixture', 'parametrize', 'create_autospec', '@ParameterizedTest', 'gdb', 'valgrind', 'nsys', 'ncu'],
+  patterns: ['## Strategy', '## Factory', '## Repository', '## Adapter', '## Decorator', '## Singleton e inyección', '## Observer'],
+  architecture: ['## Hexagonal', '## Pipeline de datos, ML y HPC', '## ADR'],
+  templates: ['template-python-hpc', 'template-java-microservice', 'template-data-fullstack'],
+}
+for (const [id, terms] of Object.entries(REQUIRED))
+  test(`cheat sheet ${id}: covers what was asked`, () => {
+    for (const term of terms) assert.ok(read(id, 'md').includes(term), `missing ${term}`)
+  })
 
 test('cheat sheets: comments', () => {
   assert.deepEqual(splitComment('python', 'x = 1  # uno'), ['x = 1  ', '# uno'])

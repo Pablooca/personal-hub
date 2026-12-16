@@ -41,12 +41,21 @@ export function TasksView({ onOpenProject }: { onOpenProject: (projectId: string
   const [adding, setAdding] = useState<TaskStatus | null>(null)
   const [editing, setEditing] = useState<ProjectTask | null>(null)
   const [showAllDone, setShowAllDone] = useState(false)
+  const [showBacklog, setShowBacklog] = useState(false)
 
   const projectsById = useMemo(() => new Map(data.projects.map((p) => [p.id, p])), [data.projects])
+
+  /** Not started yet and without a date: kept out of the general views until asked for. */
+  const waiting = useMemo(
+    () => new Set(data.project_tasks.filter((t) => !t.due_date && t.status === 'todo' && t.project_id && projectsById.get(t.project_id)?.status === 'backlog').map((t) => t.id)),
+    [data.project_tasks, projectsById],
+  )
+  const generalScope = scope === 'all' || scope === 'projects'
 
   const tasks = useMemo(() => {
     const q = query.trim().toLowerCase()
     return data.project_tasks.filter((t) => {
+      if (generalScope && !showBacklog && !q && waiting.has(t.id)) return false
       const inScope =
         scope === 'all' ||
         (scope === 'projects' && t.project_id !== null) ||
@@ -57,17 +66,17 @@ export function TasksView({ onOpenProject }: { onOpenProject: (projectId: string
       const project = t.project_id ? projectsById.get(t.project_id)?.title ?? '' : ''
       return t.title.toLowerCase().includes(q) || (t.jira_key ?? '').toLowerCase().includes(q) || project.toLowerCase().includes(q)
     })
-  }, [data.project_tasks, scope, query, projectsById])
+  }, [data.project_tasks, scope, query, projectsById, generalScope, showBacklog, waiting])
 
   const counts = useMemo(() => {
-    const open = data.project_tasks.filter((t) => t.status !== 'done')
+    const open = data.project_tasks.filter((t) => t.status !== 'done' && (showBacklog || !waiting.has(t.id)))
     return {
       all: open.length,
       work: open.filter((t) => !t.project_id && t.category === 'work').length,
       personal: open.filter((t) => !t.project_id && t.category === 'personal').length,
       projects: open.filter((t) => t.project_id).length,
     }
-  }, [data.project_tasks])
+  }, [data.project_tasks, showBacklog, waiting])
 
   function onDrop(e: DragEvent, status: TaskStatus) {
     e.preventDefault()
@@ -139,6 +148,11 @@ export function TasksView({ onOpenProject }: { onOpenProject: (projectId: string
             </option>
           ))}
         </select>
+        {generalScope && waiting.size > 0 && (
+          <button type="button" className="h-8 px-1 text-xs text-muted hover:text-fg" onClick={() => setShowBacklog((v) => !v)}>
+            {showBacklog ? 'Ocultar' : 'Mostrar'} {waiting.size} de proyectos sin empezar
+          </button>
+        )}
       </div>
 
       {layout === 'dates' && (

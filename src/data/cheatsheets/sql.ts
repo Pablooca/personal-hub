@@ -3,6 +3,7 @@ import type { CheatSheet } from './types.ts'
 
 export const SQL: CheatSheet = {
   id: 'sql',
+  pillar: 'reference',
   name: 'SQL',
   version: 'PostgreSQL 19',
   refs: [

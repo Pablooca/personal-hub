@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { CalendarDays, FolderGit2, FolderKanban, LayoutGrid, List, Plus, Search } from 'lucide-react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { CalendarDays, FolderGit2, FolderKanban, LayoutGrid, List, Map as MapIcon, Plus, Search } from 'lucide-react'
 import { PageHeader } from '../components/Shell'
 import { Badge, Button, Empty, ProgressBar, Segmented, cx } from '../components/ui'
 import { daysUntil, fromDateKey } from '../lib/dates'
@@ -9,6 +9,8 @@ import { PROJECT_AREAS, PROJECT_STATUSES, TASK_STATUSES, type Project, type Proj
 import { useData } from '../state/data'
 import { useFocusTarget } from '../state/nav'
 import { ProjectDetail } from './ProjectDetail'
+
+const Roadmap = lazy(() => import('./projects/Roadmap').then((m) => ({ default: m.Roadmap })))
 
 type Layout = 'grid' | 'list'
 type StatusFilter = 'active' | 'all' | ProjectStatus
@@ -28,6 +30,7 @@ export function ProjectsView({ openProjectId, onOpenHandled }: { openProjectId?:
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [query, setQuery] = useState('')
   const [detail, setDetail] = useState<Detail>(null)
+  const [roadmap, setRoadmap] = useState(false)
 
   // Deep link from other views (task Kanban, overview).
   useEffect(() => {
@@ -116,6 +119,9 @@ export function ProjectsView({ openProjectId, onOpenHandled }: { openProjectId?:
                 { value: 'list', label: <><List className="size-3.5" /> Lista</> },
               ]}
             />
+            <Button onClick={() => setRoadmap(true)}>
+              <MapIcon className="size-4" /> Roadmap
+            </Button>
             <Button
               variant="primary"
               onClick={() => {
@@ -128,6 +134,18 @@ export function ProjectsView({ openProjectId, onOpenHandled }: { openProjectId?:
           </>
         }
       />
+
+      {roadmap && (
+        <Suspense fallback={null}>
+          <Roadmap
+            onClose={() => setRoadmap(false)}
+            onOpen={(id) => {
+              setRoadmap(false)
+              open(id)
+            }}
+          />
+        </Suspense>
+      )}
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-64">

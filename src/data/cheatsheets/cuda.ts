@@ -3,6 +3,7 @@ import type { CheatSheet } from './types.ts'
 
 export const CUDA: CheatSheet = {
   id: 'cuda',
+  pillar: 'reference',
   name: 'CUDA',
   version: '13.5',
   refs: [

@@ -182,8 +182,10 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
   const createMany = useCallback<DataApi['createMany']>(
     async (table, rows) => {
       if (rows.length === 0) return []
-      const ts = new Date().toISOString()
-      const full = rows.map((row) => ({ created_at: ts, ...(table === 'projects' ? { updated_at: ts } : {}), ...row, id: row.id ?? uid() })) as unknown as Tables[typeof table][]
+      const now = Date.now()
+      const ts = new Date(now).toISOString()
+      // One millisecond apart: lists are read back by creation date, so the order given is kept.
+      const full = rows.map((row, i) => ({ created_at: new Date(now + i).toISOString(), ...(table === 'projects' ? { updated_at: ts } : {}), ...row, id: row.id ?? uid() })) as unknown as Tables[typeof table][]
       const ids = new Set(full.map((r) => r.id))
       setData((d) => ({ ...d, [table]: [...d[table], ...full] }))
       try {
