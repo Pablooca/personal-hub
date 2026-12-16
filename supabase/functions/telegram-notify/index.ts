@@ -2,9 +2,9 @@
  * Telegram event reminders
  * -----------------------------------------------------------------------------
  * Called every minute by pg_cron from inside the database ({ kind: 'tick' }),
- * or manually: { kind: 'test' }, { kind: 'message', text } and { kind: 'setup' }
- * (registers the telegram-bot webhook). New Apple Pay expenses are announced by the
- * apple-pay-webhook function itself.
+ * or manually: { kind: 'test' } and { kind: 'message', text }. It only sends: it must
+ * never register a webhook, because the bot reads its messages with the same token.
+ * New Apple Pay expenses are announced by the apple-pay-webhook function itself.
  *
  * For each timed event: one message per reminder slot before it starts
  * (default 10 and 5 minutes, EVENT_REMINDERS="10,5") and one when it ends.
@@ -17,7 +17,7 @@
  * Auth: `Authorization: Bearer <NOTIFY_SECRET>` (the database reads the same
  * value from Supabase Vault). Deployed with --no-verify-jwt.
  * Env: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, NOTIFY_SECRET, optional
- * EVENT_REMINDERS, TIMEZONE, OWNER_USER_ID, TELEGRAM_WEBHOOK_SECRET and the times
+ * EVENT_REMINDERS, TIMEZONE, OWNER_USER_ID and the times
  * in _shared/daily.ts. SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are injected.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -75,25 +75,6 @@ Deno.serve(async (req) => {
     if (!text) return json(400, { ok: false })
     const ok = await sendTelegram(token, chatId, escapeHtml(text))
     return json(ok ? 200 : 502, { ok })
-  }
-  if (body.kind === 'setup') {
-    const hook = Deno.env.get('TELEGRAM_WEBHOOK_SECRET')
-    if (!hook || hook.length < 24) return json(500, { ok: false, message: 'missing TELEGRAM_WEBHOOK_SECRET' })
-    const call = async (method: string, payload: unknown) =>
-      (await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })).ok
-    const webhook = await call('setWebhook', { url: `${url}/functions/v1/telegram-bot`, secret_token: hook, allowed_updates: ['message'], drop_pending_updates: true, max_connections: 2 })
-    const commands = await call('setMyCommands', {
-      commands: [
-        { command: 'hoy', description: 'Tu día' },
-        { command: 'manana', description: 'Tu día de mañana' },
-        { command: 'semana', description: 'Resumen de la semana' },
-        { command: 'mes', description: 'Gastos y presupuestos del mes' },
-        { command: 'carta', description: '¿Tengo esta carta? Escribe el nombre detrás' },
-        { command: 'deshacer', description: 'Quitar lo último que has dictado' },
-        { command: 'ayuda', description: 'Qué puedo hacer' },
-      ],
-    })
-    return json(webhook && commands ? 200 : 502, { ok: webhook && commands, webhook, commands })
   }
   if (body.kind !== 'tick') return json(400, { ok: false, message: 'unknown kind' })
 

@@ -5,7 +5,7 @@
  *  - header X-Telegram-Bot-Api-Secret-Token = TELEGRAM_WEBHOOK_SECRET
  *  - private chat whose id is TELEGRAM_CHAT_ID; anybody else is ignored
  * Writes only rows of OWNER_USER_ID. Each update is handled once (message_log).
- * Register it with telegram-notify { kind: 'setup' }.
+ * Nothing in this project registers its webhook: it only runs if one is set by hand.
  */
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { categorize, matchOwnRule } from '../apple-pay-webhook/normalize.ts'
