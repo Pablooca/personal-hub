@@ -1,10 +1,10 @@
-import { useState } from 'react'
-import { Check, Copy, ExternalLink, Search } from 'lucide-react'
+import { Fragment, useMemo, useState } from 'react'
+import { Check, Copy, ExternalLink, FileDown, Search } from 'lucide-react'
 import { PageHeader } from '../../components/Shell'
 import { Button, Card, Empty, Segmented } from '../../components/ui'
-import { CHEATSHEETS, CHEAT_LEVELS, type CheatLevel, type Snippet } from '../../data/cheatsheets'
+import { CHEATSHEETS, inline, parseSheet, splitComment, type Block, type CheatSheet } from '../../data/cheatsheets'
+import { cheatsheetPdf } from '../../lib/cheatsheetPdf'
 
-const LEVEL_LABELS: Record<CheatLevel, string> = { basico: 'Básico', intermedio: 'Intermedio', avanzado: 'Avanzado' }
 const KEY = 'ph-cheatsheet'
 
 function readLanguage() {
@@ -19,14 +19,25 @@ function readLanguage() {
 /** Lower case without accents, so "reduccion" finds "reducción". */
 const fold = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
+function blockText(b: Block) {
+  if (b.type === 'code') return b.code
+  if (b.type === 'list') return b.items.join(' ')
+  if (b.type === 'table') return [b.head, ...b.rows].flat().join(' ')
+  return b.text
+}
+
 export function CheatSheetsView() {
   const [language, setLanguage] = useState(readLanguage)
-  const [level, setLevel] = useState<CheatLevel>('basico')
   const [query, setQuery] = useState('')
+  const [exporting, setExporting] = useState<'one' | 'all' | null>(null)
+  const [failed, setFailed] = useState(false)
   const sheet = CHEATSHEETS.find((s) => s.id === language) ?? CHEATSHEETS[0]
+  const sections = useMemo(() => parseSheet(sheet.source), [sheet])
 
   function pick(id: string) {
     setLanguage(id)
+    setQuery('')
+    setFailed(false)
     try {
       localStorage.setItem(KEY, id)
     } catch {
@@ -34,14 +45,20 @@ export function CheatSheetsView() {
     }
   }
 
-  // A search looks through the three levels of the chosen language.
+  async function exportPdf(which: 'one' | 'all', sheets: CheatSheet[]) {
+    setExporting(which)
+    setFailed(false)
+    try {
+      await cheatsheetPdf(sheets)
+    } catch {
+      setFailed(true)
+    } finally {
+      setExporting(null)
+    }
+  }
+
   const q = fold(query.trim())
-  const levels: readonly CheatLevel[] = q ? CHEAT_LEVELS : [level]
-  const shown = levels.flatMap((l) =>
-    sheet.levels[l]
-      .filter((s) => !q || fold(`${s.title}\n${s.code}\n${s.note ?? ''}`).includes(q))
-      .map((snippet) => ({ snippet, level: l })),
-  )
+  const shown = q ? sections.filter((s) => fold(`${s.title}\n${s.blocks.map(blockText).join('\n')}`).includes(q)) : sections
 
   return (
     <>
@@ -50,53 +67,147 @@ export function CheatSheetsView() {
         title="Cheat Sheets"
         keep
         actions={
-          <a href={sheet.docs} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 text-sm text-muted hover:text-fg">
-            Documentación <ExternalLink className="size-3.5" />
-          </a>
+          <>
+            <Button onClick={() => void exportPdf('all', CHEATSHEETS)} disabled={exporting !== null}>
+              {exporting === 'all' ? 'Generando…' : 'Exportar todas'}
+            </Button>
+            <Button variant="primary" onClick={() => void exportPdf('one', [sheet])} disabled={exporting !== null}>
+              <FileDown className="size-4" /> {exporting === 'one' ? 'Generando…' : 'Exportar a PDF'}
+            </Button>
+          </>
         }
       />
-      <div className="mb-4 flex flex-col items-start gap-2">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
+        {failed && <p className="text-sm text-muted">No se pudo generar el PDF. Recarga la página e inténtalo de nuevo.</p>}
         <Segmented value={language} onChange={pick} options={CHEATSHEETS.map((s) => ({ value: s.id, label: s.name }))} />
-        <Segmented
-          value={level}
-          onChange={(l) => {
-            setLevel(l)
-            setQuery('')
-          }}
-          options={CHEAT_LEVELS.map((l) => ({ value: l, label: LEVEL_LABELS[l] }))}
-        />
-        <div className="relative w-full max-w-sm">
+        <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
           <input
             type="search"
             className="field !pl-9"
-            placeholder={`Buscar en ${sheet.name} (todos los niveles)`}
-            aria-label="Buscar ejemplos"
+            placeholder={`Buscar en ${sheet.name}`}
+            aria-label="Buscar en la cheat sheet"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-      </div>
 
-      {shown.length === 0 ? (
-        <Empty>Ningún ejemplo coincide con «{query}».</Empty>
-      ) : (
-        <div className="grid gap-3 xl:grid-cols-2">
-          {shown.map(({ snippet, level: l }) => (
-            <SnippetCard key={`${sheet.id}-${snippet.title}`} snippet={snippet} badge={q ? LEVEL_LABELS[l] : undefined} />
-          ))}
-        </div>
-      )}
+        {!q && (
+          <Card title="Índice">
+            <div className="grid gap-x-4 sm:grid-cols-2">
+              {sections.map((s, i) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className="py-1 text-left text-sm text-muted hover:text-fg"
+                  onClick={() => document.getElementById(`cs-${s.id}`)?.scrollIntoView({ behavior: 'smooth' })}
+                >
+                  {i + 1}. {s.title}
+                </button>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        {shown.length === 0 && <Empty>Ningún apartado coincide con «{query}».</Empty>}
+        {shown.map((s) => (
+          <div key={`${sheet.id}-${s.id}`} id={`cs-${s.id}`} className="scroll-mt-20">
+            <Card title={`${sections.indexOf(s) + 1}. ${s.title}`} bodyClass="flex flex-col gap-3 p-4">
+              {s.blocks.map((b, i) => (
+                <BlockView key={i} block={b} />
+              ))}
+            </Card>
+          </div>
+        ))}
+
+        {!q && (
+          <Card title="Referencias">
+            <ul className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+              {sheet.refs.map(([title, url]) => (
+                <li key={url}>
+                  <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 py-1 text-sm text-muted hover:text-fg">
+                    {title} <ExternalLink className="size-3.5 shrink-0" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+      </div>
     </>
   )
 }
 
-function SnippetCard({ snippet, badge }: { snippet: Snippet; badge?: string }) {
+function Rich({ text }: { text: string }) {
+  return inline(text).map((span, i) =>
+    span.style === 'code' ? (
+      <code key={i} className="rounded bg-surface-2 px-1 font-mono text-[0.85em] [overflow-wrap:anywhere]">
+        {span.text}
+      </code>
+    ) : span.style === 'bold' ? (
+      <strong key={i} className="font-semibold">
+        {span.text}
+      </strong>
+    ) : (
+      span.text
+    ),
+  )
+}
+
+function BlockView({ block }: { block: Block }) {
+  if (block.type === 'code') return <CodeBlock code={block.code} lang={block.lang} />
+  if (block.type === 'table') return <TableBlock head={block.head} rows={block.rows} />
+  if (block.type === 'heading') return <h3 className="text-sm font-semibold">{block.text}</h3>
+  if (block.type === 'list')
+    return (
+      <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed">
+        {block.items.map((item, i) => (
+          <li key={i}>
+            <Rich text={item} />
+          </li>
+        ))}
+      </ul>
+    )
+  return (
+    <p className="text-sm leading-relaxed">
+      <Rich text={block.text} />
+    </p>
+  )
+}
+
+function TableBlock({ head, rows }: { head: string[]; rows: string[][] }) {
+  return (
+    <table className="w-full border-collapse text-left text-xs leading-relaxed hyphens-auto sm:text-sm">
+      <thead>
+        <tr className="border-b border-line">
+          {head.map((cell, i) => (
+            <th key={i} className="py-1.5 pr-3 align-bottom font-semibold">
+              <Rich text={cell} />
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, i) => (
+          <tr key={i} className="border-b border-line last:border-0">
+            {row.map((cell, j) => (
+              <td key={j} className="py-1.5 pr-3 align-top">
+                <Rich text={cell} />
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const [copied, setCopied] = useState(false)
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(snippet.code)
+      await navigator.clipboard.writeText(code)
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     } catch {
@@ -105,23 +216,26 @@ function SnippetCard({ snippet, badge }: { snippet: Snippet; badge?: string }) {
   }
 
   return (
-    <Card
-      title={
-        <>
-          {snippet.title}
-          {badge && <span className="ml-2 text-xs font-normal text-faint">{badge}</span>}
-        </>
-      }
-      action={
-        <Button variant="ghost" size="icon" onClick={() => void copy()} aria-label={copied ? 'Copiado' : `Copiar: ${snippet.title}`} title="Copiar">
+    <div className="relative min-w-0">
+      <pre className="scrollbar-thin overflow-x-auto rounded-lg bg-surface-2 p-3 pr-11 font-mono text-xs leading-relaxed">
+        <code>
+          {code.split('\n').map((line, i) => {
+            const [text, comment] = splitComment(lang, line)
+            return (
+              <Fragment key={i}>
+                {i > 0 && '\n'}
+                {text}
+                {comment && <span className="text-faint">{comment}</span>}
+              </Fragment>
+            )
+          })}
+        </code>
+      </pre>
+      <div className="absolute top-1.5 right-1.5">
+        <Button variant="ghost" size="icon" onClick={() => void copy()} aria-label={copied ? 'Copiado' : 'Copiar código'} title="Copiar">
           {copied ? <Check className="size-4 text-emerald-500" /> : <Copy className="size-4" />}
         </Button>
-      }
-    >
-      <pre className="scrollbar-thin overflow-x-auto rounded-lg bg-surface-2 p-3 font-mono text-xs leading-relaxed">
-        <code>{snippet.code}</code>
-      </pre>
-      {snippet.note && <p className="mt-2 text-xs text-muted">{snippet.note}</p>}
-    </Card>
+      </div>
+    </div>
   )
 }
