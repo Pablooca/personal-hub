@@ -60,14 +60,11 @@ export interface RunHeader {
   record: string
   /** Final result, or the record of the top cut. */
   result: string
-  /** Summary at the foot: turn order, dice, Op Win %. */
-  stats: { label: string; value: string }[]
 }
 export type Icon = HTMLImageElement | null
 
 const W = 1080
 const PAD = 48
-const FOOT = 132
 const HEAD = 250
 const SECTION = 58
 const ROW = 92
@@ -80,7 +77,7 @@ const mono = (size: number, weight = 600) => `${weight} ${size}px "JetBrains Mon
 export function drawRun(canvas: HTMLCanvasElement, head: RunHeader, sections: readonly RunSection[], icons: ReadonlyMap<string, Icon>, turns: boolean): void {
   const rows = sections.reduce((a, s) => a + s.rows.length, 0)
   canvas.width = W
-  canvas.height = HEAD + sections.length * SECTION + rows * ROW + (head.stats.length ? FOOT : 0) + PAD
+  canvas.height = HEAD + sections.length * SECTION + rows * ROW + PAD
   const c = canvas.getContext('2d')!
   c.imageSmoothingQuality = 'high'
   c.textBaseline = 'middle'
@@ -176,14 +173,6 @@ export function drawRun(canvas: HTMLCanvasElement, head: RunHeader, sections: re
       y += ROW
     })
   }
-
-  // ------------------------------------------------------------------ summary
-  const col = (W - 2 * PAD + 32) / Math.max(1, head.stats.length)
-  head.stats.forEach((s, i) => {
-    const x = PAD - 16 + col * (i + 0.5)
-    text(s.value, x, y + 56, mono(36, 700), C.fg, 'center', col - 12)
-    text(s.label, x, y + 100, sans(23), C.muted, 'center', col - 12)
-  })
 }
 
 /** Artwork that browsers let us draw and export (PokeAPI through jsDelivr sends CORS headers). */
