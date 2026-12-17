@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft, Calculator as CalcIcon, Copy, FileDown, FileText, Flag, ScrollText, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
+import { ArrowLeft, Calculator as CalcIcon, Copy, FileDown, FileText, Flag, ImageDown, ScrollText, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
 import { DecklistExport } from './DecklistExport'
 import { Badge, Button, Card, Empty, Field, Modal, Stat, cx } from '../../components/ui'
 import { fromDateKey } from '../../lib/dates'
@@ -14,6 +14,7 @@ import { useToast } from '../../state/toast'
 import type { CalcSeed } from './Calculator'
 import { ChancesCard, RivalsCard } from './Rivals'
 import { RoundModal } from './RoundModal'
+import { RunExport } from './RunExport'
 import { RoundTimer } from './RoundTimer'
 import { CUT_SIZES, PlacementFields, TopCutFormatQuestion, TournamentForm } from './TournamentForm'
 import { OwnIcons, STATUS_LABELS } from './Tournaments'
@@ -48,6 +49,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
   const toast = useToast()
   const [editing, setEditing] = useState(false)
   const [pdf, setPdf] = useState(false)
+  const [picture, setPicture] = useState(false)
   const [round, setRound] = useState<{ phase: RoundPhase; number: number; row: TournamentRound | null } | null>(null)
   const [askCut, setAskCut] = useState(false)
   const [finishing, setFinishing] = useState(false)
@@ -196,6 +198,11 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
               <FileDown className="size-4" /> Lista en PDF
             </Button>
           )}
+          {rounds.length > 0 && (
+            <Button onClick={() => setPicture(true)}>
+              <ImageDown className="size-4" /> Run en imagen
+            </Button>
+          )}
           <Button onClick={() => setEditing(true)}>
             <Pencil className="size-4" /> Editar
           </Button>
@@ -334,6 +341,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
       </div>
 
       {pdf && deck && <DecklistExport deck={deck} tournament={t} onClose={() => setPdf(false)} />}
+      {picture && <RunExport tournament={t} rounds={rounds} deck={deck} team={team} onClose={() => setPicture(false)} />}
       {editing && <TournamentForm tournament={t} defaultGame={t.game} onClose={() => setEditing(false)} />}
       {round && (
         <RoundModal

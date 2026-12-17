@@ -8,6 +8,7 @@ import { finalStats, formatTeam, parseTeam, pokepasteId } from './team.ts'
 import { bracketOf, bracketRange, cpFor, cpForPlacement, cutRoundLabel, placementLabel, recordFor, structureFor } from './structure.ts'
 import { cutChance, mulberry32, myChance, myFinalPoints, playRound, scenarios, simulateSwiss, type SimConfig } from './simulate.ts'
 import { AGREED_DRAW, shownResult, cutFormatOf, decided, diceTally, matchesOf, matchupMatrix, ownMons, resultFromGames, rivalKey, rivalMons, swissRecord, turnTally, winRate } from './stats.ts'
+import { runSections } from './runImage.ts'
 import type { Tournament, TournamentRound } from '../types.ts'
 
 const json = (f: string) => JSON.parse(readFileSync(new URL(`../../data/pokemon/${f}`, import.meta.url), 'utf8'))
@@ -286,6 +287,24 @@ test('an intentional draw gives 1 point but is not a match', () => {
   assert.deepEqual([shownResult(id), shownResult(tie), shownResult(R({}))], ['id', 'tie', 'win'])
   assert.deepEqual(swissRecord([R({}), id, tie]), { w: 1, l: 0, t: 2, points: 5, rounds: 3 })
   assert.equal(matchesOf([T({})], [R({}), id, tie]).length, 2)
+})
+
+test('run picture: sections in order, byes and IDs without turn or die', () => {
+  const t = T({ swiss_phases: [{ rounds: 2, format: 'bo1', advance: null }, { rounds: 2, format: 'bo3', advance: null }], swiss_rounds: 4 })
+  const s = runSections(t, [
+    R({ phase: 'top_cut', number: 1, went_first: false, won_dice: true, result: 'loss' }),
+    R({ number: 3, games: [{ result: 'win', first: true }, { result: 'loss', first: false }, { result: 'win', first: true }], went_first: true, won_dice: false }),
+    R({ number: 1, result: 'bye' }),
+    R({ number: 2, result: 'tie', games: [AGREED_DRAW] }),
+  ], () => ({ name: 'Dragapult', icons: ['dragapult'] }))
+  assert.deepEqual(s.map((x) => [x.title, x.rows.map((r) => r.round)]), [['Fase 1', ['R1', 'R2']], ['Fase 2', ['R3']], ['Top Cut · Top 8', ['Cuartos']]])
+  assert.deepEqual(s[0].rows.map((r) => [r.result, r.deck, r.first, r.dice]), [['bye', 'Bye', null, null], ['id', 'Empate intencionado', null, null]])
+  assert.deepEqual(s[1].rows[0], { round: 'R3', result: 'win', score: '2-1', deck: 'Dragapult', icons: ['dragapult'], first: true, dice: false })
+})
+
+test('every metagame icon has exportable artwork', () => {
+  const ids = json('dex-ids.json') as Record<string, number>
+  assert.deepEqual([...new Set((meta.archetypes as { icons: string[] }[]).flatMap((a) => a.icons))].filter((i) => !ids[i] && i !== 'substitute'), [])
 })
 
 test('turn and dice tallies', () => {
