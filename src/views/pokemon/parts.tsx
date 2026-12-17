@@ -306,8 +306,8 @@ export const RESULT_STYLES = {
   loss: { label: 'Derrota', short: 'D', cls: 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/30' },
   tie: { label: 'Empate', short: 'E', cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30' },
   id: { label: 'ID', short: 'ID', cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30' },
-  bye: { label: 'Bye', short: 'B', cls: 'bg-surface-2 text-muted border-line-strong' },
-  no_show: { label: 'No Show', short: 'NS', cls: 'bg-surface-2 text-muted border-line-strong' },
+  bye: { label: 'Bye', short: 'B', cls: 'bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30' },
+  no_show: { label: 'No Show', short: 'NS', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30' },
 } as const
 
 export const FORMAT_LABEL = { bo1: 'BO1', bo3: 'BO3' } as const
