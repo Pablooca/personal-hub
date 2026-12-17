@@ -5,9 +5,9 @@ import { inline, parseSheet, splitComment, type Block } from './cheatsheets/pars
 
 const LANGUAGES = ['python', 'java', 'c', 'sql', 'bash', 'cython', 'cuda']
 const TOOLING = ['git', 'docker', 'actions', 'build', 'testing']
-const GUIDES = ['patterns', 'architecture']
-const RECIPES = ['recipes-python', 'recipes-java', 'recipes-native', 'recipes-data']
-const CHECKLISTS = ['kickoff', 'review', 'production', 'templates']
+const GUIDES = ['patterns', 'architecture', 'data-engineering']
+const RECIPES = ['recipes-python', 'recipes-java', 'recipes-native', 'recipes-data', 'recipes-sports']
+const CHECKLISTS = ['kickoff', 'review', 'production', 'github-portfolio-standards', 'templates']
 const IDS = [...LANGUAGES, ...TOOLING, ...GUIDES, ...RECIPES, ...CHECKLISTS]
 const read = (id: string, ext: string) => readFileSync(new URL(`./cheatsheets/${id}.${ext}`, import.meta.url), 'utf8')
 const isTheory = (b: Block) => b.type === 'paragraph' || b.type === 'list' || b.type === 'table'
@@ -30,7 +30,7 @@ for (const id of IDS) {
   test(`cheat sheet ${id}: is registered and its code blocks are closed`, () => {
     assert.equal((source.match(/^```/gm) ?? []).length % 2, 0, 'unclosed code block')
     assert.match(read(id, 'ts'), new RegExp(`id: '${id}',`))
-    assert.match(read('index', 'ts'), new RegExp(`\\b${id.toUpperCase().replace('-', '_')},`))
+    assert.match(read('index', 'ts'), new RegExp(`\\b${id.toUpperCase().replaceAll('-', '_')},`))
   })
 
   if (CHECKLISTS.includes(id))

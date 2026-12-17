@@ -6,6 +6,7 @@ Tres repositorios de GitHub marcados como plantilla. Son privados: solo funciona
 | --- | --- |
 | Cálculo en Python con C, Cython o CUDA; bibliotecas y CLI | `template-python-hpc` |
 | Solo C | `template-python-hpc`, quedándote con `native/` |
+| Análisis o CLI de datos solo en Python | `template-python-hpc`, sin la parte nativa |
 | Servicio en Java | `template-java-microservice` |
 | API con base de datos y cargas de datos | `template-data-fullstack` |
 

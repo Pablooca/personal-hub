@@ -1,18 +1,21 @@
 import { useMemo, useState } from 'react'
-import { Check, FolderOpen, Plus, RefreshCw } from 'lucide-react'
+import { Check, FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Badge, Button, Modal } from '../../components/ui'
 import { LEVELS, PHASES, PHASE_LABELS, ROADMAP, projectRow, projectTasks, type RoadmapProject } from '../../data/roadmap'
+import { retiredProjects } from '../../data/roadmap/retired'
 import { planSync } from '../../data/roadmap/sync'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 
-/** Nine practice projects (three levels × Python, Java and C), created here as ordinary projects with their tasks. */
+/** Nine portfolio projects on sports data (three levels × Python, Java and C), created here as ordinary projects with their tasks. */
 export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string) => void }) {
-  const { data, create, createMany, remove, update } = useData()
+  const { data, create, createMany, remove, removeMany, update } = useData()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const existing = (p: RoadmapProject) => data.projects.find((x) => x.title === p.title)
   const pending = ROADMAP.filter((p) => !existing(p))
+
+  const retired = useMemo(() => retiredProjects(data.projects, data.project_tasks), [data.projects, data.project_tasks])
 
   const plans = useMemo(
     () =>
@@ -75,9 +78,9 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
   }
 
   return (
-    <Modal open full onClose={onClose} title="Roadmap: 9 proyectos prácticos">
+    <Modal open full onClose={onClose} title="Roadmap: 9 proyectos de datos deportivos">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted">Cada uno se crea en «Pendiente» con su descripción, notas técnicas, criterios de aceptación y subtareas por fases.</p>
+        <p className="text-sm text-muted">Cada uno se crea en «Pendiente» con su descripción, notas técnicas, criterios de aceptación, texto para el CV y subtareas por fases.</p>
         <div className="flex flex-wrap gap-2">
           {outdated > 0 && (
             <Button disabled={busy} onClick={() => void sync()}>
@@ -96,12 +99,26 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
           </p>
         )}
       </div>
+      {retired.untouched.length + retired.started.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-xs text-muted">
+          <p>
+            Tienes {retired.untouched.length + retired.started.length} del roadmap anterior, que estos sustituyen.
+            {retired.started.length > 0 && ` No se quitan los que tienen avances o notas tuyas: ${retired.started.map((p) => p.title.split(':')[0]).join(', ')}.`}
+          </p>
+          {retired.untouched.length > 0 && (
+            <Button size="sm" disabled={busy} onClick={() => void removeMany('projects', retired.untouched.map((p) => p.id))}>
+              <Trash2 className="size-3.5" /> Quitar {retired.untouched.length} sin empezar
+            </Button>
+          )}
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {LEVELS.flatMap((level) => ROADMAP.filter((p) => p.level === level)).map((p) => {
           const project = existing(p)
           return (
             <article key={p.id} className="flex flex-col rounded-xl border border-line bg-surface p-4">
               <div className="flex items-center gap-1.5">
+                <Badge className="border-line text-muted">{p.domain}</Badge>
                 <Badge className="border-line text-muted">{p.language}</Badge>
                 <Badge className="border-line text-muted">{p.level}</Badge>
                 <span className="num ml-auto text-[11px] text-faint">{PHASES.reduce((n, f) => n + p.tasks[f].length, 0)} tareas</span>

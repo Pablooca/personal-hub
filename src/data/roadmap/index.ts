@@ -6,9 +6,9 @@ import { PYTHON_PROJECTS } from './python.ts'
 import { plain, ticket } from './sync.ts'
 import { PHASES, type RoadmapProject } from './types.ts'
 
-export { LEVELS, PHASES, PHASE_LABELS, type RoadmapProject } from './types.ts'
+export { DOMAINS, LEVELS, PHASES, PHASE_LABELS, type RoadmapProject } from './types.ts'
 
-/** Nine practice projects: three levels in each of the three languages. */
+/** Nine portfolio projects on sports data: three levels in each of the three languages. */
 export const ROADMAP: RoadmapProject[] = [...PYTHON_PROJECTS, ...JAVA_PROJECTS, ...C_PROJECTS]
 
 /** Full titles of the sheets the projects point to. Kept here so this doesn't load their content. */
@@ -28,6 +28,9 @@ export const SHEET_TITLES: Record<string, string> = {
   'recipes-java': 'Recetas de Java',
   'recipes-native': 'Recetas de C, Cython y CUDA',
   'recipes-data': 'Recetas de SQL y datos',
+  cython: 'Cython',
+  'data-engineering': 'Ingeniería de datos',
+  'recipes-sports': 'Recetas de analítica deportiva',
   kickoff: 'Project Kickoff',
   production: 'Production Readiness',
 }
@@ -37,12 +40,16 @@ export function projectNotes(p: RoadmapProject): string {
   return [
     `Lenguaje: ${p.language}`,
     `Nivel: ${p.level}`,
+    `Dominio: ${p.domain}`,
     `Stack: ${p.stack.join(', ')}`,
     `Plantilla: ${p.template}`,
     '',
     '## Empezar',
     `gh repo create ${p.id} --private --clone --template Pablooca/${p.template}`,
     ...(p.templateNote ? ['', p.templateNote] : []),
+    '',
+    '## Datos',
+    p.data,
     '',
     '## Arquitectura',
     p.architecture,
@@ -55,6 +62,16 @@ export function projectNotes(p: RoadmapProject): string {
     '',
     '## Criterios de aceptación',
     ...p.done.map((d) => `- [ ] ${d}`),
+    '- [ ] Checklist «Presentación de repositorios > Listo para el CV y la web» completa',
+    '',
+    '## Para el CV (cambia los corchetes por tus medidas)',
+    ...p.cv.map((line) => `- ${line}`),
+    '',
+    '## Tarjeta para la web',
+    `- Título: ${p.title}`,
+    `- Resumen: ${p.summary}`,
+    `- Stack: ${p.stack.join(', ')}`,
+    '- Enlaces: repositorio y demo',
   ].join('\n')
 }
 
@@ -65,7 +82,7 @@ export function projectRow(p: RoadmapProject): NewRow<'projects'> {
     status: 'backlog',
     progress: 0,
     priority: 'medium',
-    description: plain(`${p.language} · ${p.level}. ${p.summary}\n\n${p.value}`),
+    description: plain(`${p.domain} · ${p.language} · ${p.level}. ${p.summary}\n\n${p.value}`),
     start_date: null,
     deadline: null,
     repo_url: null,

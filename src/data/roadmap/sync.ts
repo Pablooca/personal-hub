@@ -1,5 +1,4 @@
 import type { Project, ProjectTask } from '../../lib/types.ts'
-import { LEGACY } from './legacy.ts'
 import { PHASES, PHASE_LABELS, type RoadmapProject, type TaskSpec } from './types.ts'
 
 /** FNV-1a. Only tells apart "as we wrote it" from "edited by the user"; not for security. */
@@ -33,12 +32,18 @@ export function ticket(p: RoadmapProject, phase: (typeof PHASES)[number], t: Tas
   return { title, description: `${text}\n\n${footer(`${p.id}/${t.id}`, textHash(`${title}\n${text}`))}` }
 }
 
+/** A ticket exactly as it was created, with nothing edited and no notes below the last line. */
+export function isOriginalTicket(t: Pick<ProjectTask, 'title' | 'description'>): boolean {
+  const m = FOOTER.exec(t.description ?? '')
+  return !!m && !t.description.slice(m.index + m[0].length).trim() && textHash(`${t.title}\n${t.description.slice(0, m.index).trimEnd()}`) === m[2]
+}
+
 export interface SyncPlan {
   project: Partial<Pick<Project, 'description' | 'notes'>>
   tasks: { id: string; patch: Pick<ProjectTask, 'title' | 'description'> }[]
   /** Texts that would change but have edits of the user, so they are not touched. */
   edited: number
-  /** Tickets whose task is not in the project: renamed before they had an identifier, or deleted. */
+  /** Tickets whose task is not in the project any more. */
   missing: number
 }
 
@@ -57,37 +62,25 @@ export function planSync(p: RoadmapProject, current: Pick<Project, 'description'
   }
 
   const byKey = new Map<string, ProjectTask>()
-  const byTitle = new Map<string, ProjectTask>()
   for (const t of tasks) {
     const key = FOOTER.exec(t.description ?? '')?.[1]
     if (key) byKey.set(key, t)
-    else byTitle.set(t.title, t)
   }
   for (const phase of PHASES) {
     for (const spec of p.tasks[phase]) {
       const next = ticket(p, phase, spec)
-      const key = `${p.id}/${spec.id}`
-      const known = byKey.get(key)
-      if (known) {
-        const m = FOOTER.exec(known.description)!
-        const above = known.description.slice(0, m.index).trimEnd()
-        const notes = known.description.slice(m.index + m[0].length)
-        // Same last line, same version: nothing new to offer, edited or not.
-        if (next.description.endsWith(m[0])) continue
-        if (textHash(`${known.title}\n${above}`) !== m[2]) plan.edited++
-        else plan.tasks.push({ id: known.id, patch: { title: next.title, description: next.description + notes } })
-        continue
-      }
-      const was = LEGACY[key]
-      const old = was && byTitle.get(plain(`${PHASE_LABELS[phase]}: ${was[0]}`))
-      if (!old) {
+      const known = byKey.get(`${p.id}/${spec.id}`)
+      if (!known) {
         plan.missing++
         continue
       }
-      // From before the tickets: what the user had written there is kept as notes.
-      const mine = (old.description ?? '').trim()
-      const notes = mine && mine !== plain(was[1] ?? '') ? `\n\n${mine}` : ''
-      plan.tasks.push({ id: old.id, patch: { title: next.title, description: next.description + notes } })
+      const m = FOOTER.exec(known.description)!
+      // Same last line, same version: nothing new to offer, edited or not.
+      if (next.description.endsWith(m[0])) continue
+      const above = known.description.slice(0, m.index).trimEnd()
+      const notes = known.description.slice(m.index + m[0].length)
+      if (textHash(`${known.title}\n${above}`) !== m[2]) plan.edited++
+      else plan.tasks.push({ id: known.id, patch: { title: next.title, description: next.description + notes } })
     }
   }
   if (plan.tasks.length || Object.keys(plan.project).length) plan.edited += mine

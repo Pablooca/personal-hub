@@ -5,8 +5,10 @@ import { BUILD } from './build.ts'
 import { C } from './c.ts'
 import { CUDA } from './cuda.ts'
 import { CYTHON } from './cython.ts'
+import { DATA_ENGINEERING } from './data-engineering.ts'
 import { DOCKER } from './docker.ts'
 import { GIT } from './git.ts'
+import { GITHUB_PORTFOLIO_STANDARDS } from './github-portfolio-standards.ts'
 import { JAVA } from './java.ts'
 import { KICKOFF } from './kickoff.ts'
 import { PATTERNS } from './patterns.ts'
@@ -16,6 +18,7 @@ import { RECIPES_DATA } from './recipes-data.ts'
 import { RECIPES_JAVA } from './recipes-java.ts'
 import { RECIPES_NATIVE } from './recipes-native.ts'
 import { RECIPES_PYTHON } from './recipes-python.ts'
+import { RECIPES_SPORTS } from './recipes-sports.ts'
 import { REVIEW } from './review.ts'
 import { SQL } from './sql.ts'
 import { TEMPLATES } from './templates.ts'
@@ -27,7 +30,7 @@ export { parseSheet, inline, splitComment, type Block, type Section } from './pa
 
 export const CHEATSHEETS: CheatSheet[] = [
   PYTHON, JAVA, C, SQL, BASH, CYTHON, CUDA, GIT, DOCKER, ACTIONS, BUILD, TESTING,
-  PATTERNS, ARCHITECTURE,
-  RECIPES_PYTHON, RECIPES_JAVA, RECIPES_NATIVE, RECIPES_DATA,
-  KICKOFF, REVIEW, PRODUCTION, TEMPLATES,
+  PATTERNS, ARCHITECTURE, DATA_ENGINEERING,
+  RECIPES_PYTHON, RECIPES_JAVA, RECIPES_NATIVE, RECIPES_DATA, RECIPES_SPORTS,
+  KICKOFF, REVIEW, PRODUCTION, GITHUB_PORTFOLIO_STANDARDS, TEMPLATES,
 ]

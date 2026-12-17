@@ -1,6 +1,10 @@
 export const LEVELS = ['Básico', 'Intermedio', 'Avanzado'] as const
 export type Level = (typeof LEVELS)[number]
 
+/** In order of priority. */
+export const DOMAINS = ['Baloncesto', 'Fútbol', 'Motorsport'] as const
+export type Domain = (typeof DOMAINS)[number]
+
 export const PHASES = ['setup', 'core', 'testing', 'delivery'] as const
 export type Phase = (typeof PHASES)[number]
 
@@ -35,13 +39,16 @@ export interface RoadmapProject {
   title: string
   language: 'Python' | 'Java' | 'C'
   level: Level
+  domain: Domain
   stack: string[]
   template: Template
   /** How to adapt the template, when it doesn't fit as it is. */
   templateNote?: string
-  /** What it does. */
+  /** Where the data comes from and under which terms. */
+  data: string
+  /** The real problem it solves. */
   summary: string
-  /** Why it is worth having in a portfolio. */
+  /** What it proves to a recruiter or a Tech Lead of a data team. */
   value: string
   architecture: string
   /** Pattern → where it is applied. */
@@ -51,6 +58,8 @@ export interface RoadmapProject {
   tasks: Record<Phase, TaskSpec[]>
   /** Definition of Done. */
   done: string[]
+  /** Three lines for the CV (action, technology, result). The figures in brackets are for the user to measure. */
+  cv: [string, string, string]
   /** `textHash` of every earlier description and notes, so they can be updated without stepping on the user's edits. */
   previous?: string[]
 }
