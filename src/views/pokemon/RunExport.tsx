@@ -5,6 +5,7 @@ import { fromDateKey } from '../../lib/dates'
 import { fmtDate } from '../../lib/format'
 import { cutRecord, drawRun, loadFonts, loadIcons, runSections } from '../../lib/pokemon/runImage'
 import { owpText, runSummary } from '../../lib/pokemon/runSummary'
+import { owpRuleOf } from '../../lib/pokemon/phases'
 import type { Gate } from '../../lib/pokemon/simulate'
 import { recordText, swissRecord } from '../../lib/pokemon/stats'
 import { CATEGORY_LABELS, placementLabel } from '../../lib/pokemon/structure'
@@ -31,7 +32,7 @@ export function RunExport({ tournament: t, rounds, gates, deck, team, onClose }:
         icons: deck ? deck.icons.slice(0, 2) : team ? parseTeam(team.paste).mons.map((m) => speciesOf(m.species).slug) : [],
         record: recordText(swissRecord(rounds)),
         // Only when every opponent's final record is noted: an estimate has no place in a picture to share.
-        owp: ((s) => (s.owp !== null && !s.approx ? owpText(s.owp) : ''))(runSummary(rounds, gates)),
+        owp: ((s) => (s.owp !== null && !s.approx ? owpText(s.owp) : ''))(runSummary(rounds, gates, owpRuleOf(t))),
         result: [place, cut && `Top Cut ${cut}`].filter(Boolean).join(' · '),
       },
       sections: runSections(t, rounds, (r) => {

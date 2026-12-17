@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { Card } from '../../components/ui'
 import { chancePath, owpText, runSummary, summaryStats, toMine, turningPoints } from '../../lib/pokemon/runSummary'
+import { owpRuleOf } from '../../lib/pokemon/phases'
 import { gatesOf, type SimConfig } from '../../lib/pokemon/simulate'
 import { chances, simulateField } from '../../lib/pokemon/standings'
 import { scored, shownResult } from '../../lib/pokemon/stats'
@@ -15,7 +16,7 @@ export function SummaryCard({ tournament: t, rounds, cfg, winPct }: { tournament
   const swiss = useMemo(() => rounds.filter((r) => r.phase === 'swiss'), [rounds])
   const field = useMemo(() => (cfg ? simulateField(cfg, 150) : null), [cfg])
   const stats = useMemo(() => {
-    const s = runSummary(rounds, cfg ? gatesOf(cfg) : [])
+    const s = runSummary(rounds, cfg ? gatesOf(cfg) : [], owpRuleOf(t))
     const list = summaryStats(s, t.game === 'tcg')
     // Records not noted: what those opponents most likely ended with.
     if (s.approx && cfg && field) {

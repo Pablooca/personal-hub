@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bracketChances, chances, currentOwp, estimatedRival, projectedOwp, projectedWinPct, recordsBefore, rivalWinPct, simulateField, tableFit, winPct, winsNeeded, type MyRound } from './standings.ts'
+import { bracketChances, chances, currentOwp, estimatedRival, projectedOwp, projectedWinPct, rivalWp, recordsBefore, rivalWinPct, simulateField, tableFit, winPct, winsNeeded, type MyRound } from './standings.ts'
 import { myChance, myFinalPoints, myGates, simulateSwiss, type SimConfig } from './simulate.ts'
 import { chancePath, turningPoints } from './runSummary.ts'
 import type { RivalRecord } from '../types.ts'
@@ -42,6 +42,21 @@ test('projected Op Win %: records not up to date go on at 50 %, and stop at a ph
   const p = projectedOwp([{ result: 'win', rival: null }, { result: 'win', rival: rec(3, 0) }, { result: 'loss', rival: rec(3, 0) }], gates)
   assert.equal(p.estimated, 1)
   near(p.owp!, (1 / 3 + 1 + 1) / 3, 1e-9)
+})
+
+test('Limitless Op Win %: ties count half, a bye is a win, and each phase on its own', () => {
+  // Checked against a two-phase online event on Limitless (all 68 + 20 players match).
+  near(rivalWp({ ...rec(1, 1), t: 1 }, true), 0.5, 1e-9)
+  near(rivalWp({ ...rec(0, 3), dropped: true }, true), 0.25, 1e-9)
+  near(rivalWp({ ...rec(6, 0), dropped: true }, true), 1, 1e-9)
+  const rule = { limitless: true, starts: [0, 8] }
+  const r = (result: 'win' | 'loss', w: number, l: number) => ({ result, rival: rec(w, l) }) as const
+  const phase1 = Array.from({ length: 8 }, () => r('win', 4, 4))
+  // In Phase 2 only its rounds count: rivals 3-0, 2-1 and 1-2 there → (1 + 2/3 + 1/3) / 3.
+  const p = projectedOwp([...phase1, r('loss', 3, 0), r('win', 2, 1), r('win', 1, 2)], [], rule)
+  assert.equal(p.phase, 2)
+  near(p.owp!, 2 / 3, 1e-9)
+  assert.equal(projectedOwp(phase1, [], rule).owp, 0.5)
 })
 
 test('the field agrees with the score simulator and keeps every player', () => {

@@ -1,10 +1,10 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, RotateCcw, UserMinus } from 'lucide-react'
 import { Card, cx } from '../../components/ui'
-import { isMultiPhase, ruleText, swissPhases } from '../../lib/pokemon/phases'
+import { isMultiPhase, owpRuleOf, ruleText, swissPhases } from '../../lib/pokemon/phases'
 import { gatesOf, type Gate, type SimConfig } from '../../lib/pokemon/simulate'
 import type { TableFit } from '../../lib/pokemon/standings'
-import { bracketChances, chances, outAtGate, projectedOwp, projectedWinPct, estimatedRival, recordRounds, recordsBefore, simulateField, tableFit } from '../../lib/pokemon/standings'
+import { bracketChances, chances, outAtGate, phaseStart, projectedOwp, projectedWinPct, estimatedRival, recordRounds, recordsBefore, simulateField, tableFit } from '../../lib/pokemon/standings'
 import { toMine } from '../../lib/pokemon/runSummary'
 import { knownDrops, recordText, scored, shownResult } from '../../lib/pokemon/stats'
 import { bracketLabel } from '../../lib/pokemon/structure'
@@ -35,7 +35,16 @@ function saveNextTable(tid: string, round: number, table: number | null) {
 export function RivalsCard({ tournament: t, rounds, gates }: { tournament: Tournament; rounds: TournamentRound[]; gates: Gate[] }) {
   const mine = useMemo(() => toMine(rounds), [rounds])
   const before = useMemo(() => recordsBefore(mine), [mine])
-  const { owp, estimated } = projectedOwp(mine, gates)
+  const rule = owpRuleOf(t)
+  const { owp, estimated, phase } = projectedOwp(mine, gates, rule)
+  const split = rule.limitless && rule.starts.length > 1
+  /** Limitless counts each phase on its own: a rival's record, my record before and the rounds are those of their phase. */
+  const scope = (i: number) => {
+    if (!rule.limitless) return { before: before[i], played: rounds.length, max: t.swiss_rounds ?? 30, gates, phase: 0 }
+    const s = phaseStart(i, rule.starts)
+    const end = rule.starts.find((x) => x > s) ?? t.swiss_rounds ?? 30
+    return { before: recordsBefore(mine.slice(s, i + 1)).at(-1)!, played: Math.min(rounds.length, end) - s, max: end - s, gates: [], phase: rule.starts.indexOf(s) + 1 }
+  }
   const noted = rounds.filter((r) => r.result !== 'bye' && r.opponent_record).length
   const total = rounds.filter((r) => r.result !== 'bye').length
 
@@ -46,25 +55,42 @@ export function RivalsCard({ tournament: t, rounds, gates }: { tournament: Tourn
       action={
         owp !== null && (
           <span className="text-xs text-muted" title={estimated ? `${estimated} rivales sin el récord al día: su resto de rondas se estima al 50 %` : 'Con el récord de todos tus rivales'}>
-            Mi Op Win % <span className="num ml-1 text-sm font-semibold text-fg">{estimated ? '≈ ' : ''}{pct1(owp)}</span>
+            Mi Op Win %{split ? ` (Fase ${phase})` : ''} <span className="num ml-1 text-sm font-semibold text-fg">{estimated ? '≈ ' : ''}{pct1(owp)}</span>
           </span>
         )
       }
     >
       <ul className="divide-y divide-line">
         {rounds.map((r, i) =>
-          r.result === 'bye' ? null : <RivalRow key={r.id} t={t} round={r} estimate={estimatedRival(before[i], r.result)} played={rounds.length} gates={gates} />,
+          r.result === 'bye' ? null : (() => {
+            const sc = scope(i)
+            return (
+              <RivalRow key={r.id} t={t} round={r} estimate={estimatedRival(sc.before, r.result)} played={sc.played} max={sc.max} gates={sc.gates} limitless={rule.limitless} phase={split ? sc.phase : 0} />
+            )
+          })(),
         )}
       </ul>
       <p className="border-t border-line px-4 py-2.5 text-xs text-muted">
-        {noted} de {total} anotados. Apunta el récord <strong>completo</strong> de cada rival (incluida vuestra partida) y actualízalo tras cada ronda. Lo que no anotes se estima según el emparejamiento suizo, y las rondas que les falten, al 50 % (≈). Op Win %: victorias entre rondas, con mínimo 25 % y máximo 100 %
-        (75 % si abandonó); los byes no cuentan.
+        {noted} de {total} anotados. Apunta el récord <strong>completo</strong> de cada rival (incluida vuestra partida) y actualízalo tras cada ronda. Lo que no anotes se estima según el emparejamiento suizo, y las rondas que les falten, al 50 % (≈). {rule.limitless
+          ? `Op Win % como Limitless (torneo online): solo cuentan las rondas de cada fase, el empate vale media victoria y el bye, una victoria; mínimo 25 %.${split ? ' En la Fase 2, apunta el récord del rival solo de esa fase.' : ''}`
+          : 'Op Win %: victorias entre rondas, con mínimo 25 % y máximo 100 % (75 % si abandonó); los byes no cuentan.'}
       </p>
     </Card>
   )
 }
 
-function RivalRow({ t, round: r, estimate, played, gates }: { t: Tournament; round: TournamentRound; estimate: RivalRecord; played: number; gates: Gate[] }) {
+function RivalRow({ t, round: r, estimate, played, max, gates, limitless, phase }: {
+  t: Tournament
+  round: TournamentRound
+  estimate: RivalRecord
+  /** Rounds of the rival's phase played so far (all of them outside Limitless). */
+  played: number
+  max: number
+  gates: Gate[]
+  limitless: boolean
+  /** Phase of the round when each one counts on its own; 0 = not shown. */
+  phase: number
+}) {
   const { update } = useData()
   const saved = r.opponent_record ?? null
   const [rec, setRec] = useState<RivalRecord | null>(saved)
@@ -95,7 +121,6 @@ function RivalRow({ t, round: r, estimate, played, gates }: { t: Tournament; rou
   }
 
   const shown = rec ?? estimate
-  const max = t.swiss_rounds ?? 30
   const count = recordRounds(shown)
   // Out at a phase cut: that opponent has no more rounds to note.
   const behind = rec && !rec.dropped && !outAtGate(rec, gates) ? played - count : 0
@@ -112,7 +137,10 @@ function RivalRow({ t, round: r, estimate, played, gates }: { t: Tournament; rou
   return (
     <li className="px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="num w-7 shrink-0 text-xs text-muted">R{r.number}</span>
+        <span className="num w-7 shrink-0 text-xs text-muted" title={phase ? `Récord en la Fase ${phase}` : undefined}>
+          R{r.number}
+          {phase > 1 && <span className="block text-[10px] text-faint">F{phase}</span>}
+        </span>
         <span className={cx('grid size-7 shrink-0 place-items-center rounded-lg border text-xs font-bold', st.cls)} title={`Mi resultado: ${st.label}`}>
           {st.short}
         </span>
@@ -135,7 +163,7 @@ function RivalRow({ t, round: r, estimate, played, gates }: { t: Tournament; rou
             {rec ? '' : '≈ '}
             {recordText(shown)}
           </span>
-          <span className="num block text-[11px] text-muted">{pct1(projectedWinPct(shown, played, gates))}</span>
+          <span className="num block text-[11px] text-muted">{pct1(projectedWinPct(shown, played, gates, limitless))}</span>
         </span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2 sm:pl-10">

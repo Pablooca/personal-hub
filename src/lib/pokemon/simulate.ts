@@ -36,6 +36,8 @@ export interface SimConfig {
   gates?: Gate[]
   /** Who gets into the top cut when the last phase has its own rule (e.g. 24 points or more, max 8); otherwise `topCut`. */
   cutRule?: AdvanceRule | null
+  /** How Op Win % is counted: the Play! Pokémon handbook (default) or Limitless, phase by phase. */
+  owp?: 'handbook' | 'limitless'
   topCut: number
   topCutType: TopCutType
   cap: number

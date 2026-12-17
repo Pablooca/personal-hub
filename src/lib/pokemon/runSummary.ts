@@ -1,7 +1,7 @@
 /** What a tournament run says afterwards: turn order, die rolls, Op Win % and the rounds that decided it. Pure. */
 import type { TournamentRound } from '../types'
 import type { Gate, SimConfig } from './simulate.ts'
-import { chances, currentOwp, recordComplete, type FieldSim, type MyRound } from './standings.ts'
+import { chances, projectedOwp, type OwpRule, type FieldSim, type MyRound } from './standings.ts'
 import { addResult, emptyTally, recordText, wasPlayed, type Tally } from './stats.ts'
 
 export const toMine = (rounds: readonly TournamentRound[]): MyRound[] => rounds.map((r) => ({ result: r.result, rival: r.opponent_record ?? null }))
@@ -19,7 +19,7 @@ export interface RunSummary {
 }
 
 /** `gates`: phase cuts, so an opponent who did not go on counts as complete. */
-export function runSummary(rounds: readonly TournamentRound[], gates: readonly Pick<Gate, 'round' | 'rule'>[] = []): RunSummary {
+export function runSummary(rounds: readonly TournamentRound[], gates: readonly Pick<Gate, 'round' | 'rule'>[] = [], rule?: OwpRule): RunSummary {
   const out: RunSummary = { first: emptyTally(), second: emptyTally(), dice: { won: 0, known: 0 }, owp: null, approx: false }
   for (const r of rounds) {
     if (!wasPlayed(r)) continue
@@ -33,8 +33,9 @@ export function runSummary(rounds: readonly TournamentRound[], gates: readonly P
     }
   }
   const swiss = rounds.filter((r) => r.phase === 'swiss').sort((a, b) => a.number - b.number)
-  out.owp = currentOwp(toMine(swiss))
-  out.approx = swiss.some((r) => r.result !== 'bye' && !(r.opponent_record && recordComplete(r.opponent_record, swiss.length, gates)))
+  const p = projectedOwp(toMine(swiss), gates, rule)
+  out.owp = p.owp
+  out.approx = p.estimated > 0
   return out
 }
 

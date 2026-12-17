@@ -13,6 +13,22 @@ export function winPct(wins: number, rounds: number, dropped = false): number {
   return Math.min(dropped ? 0.75 : 1, Math.max(0.25, wins / rounds))
 }
 export const recordRounds = (r: RivalRecord) => r.w + r.l + r.t
+/**
+ * Win % of an opponent. Handbook: wins ÷ rounds without byes, 75 % at most after dropping.
+ * Limitless (checked against its standings): ties count half, a bye is a win, no cap for dropping.
+ */
+export function rivalWp(r: RivalRecord, limitless = false): number {
+  if (!limitless) return rivalWinPct(r)
+  const n = recordRounds(r)
+  return n ? Math.min(1, Math.max(0.25, (r.w + r.t / 2) / n)) : 0.25
+}
+/** How Op Win % is counted in an event: Limitless counts each Swiss phase on its own. `starts`: first round (0-based) of each phase. */
+export interface OwpRule {
+  limitless: boolean
+  starts: number[]
+}
+/** First round (0-based) of the phase of round `index`. */
+export const phaseStart = (index: number, starts: readonly number[]) => starts.reduce((a, s) => (s <= index ? Math.max(a, s) : a), 0)
 /** A record that stops right at the end of a phase, short of its points: that player did not go on, so nothing is missing. */
 export const outAtGate = (r: RivalRecord, gates: readonly Pick<Gate, 'round' | 'rule'>[]) =>
   gates.some((g) => recordRounds(r) === g.round && g.rule.points !== null && r.w * 3 + r.t < g.rule.points)
@@ -45,6 +61,7 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
   const out: FieldSim[] = []
   const opp = new Int32Array(n * R)
   const phaseCuts = gatesOf({ ...cfg, rounds: R })
+  const limitless = cfg.owp === 'limitless'
 
   for (let s = 0; s < runs; s++) {
     const pre: Int32Array[] = []
@@ -52,14 +69,19 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
     const wins = new Int32Array(n) // without byes
     const rounds = new Int32Array(n) // without byes
     const met = new Int32Array(n)
+    // Limitless: the same, phase by phase (ties half, byes as wins) and where each phase starts in `opp`.
+    const lw = new Float64Array(n)
+    const lr = new Int32Array(n)
+    const from = new Int32Array(n)
     const gone = new Uint8Array(n) // 1 dropped · 2 did not reach the next phase
     const owpOf = (p: number) => {
       let sum = 0
-      for (let k = 0; k < met[p]; k++) {
+      const k0 = limitless ? from[p] : 0
+      for (let k = k0; k < met[p]; k++) {
         const o = opp[p * R + k]
-        sum += winPct(wins[o], rounds[o], gone[o] === 1)
+        sum += limitless ? (lr[o] ? Math.min(1, Math.max(0.25, lw[o] / lr[o])) : 0.25) : winPct(wins[o], rounds[o], gone[o] === 1)
       }
-      return met[p] ? sum / met[p] : 0
+      return met[p] > k0 ? sum / (met[p] - k0) : 0
     }
     const standingsOf = (list: readonly number[], owp: (p: number) => number): Table => {
       const size = R * 3 + 1
@@ -99,17 +121,27 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
         opp[b * R + met[b]++] = a
         rounds[a]++
         rounds[b]++
+        lr[a]++
+        lr[b]++
         const x = rnd()
         if (x < cfg.tieRate) {
           pts[a]++
           pts[b]++
+          lw[a] += 0.5
+          lw[b] += 0.5
         } else {
           const w = x < cfg.tieRate + (1 - cfg.tieRate) / 2 ? a : b
           pts[w] += 3
           wins[w]++
+          lw[w]++
         }
       }
-      if (queue.length % 2) pts[queue[queue.length - 1]] += 3 // bye
+      if (queue.length % 2) {
+        const p = queue[queue.length - 1] // bye
+        pts[p] += 3
+        lw[p]++
+        lr[p]++
+      }
       if (r === R) break
       const known = cfg.drops[r - 1]
       let drop = known !== undefined ? known : Math.round(active.length * cfg.dropRate)
@@ -135,12 +167,18 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
         for (const p of order.slice(0, places)) pts[p] = Math.max(pts[p], byPoints)
         for (const p of order.slice(places)) gone[p] = 2
         active = order.slice(0, places)
+        // Limitless: the next phase is counted on its own.
+        for (const p of active) {
+          from[p] = met[p]
+          lw[p] = 0
+          lr[p] = 0
+        }
       }
       const joining = late[r - 1] ?? 0
       if (joining) {
         // They join after this round's drops; the rounds they lost count for their Win %.
         const ids = Array.from({ length: joining }, (_, i) => next + i)
-        for (const p of ids) rounds[p] = r
+        for (const p of ids) rounds[p] = lr[p] = r
         active = active.concat(ids)
         next += joining
       }
@@ -232,8 +270,8 @@ export function currentOwp(rounds: readonly MyRound[]): number | null {
  * Win % an opponent will most likely have when I have played `played` rounds. A record that is not up to date
  * (or not noted: right after our match) goes on at 50 %, and stops at a phase cut it would not pass.
  */
-export function projectedWinPct(rec: RivalRecord, played: number, gates: readonly Pick<Gate, 'round' | 'rule'>[] = []): number {
-  if (recordComplete(rec, played, gates)) return rivalWinPct(rec)
+export function projectedWinPct(rec: RivalRecord, played: number, gates: readonly Pick<Gate, 'round' | 'rule'>[] = [], limitless = false): number {
+  if (recordComplete(rec, played, gates)) return rivalWp(rec, limitless)
   let { w, l } = rec
   for (let g = recordRounds(rec); g < played; g++) {
     const cut = gates.find((x) => x.round === g)
@@ -241,15 +279,20 @@ export function projectedWinPct(rec: RivalRecord, played: number, gates: readonl
     w += 0.5
     l += 0.5
   }
-  return rivalWinPct({ ...rec, w, l })
+  return rivalWp({ ...rec, w, l }, limitless)
 }
 
 /** My Op Win % now, with every opponent's record taken to this round. `estimated`: opponents not noted up to date. */
-export function projectedOwp(rounds: readonly MyRound[], gates: readonly Pick<Gate, 'round' | 'rule'>[] = []): { owp: number | null; estimated: number } {
+export function projectedOwp(all: readonly MyRound[], gates: readonly Pick<Gate, 'round' | 'rule'>[] = [], rule?: OwpRule): { owp: number | null; estimated: number; phase: number } {
+  // Limitless: only the phase being played (or the last one played), with the records of that phase.
+  const from = rule?.limitless && all.length ? phaseStart(all.length - 1, rule.starts) : 0
+  const rounds = all.slice(from)
+  const cuts = rule?.limitless ? [] : gates
   const before = recordsBefore(rounds)
   const list = rounds.flatMap((r, i) => (r.result === 'bye' ? [] : [r.rival ?? estimatedRival(before[i], r.result)]))
-  const estimated = rounds.filter((r) => r.result !== 'bye' && !(r.rival && recordComplete(r.rival, rounds.length, gates))).length
-  return { owp: list.length ? list.reduce((a, r) => a + projectedWinPct(r, rounds.length, gates), 0) / list.length : null, estimated }
+  const estimated = rounds.filter((r) => r.result !== 'bye' && !(r.rival && recordComplete(r.rival, rounds.length, cuts))).length
+  const phase = rule ? rule.starts.filter((s) => s <= from).length : 1
+  return { owp: list.length ? list.reduce((a, r) => a + projectedWinPct(r, rounds.length, cuts, rule?.limitless), 0) / list.length : null, estimated, phase }
 }
 
 const log2 = Math.log2
@@ -342,6 +385,10 @@ export function chances(
   let owpN = 0
   let total = 0
   const cuts = gatesOf(cfg).map((g) => ({ ...g, pass: 0, ranks: [] as number[], owp: 0 }))
+  const limitless = cfg.owp === 'limitless'
+  // Limitless: opponents' records are the ones of each phase, so my record before a round is too.
+  const starts = [0, ...cuts.map((c) => c.round)]
+  const local = limitless ? mine.map((_, i) => recordsBefore(mine.slice(phaseStart(i, starts), i + 1)).at(-1)!) : before
   const w0 = (1 - cfg.tieRate) / 2
 
   /** Record after round `to` of an opponent whose record is known up to now. */
@@ -349,7 +396,7 @@ export function chances(
     if (rec.dropped) return rec
     let { w, l, t } = rec
     for (let g = w + l + t; g < to; g++) {
-      if (cuts.some((c, i) => c.round === g && w * 3 + t < sim.gates[i].line)) break
+      if (!limitless && cuts.some((c, i) => c.round === g && w * 3 + t < sim.gates[i].line)) break
       const x = rnd()
       if (x < w0) w++
       else if (x < 2 * w0) l++
@@ -357,7 +404,7 @@ export function chances(
     }
     return { ...rec, w, l, t }
   }
-  const average = (list: readonly RivalRecord[]) => (list.length ? list.reduce((a, r) => a + rivalWinPct(r), 0) / list.length : 0)
+  const average = (list: readonly RivalRecord[]) => (list.length ? list.reduce((a, r) => a + rivalWp(r, limitless), 0) / list.length : 0)
 
   // With table weights the draws go to the fields that fit what I saw at my tables.
   const totalDraws = perField * field.length
@@ -371,7 +418,9 @@ export function chances(
     for (let d = 0; d < n; d++) {
       total++
       const me = { w: 0, l: 0, t: 0 }
+      let mePhase = { w: 0, l: 0, t: 0 }
       let opps: RivalRecord[] = []
+      let start = 0
       let out = false
       for (let r = 0; r < R; r++) {
         const known = mine[r]
@@ -381,7 +430,7 @@ export function chances(
           // Having played a later round means I got through.
           let pass = Math.max(mine.length, opts.through ?? 0) > r
           if (!pass) {
-            opps = opps.map((o) => playOn(o, r, sim))
+            opps = opps.map((o) => playOn(o, r - start, sim))
             const owp = average(opps)
             const pts = me.w * 3 + me.t
             const rank = rankIn(sim.gates[gi], pts, owp, rnd)
@@ -397,6 +446,11 @@ export function chances(
             break
           }
           c.pass++
+          if (limitless) {
+            opps = []
+            mePhase = { w: 0, l: 0, t: 0 }
+            start = r
+          }
         }
         let result: RoundResult
         if (known) result = known.result
@@ -405,17 +459,19 @@ export function chances(
           result = x < cfg.tieRate ? 'tie' : x < cfg.tieRate + (1 - cfg.tieRate) * opts.winRate ? 'win' : 'loss'
         }
         if (result !== 'bye') {
-          opps.push(known?.rival ?? estimatedRival(known ? before[r] : me, result))
+          opps.push(known?.rival ?? estimatedRival(known ? local[r] : limitless ? mePhase : me, result))
         }
-        if (scored(result) === 'win') me.w++
-        else if (result === 'loss') me.l++
-        else me.t++
+        for (const x of [me, mePhase]) {
+          if (scored(result) === 'win') x.w++
+          else if (result === 'loss') x.l++
+          else x.t++
+        }
       }
       if (out) {
         ranks.push(Number.POSITIVE_INFINITY)
         continue
       }
-      const owp = average(opps.map((o) => playOn(o, R, sim)))
+      const owp = average(opps.map((o) => playOn(o, R - start, sim)))
       owpSum += owp
       owpN++
       const points = me.w * 3 + me.t

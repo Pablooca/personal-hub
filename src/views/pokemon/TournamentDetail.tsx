@@ -35,6 +35,7 @@ export function simFor(t: Tournament): SimConfig | null {
     late: lateList(t),
     rounds: t.swiss_rounds,
     tieRate: t.game === 'tcg' && t.swiss_format === 'bo3' ? 0.02 : 0,
+    owp: t.mode === 'online' ? 'limitless' : 'handbook',
     drops: knownDrops(t.round_drops),
     dropRate: 0,
     phase: !phases && official?.phase && official.swiss === t.swiss_rounds ? official.phase : null,
