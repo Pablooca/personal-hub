@@ -38,10 +38,12 @@ export const swissFormatOf = (t: Pick<Tournament, 'swiss_phases' | 'swiss_rounds
 
 export const totalRounds = (phases: readonly Pick<SwissPhase, 'rounds'>[]) => phases.reduce((a, p) => a + p.rounds, 0)
 
+/** Places a rule gives when `withPoints` players reach its points: "points or more (max M) OR top N, whichever is higher". */
+export const placesFor = (rule: AdvanceRule, withPoints: number): number => Math.max(rule.points === null ? 0 : Math.min(withPoints, rule.max ?? Infinity), rule.top ?? 0)
+
 /** How many players advance: "points or more (max M) OR top N, whichever is higher". `standings` = points of every player still in. */
 export function advancing(rule: AdvanceRule, standings: readonly number[]): number {
-  const byPoints = rule.points === null ? 0 : Math.min(standings.filter((p) => p >= rule.points!).length, rule.max ?? Infinity)
-  return Math.min(standings.length, Math.max(byPoints, rule.top ?? 0))
+  return Math.min(standings.length, placesFor(rule, rule.points === null ? 0 : standings.filter((p) => p >= rule.points!).length))
 }
 
 /**

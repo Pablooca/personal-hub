@@ -2,9 +2,11 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import { Info, RotateCcw, ShieldCheck, Target, Trophy, Users } from 'lucide-react'
 import { Button, Card, Field, Stat, cx } from '../../components/ui'
 import { MIN_PLAYERS, asymmetricCap, recordFor, structureFor, type EventKind } from '../../lib/pokemon/structure'
-import { myChance, myFinalPoints, scenarios, simulateSwiss, type MyState, type SimConfig } from '../../lib/pokemon/simulate'
+import { ruleText } from '../../lib/pokemon/phases'
+import { gatesOf, myChance, myFinalPoints, myGates, scenarios, simulateSwiss, type Gate, type MyState, type SimConfig } from '../../lib/pokemon/simulate'
+import { capitalize } from '../../lib/format'
 import { recordText } from '../../lib/pokemon/stats'
-import type { MatchFormat, PokemonGame, TopCutType } from '../../lib/types'
+import type { AdvanceRule, MatchFormat, PokemonGame, TopCutType } from '../../lib/types'
 import { Choice, fmtRate } from './parts'
 
 export interface CalcSeed {
@@ -22,8 +24,10 @@ export interface CalcSeed {
   late?: number[]
   /** Drops noted at the end of each round. */
   drops?: (number | null)[]
-  /** The tournament's own cut after phase one, if it has several Swiss phases. */
-  phase?: { rounds: number; threshold: number } | null
+  /** The tournament's own phase cuts, if it has several Swiss phases. */
+  gates?: Gate[]
+  /** Who gets into the top cut after the last phase. */
+  cutRule?: AdvanceRule | null
 }
 
 const KINDS: { value: EventKind; label: string }[] = [
@@ -66,7 +70,10 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
   const rounds = int(roundsText, 1, 20) ?? official?.swiss ?? 0
   const tieRate = game === 'tcg' && format === 'bo3' ? 0.02 : 0
   const [type, size] = cut === 'official' ? [official?.topCutType ?? 'standard', official?.topCut ?? 0] : cut === '0' ? (['standard', 0] as const) : ([cut.split('-')[0] as TopCutType, Number(cut.split('-')[1])] as const)
-  const phase = seed?.phase && rounds === seed.rounds ? seed.phase : official?.phase && rounds === official.swiss ? official.phase : null
+  // The tournament's own phases, while its rounds (and its cut) are not changed here.
+  const gates = seed?.gates && rounds === seed.rounds ? seed.gates : undefined
+  const cutRule = gates && type === seed!.topCutType && size === seed!.topCut ? (seed!.cutRule ?? null) : null
+  const phase = !gates && official?.phase && rounds === official.swiss ? official.phase : null
   const playedRounds = Math.min(rounds, me.wins + me.losses + me.ties)
   const knownDrops = useMemo(() => {
     // A blank field means "nothing known": rounds after the last filled one use the estimate.
@@ -78,17 +85,22 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
   const cfg = useMemo<SimConfig | null>(
     () =>
       players >= MIN_PLAYERS && rounds > 0
-        ? { players, late, rounds, tieRate, drops: knownDrops, dropRate: dropRate / 100, phase, topCut: size, topCutType: type, cap: asymmetricCap(game), sims: 600 }
+        ? { players, late, rounds, tieRate, drops: knownDrops, dropRate: dropRate / 100, phase, gates, cutRule, topCut: size, topCutType: type, cap: asymmetricCap(game), sims: 600 }
         : null,
     // `phase` is a fresh object each render; its values depend on these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [players, late, rounds, tieRate, knownDrops, dropRate, phase?.rounds, phase?.threshold, size, type, game],
+    [players, late, rounds, tieRate, knownDrops, dropRate, phase?.rounds, phase?.threshold, gates, cutRule, size, type, game],
   )
   const deferred = useDeferredValue(cfg)
   const sim = useMemo(() => (deferred ? simulateSwiss(deferred) : null), [deferred])
   const overplayed = me.wins + me.losses + me.ties > rounds
-  const chance = sim && deferred ? myChance(myFinalPoints(me, deferred.rounds, winPct / 100, tieRate, deferred.phase), sim) : 0
-  const list = sim && deferred ? scenarios(me, deferred.rounds, sim, deferred.phase) : []
+  const chance = sim && deferred ? myChance(myFinalPoints(me, deferred.rounds, winPct / 100, tieRate, sim.gates), sim) : 0
+  const list = sim && deferred ? scenarios(me, deferred.rounds, sim) : []
+  const passes = sim ? myGates(me, winPct / 100, tieRate, sim.gates) : []
+  const cuts = cfg ? gatesOf(cfg) : []
+  const played = me.wins + me.losses + me.ties
+  // The next phase cut still to be decided.
+  const gi = cuts.findIndex((g, i) => passes[i] !== undefined && (played < g.round || (played === g.round && passes[i] < 1)))
 
   const step = (k: keyof MyState, d: number) => setMe((m) => ({ ...m, [k]: Math.max(0, Math.min(20, m[k] + d)) }))
 
@@ -146,21 +158,21 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
               <Stat
                 label="Top Cut"
                 value={size ? `Top ${size}` : 'No hay'}
-                hint={!size ? 'Gana quien acabe primero' : type === 'asymmetric' ? `Asimétrico: ≈ ${sim.seats.toFixed(0)} plazas (máx. ${Math.max(size, cfg.cap)})` : `${size} plazas`}
+                hint={!size ? 'Gana quien acabe primero' : cutRule ? `${capitalize(ruleText(cutRule))}` : type === 'asymmetric' ? `Asimétrico: ≈ ${sim.seats.toFixed(0)} plazas (máx. ${Math.max(size, cfg.cap)})` : `${size} plazas`}
                 icon={<Trophy className="size-4" />}
               />
               <Stat label="Puntos seguros" value={sim.safe ?? '—'} hint={sim.safe !== null ? `${recordLabel(sim.safe, rounds)} entra siempre (≥ 99 %)` : size ? 'Ningún récord asegura plaza' : '—'} icon={<ShieldCheck className="size-4" />} />
               <Stat label="Puntos mínimos" value={sim.bubble ?? '—'} hint={sim.bubble !== null ? (sim.bubble === sim.safe ? 'Sin burbuja: corte limpio' : `${recordLabel(sim.bubble, rounds)} entra el ${fmtRate((sim.byPoints.get(sim.bubble) ?? 0) * 100)}`) : '—'} icon={<Target className="size-4" />} />
             </div>
 
-            {phase && (
-              <p className="flex items-start gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm">
+            {cuts.map((g, i) => (
+              <p key={g.round} className="flex items-start gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm">
                 <Info className="mt-0.5 size-4 shrink-0 text-accent" />
                 <span>
-                  Dos fases: tras la ronda {phase.rounds} solo siguen quienes tengan <strong>{phase.threshold} puntos o más</strong> ({recordLabel(phase.threshold, phase.rounds)}).
+                  Tras la ronda {g.round} solo pasan a la Fase {i + 2}: <strong>{ruleText(g.rule)}</strong>.
                 </span>
               </p>
-            )}
+            ))}
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <Card title="Simulador en vivo">
@@ -243,12 +255,25 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
                 {size ? (
                   <>
                     <div className="text-center" aria-live="polite">
-                      <div className="num text-4xl font-semibold">{fmtRate(chance * 100)}</div>
+                      <div className="num text-4xl font-semibold">{fmtRate((gi >= 0 ? passes[gi] : chance) * 100)}</div>
                       <p className="mt-1 text-xs text-muted">
-                        de entrar en el Top Cut con {recordText({ w: me.wins, l: me.losses, t: me.ties })} tras {playedRounds} de {rounds} rondas
+                        {gi >= 0 ? `de pasar a la Fase ${gi + 2}` : 'de entrar en el Top Cut'} con {recordText({ w: me.wins, l: me.losses, t: me.ties })} tras {playedRounds} de {rounds} rondas
                       </p>
                     </div>
-                    <ul className="mt-4 space-y-1">
+                    {gi >= 0 && (
+                      <dl className="mt-3 grid grid-cols-2 gap-2 text-center">
+                        <div className="rounded-lg border border-line bg-surface-2 p-2">
+                          <dt className="text-xs text-muted">Top Cut si pasas</dt>
+                          <dd className="num mt-0.5 text-lg font-semibold">{passes[gi] > 0 ? fmtRate((chance / passes[gi]) * 100) : '—'}</dd>
+                        </div>
+                        <div className="rounded-lg border border-line bg-surface-2 p-2">
+                          <dt className="text-xs text-muted">Top Cut desde ahora</dt>
+                          <dd className="num mt-0.5 text-lg font-semibold">{fmtRate(chance * 100)}</dd>
+                        </div>
+                      </dl>
+                    )}
+                    {gi >= 0 && <div className="eyebrow mt-4">Top Cut según mis resultados</div>}
+                    <ul className={cx('space-y-1', gi >= 0 ? 'mt-1' : 'mt-4')}>
                       {list.map((s) => (
                         <li key={s.wins} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md px-2 py-1.5 text-sm odd:bg-surface-2">
                           <span className="truncate">

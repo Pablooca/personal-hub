@@ -7,7 +7,7 @@ import { EXAMPLE_DECK, EXAMPLE_TEAM } from './examples.ts'
 import { finalStats, formatTeam, parseTeam, pokepasteId } from './team.ts'
 import { bracketOf, bracketRange, cpFor, cpForPlacement, cutRoundLabel, placementLabel, recordFor, structureFor } from './structure.ts'
 import { cutChance, mulberry32, myChance, myFinalPoints, playRound, scenarios, simulateSwiss, type SimConfig } from './simulate.ts'
-import { cutFormatOf, decided, diceTally, matchesOf, matchupMatrix, ownMons, resultFromGames, rivalKey, rivalMons, swissRecord, turnTally, winRate } from './stats.ts'
+import { AGREED_DRAW, shownResult, cutFormatOf, decided, diceTally, matchesOf, matchupMatrix, ownMons, resultFromGames, rivalKey, rivalMons, swissRecord, turnTally, winRate } from './stats.ts'
 import type { Tournament, TournamentRound } from '../types.ts'
 
 const json = (f: string) => JSON.parse(readFileSync(new URL(`../../data/pokemon/${f}`, import.meta.url), 'utf8'))
@@ -239,11 +239,12 @@ test('two-phase events: nobody below the threshold survives', () => {
 
 test('my chance: certain, impossible and in between; phase threshold respected', () => {
   const sim = simulateSwiss(base)
-  assert.equal(myChance(myFinalPoints({ wins: 5, losses: 1, ties: 0 }, 6, 0.5, 0, null), sim), 1)
-  assert.equal(myChance(myFinalPoints({ wins: 1, losses: 3, ties: 0 }, 6, 0.5, 0, null), sim), 0)
-  const mid = myChance(myFinalPoints({ wins: 4, losses: 1, ties: 0 }, 6, 0.5, 0, null), sim)
+  assert.equal(myChance(myFinalPoints({ wins: 5, losses: 1, ties: 0 }, 6, 0.5, 0), sim), 1)
+  assert.equal(myChance(myFinalPoints({ wins: 1, losses: 3, ties: 0 }, 6, 0.5, 0), sim), 0)
+  const mid = myChance(myFinalPoints({ wins: 4, losses: 1, ties: 0 }, 6, 0.5, 0), sim)
   assert.ok(Math.abs(mid - (0.5 + 0.5 / 15)) < 1e-9)
-  assert.equal(myFinalPoints({ wins: 4, losses: 4, ties: 0 }, 13, 0.9, 0, { rounds: 8, threshold: 16 }).size, 0)
+  const two = simulateSwiss({ ...base, players: 500, rounds: 13, phase: { rounds: 8, threshold: 16 }, sims: 20 })
+  assert.equal(myFinalPoints({ wins: 4, losses: 4, ties: 0 }, 13, 0.9, 0, two.gates).size, 0)
   assert.deepEqual(scenarios({ wins: 4, losses: 1, ties: 0 }, 6, sim).map((x) => [x.wins, x.points]), [[1, 15], [0, 12]])
 })
 
@@ -277,6 +278,14 @@ test('a no-show is a Swiss win but not a match', () => {
   const rounds = [R({}), R({ number: 2, result: 'no_show' }), R({ number: 3, result: 'loss' })]
   assert.deepEqual(swissRecord(rounds), { w: 2, l: 1, t: 0, points: 6, rounds: 3 })
   assert.equal(matchesOf([T({})], rounds).length, 2)
+})
+
+test('an intentional draw gives 1 point but is not a match', () => {
+  const id = R({ number: 2, result: 'tie', games: [AGREED_DRAW] })
+  const tie = R({ number: 3, result: 'tie', games: [{ result: 'win', first: true }, { result: 'loss', first: false }] })
+  assert.deepEqual([shownResult(id), shownResult(tie), shownResult(R({}))], ['id', 'tie', 'win'])
+  assert.deepEqual(swissRecord([R({}), id, tie]), { w: 1, l: 0, t: 2, points: 5, rounds: 3 })
+  assert.equal(matchesOf([T({})], [R({}), id, tie]).length, 2)
 })
 
 test('turn and dice tallies', () => {

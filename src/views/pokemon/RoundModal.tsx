@@ -9,7 +9,7 @@ import { ClipboardPaste, Plus, Search, Trash2, X } from 'lucide-react'
 import { Button, Field, Modal, cx } from '../../components/ui'
 import { cutRoundLabel } from '../../lib/pokemon/structure'
 import { isMultiPhase, phaseOf } from '../../lib/pokemon/phases'
-import { decided, isFreeWin, maxGames, resultFromGames, rivalKey, roundFormat, scored } from '../../lib/pokemon/stats'
+import { AGREED_DRAW, decided, isAgreedDraw, isFreeWin, maxGames, resultFromGames, rivalKey, roundFormat, scored, shownResult } from '../../lib/pokemon/stats'
 import { NATURES, natureLabel, natureOf, parseTeam } from '../../lib/pokemon/team'
 import type { MatchFormat, RivalPokemon, RoundGame, RoundPhase, RoundResult, Tournament, TournamentRound, VgcTeam } from '../../lib/types'
 import { useData } from '../../state/data'
@@ -135,8 +135,8 @@ export function RoundModal({
   const tcg = t.game === 'tcg'
   const format: MatchFormat = roundFormat(t, { phase, number })
 
-  const [games, setGames] = useState<RoundGame[]>(round?.games ?? [])
-  const [result, setResult] = useState<RoundResult | null>(round?.result ?? null)
+  const [games, setGames] = useState<RoundGame[]>(round && !isAgreedDraw(round) ? round.games : [])
+  const [result, setResult] = useState<RoundResult | 'id' | null>(round ? shownResult(round) : null)
   const [dice, setDice] = useState<boolean | null>(round?.won_dice ?? null)
   const [first, setFirst] = useState<boolean | null>(round?.went_first ?? null)
   const [opponent, setOpponent] = useState(round?.opponent_name ?? '')
@@ -201,7 +201,7 @@ export function RoundModal({
 
   const customInvalid = tcg && rival.id === 'other' && rival.icons.length === 0
   /** Nothing was played: no games, dice or decks to record. A no-show still has a rival. */
-  const unplayed = result !== null && isFreeWin(result)
+  const unplayed = result !== null && (result === 'id' || isFreeWin(result))
   const tieInCut = phase === 'top_cut' && result === 'tie'
   const ok = result !== null && !tieInCut && !(customInvalid && !unplayed)
 
@@ -217,7 +217,8 @@ export function RoundModal({
   async function save(another: boolean) {
     if (!ok || result === null) return
     const bye = result === 'bye'
-    const free = isFreeWin(result)
+    const agreed = result === 'id'
+    const free = agreed || isFreeWin(result)
     const team = mons.filter((m) => m.species)
     const played = tcg ? games : games.map((g) => cleanPicks(g, team))
     // The round keeps every Pokémon I brought in some game (or the old round-level choice).
@@ -226,8 +227,8 @@ export function RoundModal({
       tournament_id: t.id,
       phase,
       number,
-      result,
-      games: free ? [] : played,
+      result: agreed ? ('tie' as const) : result,
+      games: agreed ? [AGREED_DRAW] : free ? [] : played,
       won_dice: free || !tcg ? null : dice,
       went_first: free || !tcg ? null : (games[0]?.first ?? first),
       opponent_name: bye ? '' : opponent.trim(),
@@ -289,7 +290,7 @@ export function RoundModal({
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          {!round && (phase === 'swiss' ? t.swiss_rounds === null || number < t.swiss_rounds : result !== null && scored(result) === 'win') && (
+          {!round && (phase === 'swiss' ? t.swiss_rounds === null || number < t.swiss_rounds : result !== null && result !== 'id' && scored(result) === 'win') && (
             <Button className="hidden sm:inline-flex" disabled={!ok} onClick={() => void save(true)}>
               Guardar y siguiente
             </Button>
@@ -351,15 +352,15 @@ export function RoundModal({
 
           <div>
             <span className="label">Resultado de la ronda</span>
-            <Toggle<RoundResult | 'none'>
+            <Toggle<RoundResult | 'id' | 'none'>
               label="Resultado de la ronda"
               value={result ?? 'none'}
               onChange={(v) => v !== 'none' && setResult(v)}
-              options={(['win', 'loss', 'tie', 'bye', 'no_show'] as const)
-                .filter((r) => phase === 'swiss' || r !== 'tie')
+              options={(['win', 'loss', 'tie', 'id', 'bye', 'no_show'] as const)
+                .filter((r) => phase === 'swiss' || (r !== 'tie' && r !== 'id'))
                 .map((r) => ({ value: r, label: RESULT_STYLES[r].label, cls: RESULT_STYLES[r].cls }))}
             />
-            <p className="mt-1.5 text-xs text-muted">{tieInCut ? 'En el Top Cut no puede haber empate: añade la partida que falta.' : result === 'no_show' ? 'El rival no se presentó: ganas la ronda, pero no cuenta en tus estadísticas de partidas.' : 'Se calcula con las partidas; cámbialo si hubo empate acordado o abandono.'}</p>
+            <p className="mt-1.5 text-xs text-muted">{tieInCut ? 'En el Top Cut no puede haber empate: añade la partida que falta.' : result === 'id' ? 'Empate intencionado: 1 punto para cada uno. No se jugó, así que no cuenta en tus estadísticas de partidas.' : result === 'no_show' ? 'El rival no se presentó: ganas la ronda, pero no cuenta en tus estadísticas de partidas.' : 'Se calcula con las partidas; cámbialo si hubo abandono. Si acordasteis empatar sin jugar, elige ID.'}</p>
           </div>
 
           {result !== 'bye' && (

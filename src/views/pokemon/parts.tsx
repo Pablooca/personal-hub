@@ -305,6 +305,7 @@ export const RESULT_STYLES = {
   win: { label: 'Victoria', short: 'V', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' },
   loss: { label: 'Derrota', short: 'D', cls: 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/30' },
   tie: { label: 'Empate', short: 'E', cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30' },
+  id: { label: 'ID', short: 'ID', cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30' },
   bye: { label: 'Bye', short: 'B', cls: 'bg-surface-2 text-muted border-line-strong' },
   no_show: { label: 'No Show', short: 'NS', cls: 'bg-surface-2 text-muted border-line-strong' },
 } as const

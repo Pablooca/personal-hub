@@ -680,6 +680,8 @@ export interface Tournament {
 export interface RoundGame {
   result: 'win' | 'loss' | 'tie'
   first: boolean | null
+  /** Intentional draw (ID): the round was agreed, nothing was played. It is the only entry of its round. */
+  agreed?: boolean
   /** VGC: my Pokémon brought to this game (up to 4). */
   mine?: string[]
   /** VGC: species of the rival's team it brought to this game (up to 4). */

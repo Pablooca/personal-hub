@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { bracketChances, chances, currentOwp, estimatedRival, recordsBefore, rivalWinPct, simulateField, tableFit, winPct, winsNeeded, type MyRound } from './standings.ts'
-import { simulateSwiss, type SimConfig } from './simulate.ts'
+import { myChance, myFinalPoints, myGates, simulateSwiss, type SimConfig } from './simulate.ts'
 import type { RivalRecord } from '../types.ts'
 
 const rec = (w: number, l: number, t = 0, o: Partial<RivalRecord> = {}): RivalRecord => ({ w, l, t, dropped: false, bye: false, ...o })
@@ -110,6 +110,55 @@ test('two-phase events: missing the threshold means out', () => {
   const out = chances(c, f, Array.from({ length: 4 }, () => ({ result: 'loss' as const, rival: null })), { ...opts, topCutType: 'asymmetric', draws: 200 })
   assert.equal(out.cut, 0)
   assert.equal(out.rank![1], Number.POSITIVE_INFINITY)
+})
+
+// 8 rounds → 16+ points or top 8 → 3 rounds → 24+ points, max 8.
+const twoPhase = (players: number, top: number | null = null): SimConfig => ({
+  ...cfg, players, rounds: 11, gates: [{ round: 8, rule: { points: 16, top: 8, max: null } }], cutRule: { points: 24, top, max: 8 },
+})
+const run = (c: SimConfig, text: string, winRate = 0.5) =>
+  chances(c, simulateField(c, 200), [...text].map((x) => ({ result: x === 'W' ? 'win' : x === 'L' ? 'loss' : 'tie', rival: null }) as MyRound), { ...opts, winRate, draws: 8000 })
+
+test('phases: first the chance of getting through, then the cut', () => {
+  const c = twoPhase(128)
+  // With a coin flip, 6 wins or more out of 8 is 37/256 = 14.5 %; nobody else fits in (≈ 18 players have 16+).
+  const start = run(c, '')
+  near(start.gates[0].pass, 37 / 256, 0.015)
+  assert.ok(start.cut! < start.gates[0].pass)
+  // 6-2: in for sure. It takes 2 wins of 3 to have 24 points.
+  const at18 = run(c, 'WWWWWWLL')
+  assert.equal(at18.gates[0].pass, 1)
+  assert.ok(at18.cut! <= 0.52, String(at18.cut))
+  // An ID is what 5-2 needs: 16 points.
+  assert.equal(run(c, 'WWWWWLLT').gates[0].pass, 1)
+  assert.equal(run(c, 'WWWWLLLL').gates[0].pass, 0)
+  // Having played round 9 proves I went through, whatever my points.
+  assert.equal(run(c, 'WWWWWLLLW').gates[0].pass, 1)
+  // Three losses in phase two: 18 points are never 24.
+  assert.equal(run(c, 'WWWWWWLLLLL').cut, 0)
+})
+
+test('phases: "or top 8" opens the door in a small field', () => {
+  const c = twoPhase(40) // ≈ 6 players with 16+ points: some with 15 get in.
+  // Losing late means tougher opponents, so a better tiebreaker than losing early.
+  const [late, early] = [run(c, 'WWWWWLLL'), run(c, 'LLLWWWWW')].map((r) => r.gates[0].pass)
+  assert.ok(late > 0.6 && early < 0.3, `${late} ${early}`)
+  for (const s of simulateField(c, 50)) assert.ok(s.pre[8].reduce((a, b) => a + b, 0) >= 8)
+  // And in the last phase it decides whether 21 points can be enough.
+  assert.equal(run(c, 'WWWWWWLLWLL').cut, 0)
+  assert.ok(run(twoPhase(40, 8), 'WWWWWWLLWLL').cut! > 0)
+})
+
+test('phases: the quick simulator agrees with the player by player one', () => {
+  for (const c of [twoPhase(128), twoPhase(40, 8)]) {
+    const sim = simulateSwiss({ ...c, sims: 2000 })
+    // From zero: later on the quick one knows nothing about my tiebreaker.
+    const me = { wins: 0, losses: 0, ties: 0 }
+    const slow = run(c, '')
+    near(myGates(me, 0.5, 0, sim.gates)[0], slow.gates[0].pass, 0.02)
+    near(myChance(myFinalPoints(me, 11, 0.5, 0, sim.gates), sim), slow.cut!, 0.02)
+    assert.ok(sim.seats <= 8 + 1e-9)
+  }
 })
 
 test('during the top cut only the bracket counts', () => {

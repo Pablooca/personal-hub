@@ -14,6 +14,13 @@ export const winRate = (t: Tally) => (played(t) ? (t.w / played(t)) * 100 : null
 export const recordText = (t: Tally) => (t.t ? `${t.w}-${t.l}-${t.t}` : `${t.w}-${t.l}`)
 /** Won without playing: a bye, or a rival who did not show up. Gives 3 points but is not a match. */
 export const isFreeWin = (r: RoundResult) => r === 'bye' || r === 'no_show'
+/** Intentional draw: 1 point, nothing played. Stored as a tie whose only game says it was agreed, so no database change is needed. */
+export const AGREED_DRAW: RoundGame = { result: 'tie', first: null, agreed: true }
+export const isAgreedDraw = (r: Pick<TournamentRound, 'result' | 'games'>) => r.result === 'tie' && r.games.some((g) => g.agreed)
+/** Was the round really played? Not with a bye, a no-show or an ID. */
+export const wasPlayed = (r: Pick<TournamentRound, 'result' | 'games'>) => !isFreeWin(r.result) && !isAgreedDraw(r)
+/** Result to show: an ID is told apart from a tie on the table. */
+export const shownResult = (r: Pick<TournamentRound, 'result' | 'games'>): RoundResult | 'id' => (isAgreedDraw(r) ? 'id' : r.result)
 /** What the round gives in the standings. */
 export const scored = (r: RoundResult): 'win' | 'loss' | 'tie' => (r === 'bye' || r === 'no_show' ? 'win' : r)
 
@@ -70,13 +77,13 @@ export interface Match {
   source: 'tournament' | 'match'
 }
 
-/** Every round joined with its tournament, plus the loose matches; byes and no-shows are excluded (nothing was played). */
+/** Every round joined with its tournament, plus the loose matches; byes, no-shows and IDs are excluded (nothing was played). */
 export function matchesOf(tournaments: Tournament[], rounds: TournamentRound[], loose: PokemonMatch[] = []): Match[] {
   const byId = new Map(tournaments.map((t) => [t.id, t]))
   const out: Match[] = []
   for (const r of rounds) {
     const t = byId.get(r.tournament_id)
-    if (t && !isFreeWin(r.result)) out.push({ t, r, format: roundFormat(t, r), source: 'tournament' })
+    if (t && wasPlayed(r)) out.push({ t, r, format: roundFormat(t, r), source: 'tournament' })
   }
   for (const m of loose) out.push({ t: { id: m.id, game: m.game, date: m.date, deck_id: m.deck_id, team_id: m.team_id, made_top_cut: false, mode: null }, r: { ...m, phase: null }, format: m.format, source: 'match' })
   return out

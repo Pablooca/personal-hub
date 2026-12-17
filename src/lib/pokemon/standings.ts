@@ -2,9 +2,10 @@
  * Final standing chances with the real tiebreaker (Op Win %).
  * The field is simulated player by player; my own opponents use the records I noted.
  */
-import type { RivalRecord, RoundResult, TopCutType } from '../types'
+import type { AdvanceRule, RivalRecord, RoundResult, TopCutType } from '../types'
 import { scored } from './stats.ts'
-import { lateOf, mulberry32, type SimConfig } from './simulate.ts'
+import { gatesOf, lateOf, mulberry32, type SimConfig } from './simulate.ts'
+import { placesFor } from './phases.ts'
 
 /** Handbook 5.3.3.1: wins ÷ rounds, 25 %–100 % (75 % after dropping); byes are ignored. */
 export function winPct(wins: number, rounds: number, dropped = false): number {
@@ -18,11 +19,15 @@ export function rivalWinPct(r: RivalRecord): number {
 }
 
 // --------------------------------------------------------------------- field
-export interface FieldSim {
-  /** Active players per final score. */
+export interface Table {
+  /** Active players per score. */
   count: Int32Array
   /** Op Win % of the players on each score, ascending. */
   owp: Float64Array[]
+}
+export interface FieldSim extends Table {
+  /** Standings at the end of each phase before the last, and the lowest score that went on. */
+  gates: (Table & { line: number })[]
   /** Active players per score when each round was paired (index 0 = round 1). */
   pre: Int32Array[]
 }
@@ -34,6 +39,7 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
   const rnd = mulberry32(cfg.seed ?? 20261125)
   const out: FieldSim[] = []
   const opp = new Int32Array(n * R)
+  const phaseCuts = gatesOf({ ...cfg, rounds: R })
 
   for (let s = 0; s < runs; s++) {
     const pre: Int32Array[] = []
@@ -41,7 +47,26 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
     const wins = new Int32Array(n) // without byes
     const rounds = new Int32Array(n) // without byes
     const met = new Int32Array(n)
-    const gone = new Uint8Array(n) // 1 dropped · 2 did not reach phase two
+    const gone = new Uint8Array(n) // 1 dropped · 2 did not reach the next phase
+    const owpOf = (p: number) => {
+      let sum = 0
+      for (let k = 0; k < met[p]; k++) {
+        const o = opp[p * R + k]
+        sum += winPct(wins[o], rounds[o], gone[o] === 1)
+      }
+      return met[p] ? sum / met[p] : 0
+    }
+    const standingsOf = (list: readonly number[], owp: (p: number) => number): Table => {
+      const size = R * 3 + 1
+      const count = new Int32Array(size)
+      const lists: number[][] = Array.from({ length: size }, () => [])
+      for (const p of list) {
+        count[pts[p]]++
+        lists[pts[p]].push(owp(p))
+      }
+      return { count, owp: lists.map((l) => Float64Array.from(l).sort()) }
+    }
+    const gates: FieldSim['gates'] = []
     // The last players are late registrations: `late[i]` of them join after round i + 1.
     const late = lateOf(cfg, n)
     let next = n - late.reduce((a, b) => a + b, 0)
@@ -92,8 +117,16 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
           drop--
         }
       }
-      if (cfg.phase && r === cfg.phase.rounds) for (const p of active) if (!gone[p] && pts[p] < cfg.phase.threshold) gone[p] = 2
       active = active.filter((p) => !gone[p])
+      const rule = phaseCuts.find((g) => g.round === r)?.rule
+      if (rule) {
+        const owp = new Map(active.map((p) => [p, owpOf(p)]))
+        const order = [...active].sort((a, b) => pts[b] - pts[a] || owp.get(b)! - owp.get(a)!)
+        const places = Math.min(order.length, placesFor(rule, rule.points === null ? 0 : order.filter((p) => pts[p] >= rule.points!).length))
+        gates.push({ ...standingsOf(active, (p) => owp.get(p)!), line: places ? pts[order[places - 1]] : Number.POSITIVE_INFINITY })
+        for (const p of order.slice(places)) gone[p] = 2
+        active = order.slice(0, places)
+      }
       const joining = late[r - 1] ?? 0
       if (joining) {
         // They join after this round's drops; the rounds they lost count for their Win %.
@@ -104,19 +137,7 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
       }
     }
 
-    const size = R * 3 + 1
-    const count = new Int32Array(size)
-    const lists: number[][] = Array.from({ length: size }, () => [])
-    for (const p of active) {
-      let sum = 0
-      for (let k = 0; k < met[p]; k++) {
-        const o = opp[p * R + k]
-        sum += winPct(wins[o], rounds[o], gone[o] === 1)
-      }
-      count[pts[p]]++
-      lists[pts[p]].push(met[p] ? sum / met[p] : 0)
-    }
-    out.push({ count, owp: lists.map((l) => Float64Array.from(l).sort()), pre })
+    out.push({ ...standingsOf(active, owpOf), gates, pre })
   }
   return out
 }
@@ -139,6 +160,33 @@ export interface Chances {
   rank: [number, number, number] | null
   /** Expected final Op Win %. */
   owp: number | null
+  /** Ends of phase: chance of going on, and (among the draws that got there) my standing and Op Win % at that moment. */
+  gates: { round: number; pass: number; rank: [number, number, number] | null; owp: number | null }[]
+  /** Simulated tournaments behind these numbers. */
+  draws: number
+}
+
+/** My standing in a table with those points and Op Win %. One of the simulated players is me: leave one out of my score group. */
+function rankIn(table: Table, points: number, owp: number, rnd: () => number): number {
+  let above = 0
+  for (let p = points + 1; p < table.count.length; p++) above += table.count[p]
+  const list = table.owp[points] ?? new Float64Array()
+  // How many of those tied with me have a better Op Win %.
+  let lo = 0
+  let hi = list.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (list[mid] <= owp) lo = mid + 1
+    else hi = mid
+  }
+  const better = list.length ? ((list.length - lo) * (list.length - 1)) / list.length : 0
+  return 1 + above + Math.floor(better) + (rnd() < better % 1 ? 1 : 0)
+}
+/** Places a rule gives in a table, when I finish it with `points`. */
+function placesIn(rule: AdvanceRule, table: Table, points: number, rank: number): number {
+  let n = 0
+  if (rule.points !== null) for (let p = rule.points; p < table.count.length; p++) n += table.count[p]
+  return placesFor(rule, rule.points !== null && points >= rule.points ? Math.max(n, rank) : n)
 }
 
 /** Record of an opponent right after our match, assuming Swiss pairing (same score as me). */
@@ -258,22 +306,25 @@ export function chances(
   const ranks: number[] = []
   let inCut = 0
   let owpSum = 0
+  let owpN = 0
   let total = 0
+  const cuts = gatesOf(cfg).map((g) => ({ ...g, pass: 0, ranks: [] as number[], owp: 0 }))
   const w0 = (1 - cfg.tieRate) / 2
 
-  /** Win % at the end of an opponent whose record is known up to now. */
-  const finish = (rec: RivalRecord): number => {
-    if (rec.dropped) return rivalWinPct(rec)
+  /** Record after round `to` of an opponent whose record is known up to now. */
+  const playOn = (rec: RivalRecord, to: number, sim: FieldSim): RivalRecord => {
+    if (rec.dropped) return rec
     let { w, l, t } = rec
-    for (let g = w + l + t; g < R; g++) {
-      if (cfg.phase && g === cfg.phase.rounds && w * 3 + t < cfg.phase.threshold) break
+    for (let g = w + l + t; g < to; g++) {
+      if (cuts.some((c, i) => c.round === g && w * 3 + t < sim.gates[i].line)) break
       const x = rnd()
       if (x < w0) w++
       else if (x < 2 * w0) l++
       else t++
     }
-    return rivalWinPct({ ...rec, w, l, t })
+    return { ...rec, w, l, t }
   }
+  const average = (list: readonly RivalRecord[]) => (list.length ? list.reduce((a, r) => a + rivalWinPct(r), 0) / list.length : 0)
 
   // With table weights the draws go to the fields that fit what I saw at my tables.
   const totalDraws = perField * field.length
@@ -287,14 +338,29 @@ export function chances(
     for (let d = 0; d < n; d++) {
       total++
       const me = { w: 0, l: 0, t: 0 }
-      let sum = 0
-      let opps = 0
+      let opps: RivalRecord[] = []
       let out = false
       for (let r = 0; r < R; r++) {
         const known = mine[r]
-        if (cfg.phase && r === cfg.phase.rounds && me.w * 3 + me.t < cfg.phase.threshold) {
-          out = true
-          break
+        const gi = cuts.findIndex((c) => c.round === r)
+        if (gi >= 0) {
+          const c = cuts[gi]
+          // Having played a later round means I got through.
+          let pass = mine.length > r
+          if (!pass) {
+            opps = opps.map((o) => playOn(o, r, sim))
+            const owp = average(opps)
+            const pts = me.w * 3 + me.t
+            const rank = rankIn(sim.gates[gi], pts, owp, rnd)
+            c.ranks.push(rank)
+            c.owp += owp
+            pass = (c.rule.points !== null && c.rule.max === null && pts >= c.rule.points) || rank <= placesIn(c.rule, sim.gates[gi], pts, rank)
+          }
+          if (!pass) {
+            out = true
+            break
+          }
+          c.pass++
         }
         let result: RoundResult
         if (known) result = known.result
@@ -303,19 +369,19 @@ export function chances(
           result = x < cfg.tieRate ? 'tie' : x < cfg.tieRate + (1 - cfg.tieRate) * opts.winRate ? 'win' : 'loss'
         }
         if (result !== 'bye') {
-          sum += finish(known?.rival ?? estimatedRival(known ? before[r] : me, result))
-          opps++
+          opps.push(known?.rival ?? estimatedRival(known ? before[r] : me, result))
         }
         if (scored(result) === 'win') me.w++
         else if (result === 'loss') me.l++
         else me.t++
       }
-      const owp = opps ? sum / opps : 0
-      owpSum += owp
       if (out) {
         ranks.push(Number.POSITIVE_INFINITY)
         continue
       }
+      const owp = average(opps.map((o) => playOn(o, R, sim)))
+      owpSum += owp
+      owpN++
       const points = me.w * 3 + me.t
       let above = 0
       let players = 0
@@ -323,25 +389,17 @@ export function chances(
         players += sim.count[p]
         if (p > points) above += sim.count[p]
       }
-      const list = sim.owp[points] ?? new Float64Array()
-      // How many of those tied with me have a better Op Win %.
-      let lo = 0
-      let hi = list.length
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1
-        if (list[mid] <= owp) lo = mid + 1
-        else hi = mid
-      }
-      // One of the simulated players is me: leave one out of my score group.
-      const better = list.length ? ((list.length - lo) * (list.length - 1)) / list.length : 0
-      const rank = 1 + above + Math.floor(better) + (rnd() < better % 1 ? 1 : 0)
+      const rank = rankIn(sim, points, owp, rnd)
       ranks.push(rank)
 
       // Players in the cut, and whether I am one of them.
       let m = 0
       let made = false
       if (cfg.topCut) {
-        if (opts.topCutType === 'asymmetric') {
+        if (cfg.cutRule) {
+          m = Math.min(players, placesIn(cfg.cutRule, sim, points, rank))
+          made = rank <= m
+        } else if (opts.topCutType === 'asymmetric') {
           let seen = 0
           let line = 0
           for (let p = sim.count.length - 1; p >= 0; p--) {
@@ -369,15 +427,21 @@ export function chances(
     }
   }
   if (!total) total = 1
-  ranks.sort((a, b) => a - b)
-  const q = (x: number) => ranks[Math.min(ranks.length - 1, Math.floor(ranks.length * x))]
+  const spread = (list: number[]): [number, number, number] | null => {
+    if (!list.length) return null
+    list.sort((a, b) => a - b)
+    const q = (x: number) => list[Math.min(list.length - 1, Math.floor(list.length * x))]
+    return [q(0.1), q(0.5), q(0.9)]
+  }
   const norm = (map: Map<number, number>) => new Map([...map].map(([k, v]) => [k, v / total]))
   return {
     cut: cfg.topCut ? inCut / total : null,
     swiss: norm(swiss),
     final: norm(final),
-    rank: ranks.length ? [q(0.1), q(0.5), q(0.9)] : null,
-    owp: mine.length || R ? owpSum / total : null,
+    rank: spread(ranks),
+    owp: owpN ? owpSum / owpN : null,
+    gates: cuts.map((c) => ({ round: c.round, pass: c.pass / total, rank: spread(c.ranks), owp: c.ranks.length ? c.owp / c.ranks.length : null })),
+    draws: total,
   }
 }
 

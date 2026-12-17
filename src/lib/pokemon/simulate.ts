@@ -4,7 +4,14 @@
  * instead of individual players makes thousands of runs instant, even with
  * 8 000 players.
  */
-import type { TopCutType } from '../types'
+import type { AdvanceRule, TopCutType } from '../types'
+import { placesFor } from './phases.ts'
+
+/** End of a Swiss phase: after `round`, only those who meet `rule` keep playing. */
+export interface Gate {
+  round: number
+  rule: AdvanceRule
+}
 
 export interface SimConfig {
   /** Everyone in the event, late registrations included. */
@@ -21,7 +28,12 @@ export interface SimConfig {
   drops: number[]
   /** Expected fraction of the remaining players that drops after each future round. */
   dropRate: number
+  /** Official two-day structure: a points threshold after phase one. Ignored when there are `gates`. */
   phase: { rounds: number; threshold: number } | null
+  /** Ends of the Swiss phases of the tournament, except the last one. */
+  gates?: Gate[]
+  /** Who gets into the top cut when the last phase has its own rule (e.g. 24 points or more, max 8); otherwise `topCut`. */
+  cutRule?: AdvanceRule | null
   topCut: number
   topCutType: TopCutType
   cap: number
@@ -49,7 +61,13 @@ export interface SimResult {
   /** Active players left at the end (average) and seats in the cut (average). */
   active: number
   seats: number
+  /** For each phase cut: chance of going on with a given score at that moment. */
+  gates: { round: number; byPoints: Map<number, number> }[]
 }
+
+/** The phase cuts of a tournament, in order. */
+export const gatesOf = (cfg: Pick<SimConfig, 'phase' | 'gates' | 'rounds'>): Gate[] =>
+  (cfg.gates ?? (cfg.phase ? [{ round: cfg.phase.rounds, rule: { points: cfg.phase.threshold, top: null, max: null } }] : [])).filter((g) => g.round < cfg.rounds)
 
 export function mulberry32(seed: number) {
   let a = seed >>> 0
@@ -167,6 +185,19 @@ export function cutChance(above: number, equal: number, size: number, type: TopC
   return above + equal <= size ? 1 : (size - above) / equal
 }
 
+/** Chance of one player on `points` (with `above` players over them and `equal` on their score) of meeting a phase rule. */
+export function ruleChance(rule: AdvanceRule, points: number, above: number, equal: number, withPoints: number): number {
+  const ok = rule.points !== null && points >= rule.points
+  if (ok && rule.max === null) return 1
+  const places = placesFor(rule, ok ? Math.max(withPoints, above + equal) : withPoints)
+  return above >= places ? 0 : above + equal <= places ? 1 : (places - above) / equal
+}
+const reaching = (counts: ArrayLike<number>, rule: AdvanceRule) => {
+  let n = 0
+  if (rule.points !== null) for (let p = rule.points; p < counts.length; p++) n += counts[p]
+  return n
+}
+
 export function simulateSwiss(cfg: SimConfig): SimResult {
   const rounds = Math.max(1, Math.min(30, Math.floor(cfg.rounds)))
   const players = Math.max(2, Math.floor(cfg.players))
@@ -180,6 +211,7 @@ export function simulateSwiss(cfg: SimConfig): SimResult {
   const sumAbove = new Float64Array(size)
   let seats = 0
   let activeSum = 0
+  const gates = gatesOf({ ...cfg, rounds }).map((g) => ({ ...g, n: new Float64Array(size), in: new Float64Array(size), hypo: new Float64Array(size) }))
 
   for (let s = 0; s < sims; s++) {
     let counts = new Float64Array(1)
@@ -192,20 +224,36 @@ export function simulateSwiss(cfg: SimConfig): SimResult {
         for (const c of counts) active += c
         const n = known !== undefined ? known : binomial(active, cfg.dropRate, rnd)
         if (n > 0) applyDrops(counts, n, r, rnd)
-        if (cfg.phase && r === cfg.phase.rounds) for (let p = 0; p < Math.min(counts.length, cfg.phase.threshold); p++) counts[p] = 0
+        for (const g of gates) {
+          if (g.round !== r) continue
+          const withPoints = reaching(counts, g.rule)
+          const places = placesFor(g.rule, withPoints)
+          let above = 0
+          for (let p = size - 1; p >= 0; p--) {
+            const c = counts[p] ?? 0
+            g.n[p] += c
+            if (c) g.in[p] += c * ruleChance(g.rule, p, above, c, withPoints)
+            g.hypo[p] += ruleChance(g.rule, p, above, Math.max(1, c), withPoints)
+            if (c) counts[p] = Math.max(0, Math.min(c, places - above))
+            above += c
+          }
+        }
       } else if (known) applyDrops(counts, known, r, rnd)
       // Late registrations join now with every round lost (after this round's drops).
       counts[0] += late[r - 1] ?? 0
     }
     let above = 0
+    const rule = cfg.topCut ? cfg.cutRule : null
+    const withPoints = rule ? reaching(counts, rule) : 0
+    const enter = (p: number, equal: number) => (rule ? ruleChance(rule, p, above, equal, withPoints) : cutChance(above, equal, cfg.topCut, cfg.topCutType, cfg.cap))
     for (let p = size - 1; p >= 0; p--) {
       const c = counts[p] ?? 0
-      const chance = cutChance(above, c, cfg.topCut, cfg.topCutType, cfg.cap)
+      const chance = c ? enter(p, c) : 0
       sumCount[p] += c
       sumIn[p] += chance * c
       seats += chance * c
       // "If I were the only one with this score": used when a score almost never happens.
-      hypo[p] += cutChance(above, Math.max(1, c), cfg.topCut, cfg.topCutType, cfg.cap)
+      hypo[p] += enter(p, Math.max(1, c))
       sumAbove[p] += above
       above += c
     }
@@ -230,6 +278,7 @@ export function simulateSwiss(cfg: SimConfig): SimResult {
     bubble: cfg.topCut ? (asc.find((l) => l.qualify >= 0.02)?.points ?? null) : null,
     active: activeSum / sims,
     seats: seats / sims,
+    gates: gates.map((g) => ({ round: g.round, byPoints: new Map(Array.from(g.n, (n, p) => [p, n > 0 ? g.in[p] / n : g.hypo[p] / sims] as const)) })),
   }
 }
 
@@ -239,15 +288,19 @@ export interface MyState {
   ties: number
 }
 
-/** Distribution of my final points, given my record and my expected win / tie rate. */
-export function myFinalPoints(me: MyState, rounds: number, winRate: number, tieRate: number, phase: SimConfig['phase']): Map<number, number> {
+/** Distribution of my final points, given my record and my expected win / tie rate. Whoever misses a phase cut loses their probability. */
+export function myFinalPoints(me: MyState, rounds: number, winRate: number, tieRate: number, gates: SimResult['gates'] = []): Map<number, number> {
   const played = me.wins + me.losses + me.ties
   let dist = new Map<number, number>([[me.wins * 3 + me.ties, 1]])
   const gate = (round: number, d: Map<number, number>) => {
-    if (!phase || round !== phase.rounds) return d
+    const g = gates.find((x) => x.round === round)
+    if (!g) return d
     const out = new Map<number, number>()
-    for (const [p, v] of d) if (p >= phase.threshold) out.set(p, v)
-    return out // whoever is missing here is out: their probability is simply lost
+    for (const [p, v] of d) {
+      const c = v * (g.byPoints.get(p) ?? 0)
+      if (c > 0) out.set(p, c)
+    }
+    return out
   }
   if (played >= 1) dist = gate(played, dist)
   for (let r = played + 1; r <= rounds; r++) {
@@ -263,6 +316,10 @@ export function myFinalPoints(me: MyState, rounds: number, winRate: number, tieR
   return dist
 }
 
+/** Chance of still being in after each phase cut (1 for the ones already behind me). */
+export const myGates = (me: MyState, winRate: number, tieRate: number, gates: SimResult['gates']): number[] =>
+  gates.map((g) => (me.wins + me.losses + me.ties > g.round ? 1 : [...myFinalPoints(me, g.round, winRate, tieRate, gates).values()].reduce((a, b) => a + b, 0)))
+
 export const myChance = (dist: Map<number, number>, sim: SimResult) => {
   let c = 0
   for (const [p, v] of dist) c += v * (sim.byPoints.get(p) ?? 0)
@@ -270,16 +327,16 @@ export const myChance = (dist: Map<number, number>, sim: SimResult) => {
 }
 
 /** For each possible number of further wins (no ties): final points and chance of making the cut. */
-export function scenarios(me: MyState, rounds: number, sim: SimResult, phase: SimConfig['phase'] = null): { wins: number; losses: number; points: number; qualify: number }[] {
+export function scenarios(me: MyState, rounds: number, sim: SimResult): { wins: number; losses: number; points: number; qualify: number }[] {
   const played = me.wins + me.losses + me.ties
   const left = Math.max(0, rounds - played)
   const out = []
   for (let w = left; w >= 0; w--) {
     const points = (me.wins + w) * 3 + me.ties
-    // Can this number of wins reach phase two at all? (best case: win first)
-    const firstLeft = phase ? Math.max(0, phase.rounds - played) : 0
-    const dead = phase !== null && played <= phase.rounds && me.wins * 3 + me.ties + Math.min(w, firstLeft) * 3 < phase.threshold
-    out.push({ wins: w, losses: left - w, points, qualify: dead ? 0 : (sim.byPoints.get(points) ?? 0) })
+    // Can this number of wins get past the phase cuts? (best case: win first)
+    let pass = 1
+    for (const g of sim.gates) if (played <= g.round) pass *= g.byPoints.get(me.wins * 3 + me.ties + Math.min(w, g.round - played) * 3) ?? 0
+    out.push({ wins: w, losses: left - w, points, qualify: pass * (sim.byPoints.get(points) ?? 0) })
   }
   return out
 }

@@ -1,10 +1,11 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, RotateCcw, UserMinus } from 'lucide-react'
 import { Card, cx } from '../../components/ui'
-import type { SimConfig } from '../../lib/pokemon/simulate'
+import { ruleText } from '../../lib/pokemon/phases'
+import { gatesOf, type SimConfig } from '../../lib/pokemon/simulate'
 import type { TableFit } from '../../lib/pokemon/standings'
 import { bracketChances, chances, currentOwp, estimatedRival, recordRounds, recordsBefore, rivalWinPct, simulateField, tableFit } from '../../lib/pokemon/standings'
-import { knownDrops, recordText, scored } from '../../lib/pokemon/stats'
+import { knownDrops, recordText, scored, shownResult } from '../../lib/pokemon/stats'
 import { bracketLabel } from '../../lib/pokemon/structure'
 import type { RivalRecord, Tournament, TournamentRound } from '../../lib/types'
 import { useData } from '../../state/data'
@@ -101,7 +102,8 @@ function RivalRow({ t, round: r, estimate, played }: { t: Tournament; round: Tou
     if (v < 0 || (d > 0 && count >= max)) return
     change({ ...shown, [k]: v, bye: shown.bye && (k !== 'w' || v > 0) })
   }
-  const st = RESULT_STYLES[r.result]
+  const shownAs = shownResult(r)
+  const st = RESULT_STYLES[shownAs]
   const name = r.opponent_name || (t.game === 'tcg' ? r.opponent_deck_name : '') || 'Rival'
   const label = `ronda ${r.number}`
 
@@ -113,7 +115,7 @@ function RivalRow({ t, round: r, estimate, played }: { t: Tournament; round: Tou
           {st.short}
         </span>
         <span className="flex min-w-0 flex-1 basis-28 items-center gap-2">
-          {r.result === 'no_show' ? (
+          {shownAs === 'no_show' || shownAs === 'id' ? (
             <span className="shrink-0 text-xs text-muted">{st.label}</span>
           ) : t.game === 'tcg' ? (
             <DeckIcons icons={r.opponent_icons} size={28} label={r.opponent_deck_name || 'Mazo sin identificar'} />
@@ -263,7 +265,7 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut }: { tournament: To
   const deferredTables = useDeferredValue(tables)
   const fit = useMemo(() => (field ? tableFit(field, deferredTables, points) : null), [field, deferredTables, points])
   const res = useMemo(
-    () => (field ? chances(deferredCfg, field, deferredMine, { winRate: deferredWin / 100, ks: KS, topCutType: t.top_cut_type, weights: fit?.used.length ? fit.weights : undefined }) : null),
+    () => (field ? chances(deferredCfg, field, deferredMine, { winRate: deferredWin / 100, ks: KS, draws: 8000, topCutType: t.top_cut_type, weights: fit?.used.length ? fit.weights : undefined }) : null),
     [field, deferredCfg, deferredMine, deferredWin, t.top_cut_type, fit],
   )
   const bracket = useMemo(() => (inBracket ? bracketChances(t.top_cut_size ?? 8, cut.map((r) => r.result), winPct / 100, KS) : null), [inBracket, t.top_cut_size, cut, winPct])
@@ -280,54 +282,91 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut }: { tournament: To
   if (!res) return null
   const bestCut = cfg.topCut > 0
   const rank = (n: number) => (Number.isFinite(n) ? `${n}.º` : 'fuera')
+  // The next phase cut still to be decided: first it matters to get through, then the top cut.
+  const gates = gatesOf(cfg)
+  const gi = gates.findIndex((g, i) => res.gates[i] && (played < g.round || (played === g.round && res.gates[i].pass < 1)))
+  const gate = gi >= 0 ? { ...gates[gi], ...res.gates[gi] } : null
+  const stage = { rank: gate ? gate.rank : res.rank, owp: gate ? gate.owp : res.owp, left: gate ? Math.max(0, gate.round - played) : left }
+  const cutName = `Top ${cfg.topCut}`
 
   return (
     <>
-      {bestCut && (
+      {gate && (
+        <>
+          <div className="text-center" aria-live="polite">
+            <div className="num text-4xl font-semibold">{chance(gate.pass)}</div>
+            <p className="mt-0.5 text-xs text-muted">
+              de pasar a la Fase {gi + 2}: {ruleText(gate.rule)}
+            </p>
+          </div>
+          {bestCut && (
+            <dl className="mt-4 grid grid-cols-2 gap-2 text-center">
+              <div className="rounded-lg border border-line bg-surface-2 p-2">
+                <dt className="text-xs text-muted">{cutName} si pasas</dt>
+                {/* Too few simulated tournaments got through to say anything. */}
+                <dd className="num mt-0.5 text-lg font-semibold">{gate.pass * res.draws >= 40 ? chance((res.cut ?? 0) / gate.pass) : '—'}</dd>
+              </div>
+              <div className="rounded-lg border border-line bg-surface-2 p-2">
+                <dt className="text-xs text-muted">{cutName} desde ahora</dt>
+                <dd className="num mt-0.5 text-lg font-semibold">{chance(res.cut ?? 0)}</dd>
+              </div>
+            </dl>
+          )}
+        </>
+      )}
+      {bestCut && !gate && (
         <div className="text-center" aria-live="polite">
           <div className="num text-4xl font-semibold">{chance(res.cut ?? 0)}</div>
           <p className="mt-0.5 text-xs text-muted">
-            de entrar en el Top Cut (Top {cfg.topCut}
-            {t.top_cut_type === 'asymmetric' && ' asimétrico'})
+            {cfg.cutRule ? (
+              <>
+                de entrar en el {cutName}: {ruleText(cfg.cutRule)}
+              </>
+            ) : (
+              <>
+                de entrar en el Top Cut ({cutName}
+                {t.top_cut_type === 'asymmetric' && ' asimétrico'})
+              </>
+            )}
           </p>
         </div>
       )}
       {/* With a top cut the final place is decided in the bracket: during the Swiss only the cut matters. */}
       {!bestCut && (
-        <div>
+        <div className={cx(gate && 'mt-4')}>
           <div className="eyebrow mb-1">Puesto final del torneo</div>
           <Rows rows={KS.map((k) => ({ label: k === 2 ? `Top 2 (${bracketLabel(2).toLowerCase()})` : `Top ${k}`, value: res.final.get(k)! }))} />
         </div>
       )}
-      {bestCut && (
+      {bestCut && !gate && (
         <div className="mt-4">
           <div className="eyebrow mb-1">Clasificación tras el suizo</div>
           <Rows rows={KS.map((k) => ({ label: `Entre los ${k} primeros`, value: res.swiss.get(k)! }))} />
         </div>
       )}
       <dl className="mt-4 space-y-1.5 border-t border-line pt-3 text-sm">
-        {res.rank && (
+        {stage.rank && (
           <div className="flex justify-between gap-3">
-            <dt className="text-muted">Puesto más probable{left > 0 ? ' al acabar' : ''}</dt>
-            <dd className="num text-right font-medium">
-              {rank(res.rank[1])}
-              {res.rank[0] !== res.rank[2] && (
+            <dt className="text-muted">{gate ? `Puesto tras la Fase ${gi + 1}` : `Puesto más probable${left > 0 ? ' al acabar' : ''}`}</dt>
+            <dd className="num text-right font-medium whitespace-nowrap">
+              {rank(stage.rank[1])}
+              {stage.rank[0] !== stage.rank[2] && (
                 <span className="ml-1 text-xs font-normal text-muted">
-                  ({rank(res.rank[0])}–{rank(res.rank[2])})
+                  ({rank(stage.rank[0])}–{rank(stage.rank[2])})
                 </span>
               )}
             </dd>
           </div>
         )}
-        {res.owp !== null && (
+        {stage.owp !== null && (
           <div className="flex justify-between gap-3">
-            <dt className="text-muted">Op Win % final esperado</dt>
-            <dd className="num font-medium">{pct1(res.owp)}</dd>
+            <dt className="text-muted">{gate ? `Op Win % tras la Fase ${gi + 1}` : 'Op Win % final esperado'}</dt>
+            <dd className="num font-medium whitespace-nowrap">{pct1(stage.owp)}</dd>
           </div>
         )}
         <div className="flex justify-between gap-3">
-          <dt className="text-muted">Rondas suizas restantes</dt>
-          <dd className="num font-medium">{left}</dd>
+          <dt className="text-muted">{gate ? `Rondas restantes de la Fase ${gi + 1}` : 'Rondas suizas restantes'}</dt>
+          <dd className="num font-medium">{stage.left}</dd>
         </div>
       </dl>
       <WinSlider value={winPct} onChange={setWinPct} label="Probabilidad de ganar cada ronda" />

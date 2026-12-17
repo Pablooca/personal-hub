@@ -7,7 +7,7 @@ import { capitalize, fmtDate } from '../../lib/format'
 import { asymmetricCap, CATEGORY_LABELS, bracketOf, cpForPlacement, cutRoundLabel, eventKind, placementLabel, structureFor } from '../../lib/pokemon/structure'
 import { type SimConfig } from '../../lib/pokemon/simulate'
 import { isMultiPhase, phaseOf, ruleText, standing, swissFormatOf, swissPhases, type PhaseSpan } from '../../lib/pokemon/phases'
-import { cutFormatOf, fieldSize, isFreeWin, lateList, lateTotal, knownDrops, recordText, roundFormat, swissRecord } from '../../lib/pokemon/stats'
+import { cutFormatOf, fieldSize, lateList, lateTotal, knownDrops, recordText, roundFormat, shownResult, swissRecord, wasPlayed } from '../../lib/pokemon/stats'
 import type { MatchFormat, RoundPhase, Tournament, TournamentRound } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
@@ -24,9 +24,9 @@ export function simFor(t: Tournament): SimConfig | null {
   const players = fieldSize(t)
   if (!players || !t.swiss_rounds) return null
   const official = structureFor(t.game, eventKind(t.category, t.mode), t.players ?? players)
-  // The simulator models one cut after phase one: its points threshold.
-  const first = isMultiPhase(t) ? swissPhases(t)[0] : null
-  const phase = first ? (first.advance?.points ? { rounds: first.rounds!, threshold: first.advance.points } : null) : official?.phase && official.swiss === t.swiss_rounds ? official.phase : null
+  const phases = isMultiPhase(t) ? swissPhases(t) : null
+  // The rule of the last phase says who gets into the top cut.
+  const cutRule = (t.has_top_cut && phases?.at(-1)?.advance) || null
   return {
     players,
     late: lateList(t),
@@ -34,8 +34,10 @@ export function simFor(t: Tournament): SimConfig | null {
     tieRate: t.game === 'tcg' && t.swiss_format === 'bo3' ? 0.02 : 0,
     drops: knownDrops(t.round_drops),
     dropRate: 0,
-    phase,
-    topCut: t.has_top_cut ? (t.top_cut_size ?? 0) : 0,
+    phase: !phases && official?.phase && official.swiss === t.swiss_rounds ? official.phase : null,
+    gates: phases?.slice(0, -1).flatMap((p) => (p.advance ? [{ round: p.to!, rule: p.advance }] : [])),
+    cutRule,
+    topCut: t.has_top_cut ? (t.top_cut_size ?? cutRule?.top ?? cutRule?.max ?? 0) : 0,
     topCutType: t.top_cut_type,
     cap: asymmetricCap(t.game),
   }
@@ -95,7 +97,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
 
   const roundRow = (r: TournamentRound) => {
     const f = roundFormat(t, r)
-    const st = RESULT_STYLES[r.result]
+    const st = RESULT_STYLES[shownResult(r)]
     return (
       <li key={r.id}>
         <button type="button" onClick={() => setRound({ phase: r.phase, number: r.number, row: r })} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left transition hover:bg-surface-2">
@@ -106,8 +108,8 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               {r.phase === 'top_cut' && <span className="text-sm font-semibold">{cutRoundLabel(t.top_cut_size, r.number)}</span>}
-              {isFreeWin(r.result) ? (
-                <span className="text-sm text-muted">{st.label}</span>
+              {!wasPlayed(r) ? (
+                <span className="text-sm text-muted">{shownResult(r) === 'id' ? 'Empate intencionado' : st.label}</span>
               ) : t.game === 'tcg' ? (
                 <>
                   <DeckIcons icons={r.opponent_icons} size={30} label={r.opponent_deck_name || 'Mazo sin identificar'} />
@@ -149,9 +151,9 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
           <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs text-muted">
             <span className="num">
               {FORMAT_LABEL[f]}
-              {r.games.length > 0 && f === 'bo3' && ` · ${r.games.filter((g) => g.result === 'win').length}-${r.games.filter((g) => g.result === 'loss').length}`}
+              {wasPlayed(r) && r.games.length > 0 && f === 'bo3' && ` · ${r.games.filter((g) => g.result === 'win').length}-${r.games.filter((g) => g.result === 'loss').length}`}
             </span>
-            {t.game === 'tcg' && !isFreeWin(r.result) && (
+            {t.game === 'tcg' && wasPlayed(r) && (
               <span>
                 {r.went_first === null ? '' : r.went_first ? '1.º' : '2.º'}
                 {r.won_dice !== null && (r.went_first !== null ? ' · ' : '')}
@@ -319,7 +321,8 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
                     topCutType: t.top_cut_type,
                     format: t.swiss_format,
                     me: { wins: rec.w, losses: rec.l, ties: rec.t },
-                    phase: multi ? (cfg?.phase ?? null) : undefined,
+                    gates: multi ? (cfg?.gates ?? []) : undefined,
+                    cutRule: cfg?.cutRule,
                   })
                 }
               >
