@@ -4,7 +4,7 @@
  */
 import type { AdvanceRule, RivalRecord, RoundResult, TopCutType } from '../types'
 import { scored } from './stats.ts'
-import { gatesOf, lateOf, mulberry32, type SimConfig } from './simulate.ts'
+import { gatesOf, lateOf, mulberry32, type Gate, type SimConfig } from './simulate.ts'
 import { placesFor } from './phases.ts'
 
 /** Handbook 5.3.3.1: wins ÷ rounds, 25 %–100 % (75 % after dropping); byes are ignored. */
@@ -13,6 +13,11 @@ export function winPct(wins: number, rounds: number, dropped = false): number {
   return Math.min(dropped ? 0.75 : 1, Math.max(0.25, wins / rounds))
 }
 export const recordRounds = (r: RivalRecord) => r.w + r.l + r.t
+/** A record that stops right at the end of a phase, short of its points: that player did not go on, so nothing is missing. */
+export const outAtGate = (r: RivalRecord, gates: readonly Pick<Gate, 'round' | 'rule'>[]) =>
+  gates.some((g) => recordRounds(r) === g.round && g.rule.points !== null && r.w * 3 + r.t < g.rule.points)
+/** Has this record all the rounds that opponent played, when I have played `played`? */
+export const recordComplete = (r: RivalRecord, played: number, gates: readonly Pick<Gate, 'round' | 'rule'>[]) => r.dropped || recordRounds(r) >= played || outAtGate(r, gates)
 export function rivalWinPct(r: RivalRecord): number {
   const bye = r.bye && r.w > 0 ? 1 : 0
   return winPct(r.w - bye, recordRounds(r) - bye, r.dropped)

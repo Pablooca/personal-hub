@@ -325,6 +325,17 @@ test('run summary and expected win rate', () => {
   assert.deepEqual(expectedWin(ms(60, 40)), { pct: 58, n: 100, raw: 60 })
 })
 
+test('Op Win %: an opponent who did not reach phase two is complete with 8 rounds', () => {
+  const gates = [{ round: 8, rule: { points: 16, top: 8, max: null } }]
+  const rec = (w: number, l: number) => ({ w, l, t: 0, dropped: false, bye: false })
+  const rounds = (r1: ReturnType<typeof rec>) => Array.from({ length: 11 }, (_, i) => R({ number: i + 1, opponent_record: i ? rec(6, 5) : r1 }))
+  // 4-4 after round 8: out at the cut, nothing missing. 6-2 after round 8: three rounds still to note.
+  assert.equal(runSummary(rounds(rec(4, 4)), gates).approx, false)
+  assert.equal(runSummary(rounds(rec(4, 4))).approx, true)
+  assert.equal(runSummary(rounds(rec(6, 2)), gates).approx, true)
+  assert.ok(Math.abs(runSummary(rounds(rec(4, 4)), gates).owp! - (0.5 + 10 * (6 / 11)) / 11) < 1e-9)
+})
+
 test('turn and dice tallies', () => {
   const ms = matchesOf([T({})], [
     R({ won_dice: true, games: [{ result: 'win', first: true }, { result: 'loss', first: false }, { result: 'win', first: true }] }),

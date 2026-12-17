@@ -183,6 +183,15 @@ test('phases: the real number of players that went on sets the field', () => {
   assert.equal(run(known(12), 'WWWWWLLT').gates[0].pass, 1)
 })
 
+test('phases: an opponent out at the cut is not simulated through phase two', () => {
+  const c = twoPhase(128)
+  const f = simulateField(c, 100)
+  // I am 8-3; my round 1 opponent was 4-4 and did not go on: 50 %, not 3 more simulated rounds.
+  const mine: MyRound[] = [...'WWWWWWLLWLW'].map((x, i) => ({ result: x === 'W' ? 'win' : 'loss', rival: i === 0 ? rec(4, 4) : rec(7, 4) }))
+  const owp = chances(c, f, mine, opts).owp!
+  near(owp, (0.5 + 10 * (7 / 11)) / 11, 1e-9)
+})
+
 test('chance path: it follows the results and finds the rounds that decided', () => {
   const c = twoPhase(128)
   const path = chancePath(c, simulateField(c, 150), [...'WWWWWWLLWLW'].map((x) => (x === 'W' ? 'win' : 'loss')), 0.5)

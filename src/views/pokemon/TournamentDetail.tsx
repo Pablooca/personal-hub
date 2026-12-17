@@ -5,7 +5,7 @@ import { Badge, Button, Card, Empty, Field, Modal, Stat, cx } from '../../compon
 import { fromDateKey } from '../../lib/dates'
 import { capitalize, fmtDate } from '../../lib/format'
 import { asymmetricCap, CATEGORY_LABELS, bracketOf, cpForPlacement, cutRoundLabel, eventKind, placementLabel, structureFor } from '../../lib/pokemon/structure'
-import { type SimConfig } from '../../lib/pokemon/simulate'
+import { gatesOf, type SimConfig } from '../../lib/pokemon/simulate'
 import { isMultiPhase, phaseOf, ruleText, standing, swissFormatOf, swissPhases, type PhaseSpan } from '../../lib/pokemon/phases'
 import { cutFormatOf, fieldSize, lateList, lateTotal, knownDrops, recordText, roundFormat, shownResult, swissRecord, wasPlayed } from '../../lib/pokemon/stats'
 import type { MatchFormat, RoundPhase, Tournament, TournamentRound } from '../../lib/types'
@@ -266,7 +266,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
             )
           })}
 
-          {swiss.some((r) => r.result !== 'bye') && <RivalsCard tournament={t} rounds={swiss} />}
+          {swiss.some((r) => r.result !== 'bye') && <RivalsCard tournament={t} rounds={swiss} gates={cfg ? gatesOf(cfg) : []} />}
 
           {(t.made_top_cut || cut.length > 0) && (
             <Card
@@ -349,7 +349,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
       </div>
 
       {pdf && deck && <DecklistExport deck={deck} tournament={t} onClose={() => setPdf(false)} />}
-      {picture && <RunExport tournament={t} rounds={rounds} deck={deck} team={team} onClose={() => setPicture(false)} />}
+      {picture && <RunExport tournament={t} rounds={rounds} gates={cfg ? gatesOf(cfg) : []} deck={deck} team={team} onClose={() => setPicture(false)} />}
       {editing && <TournamentForm tournament={t} defaultGame={t.game} onClose={() => setEditing(false)} />}
       {round && (
         <RoundModal

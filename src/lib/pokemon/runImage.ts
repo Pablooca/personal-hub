@@ -60,6 +60,8 @@ export interface RunHeader {
   record: string
   /** Final result, or the record of the top cut. */
   result: string
+  /** Final Op Win %, only when exact; '' to leave it out. */
+  owp: string
 }
 export type Icon = HTMLImageElement | null
 
@@ -121,8 +123,9 @@ export function drawRun(canvas: HTMLCanvasElement, head: RunHeader, sections: re
   const room = W - 2 * PAD - recordW - 32
   text(head.title, PAD, 76, sans(42, 700), C.fg, 'left', room)
   text(head.subtitle, PAD, 128, sans(25), C.muted, 'left', room)
+  const owpW = head.owp ? text(`Op Win % ${head.owp}`, W - PAD, 198, sans(26, 600), C.muted, 'right') + 32 : 0
   const used = draw(head.icons, PAD - 6, 198, 76)
-  text(head.deck, PAD + (used ? used + 10 : 0), 198, sans(30, 600), C.fg, 'left', W - 2 * PAD - used - 10)
+  text(head.deck, PAD + (used ? used + 10 : 0), 198, sans(30, 600), C.fg, 'left', W - 2 * PAD - used - 10 - owpW)
 
   // ------------------------------------------------------------------ rounds
   const TURN = W - PAD - 244

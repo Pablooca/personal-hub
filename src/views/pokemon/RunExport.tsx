@@ -4,6 +4,8 @@ import { Button, Modal } from '../../components/ui'
 import { fromDateKey } from '../../lib/dates'
 import { fmtDate } from '../../lib/format'
 import { cutRecord, drawRun, loadFonts, loadIcons, runSections } from '../../lib/pokemon/runImage'
+import { owpText, runSummary } from '../../lib/pokemon/runSummary'
+import type { Gate } from '../../lib/pokemon/simulate'
 import { recordText, swissRecord } from '../../lib/pokemon/stats'
 import { CATEGORY_LABELS, placementLabel } from '../../lib/pokemon/structure'
 import { parseTeam } from '../../lib/pokemon/team'
@@ -12,7 +14,7 @@ import { useToast } from '../../state/toast'
 import { ARCHETYPE, slugName, speciesOf } from './data'
 
 /** Export the run of a tournament as a PNG: preview, download and share. */
-export function RunExport({ tournament: t, rounds, deck, team, onClose }: { tournament: Tournament; rounds: TournamentRound[]; deck: TcgDeck | null; team: VgcTeam | null; onClose: () => void }) {
+export function RunExport({ tournament: t, rounds, gates, deck, team, onClose }: { tournament: Tournament; rounds: TournamentRound[]; gates: Gate[]; deck: TcgDeck | null; team: VgcTeam | null; onClose: () => void }) {
   const toast = useToast()
   const [image, setImage] = useState<{ file: File; url: string } | null>(null)
   const [missing, setMissing] = useState(false)
@@ -28,6 +30,8 @@ export function RunExport({ tournament: t, rounds, deck, team, onClose }: { tour
         deck: deck?.name ?? team?.name ?? '',
         icons: deck ? deck.icons.slice(0, 2) : team ? parseTeam(team.paste).mons.map((m) => speciesOf(m.species).slug) : [],
         record: recordText(swissRecord(rounds)),
+        // Only when every opponent's final record is noted: an estimate has no place in a picture to share.
+        owp: ((s) => (s.owp !== null && !s.approx ? owpText(s.owp) : ''))(runSummary(rounds, gates)),
         result: [place, cut && `Top Cut ${cut}`].filter(Boolean).join(' · '),
       },
       sections: runSections(t, rounds, (r) => {
@@ -39,7 +43,7 @@ export function RunExport({ tournament: t, rounds, deck, team, onClose }: { tour
         return { name: name || 'Mazo sin identificar', icons: r.opponent_icons.length ? r.opponent_icons.slice(0, 2) : ['substitute'] }
       }),
     }
-  }, [t, rounds, deck, team, tcg])
+  }, [t, rounds, gates, deck, team, tcg])
 
   // Drawn once per opening: a sync in the background must not restart the preview.
   const input = useRef({ head, sections })

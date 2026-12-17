@@ -2,9 +2,9 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode 
 import { Check, RotateCcw, UserMinus } from 'lucide-react'
 import { Card, cx } from '../../components/ui'
 import { isMultiPhase, ruleText, swissPhases } from '../../lib/pokemon/phases'
-import { gatesOf, type SimConfig } from '../../lib/pokemon/simulate'
+import { gatesOf, type Gate, type SimConfig } from '../../lib/pokemon/simulate'
 import type { TableFit } from '../../lib/pokemon/standings'
-import { bracketChances, chances, currentOwp, estimatedRival, recordRounds, recordsBefore, rivalWinPct, simulateField, tableFit } from '../../lib/pokemon/standings'
+import { bracketChances, chances, currentOwp, outAtGate, estimatedRival, recordRounds, recordsBefore, rivalWinPct, simulateField, tableFit } from '../../lib/pokemon/standings'
 import { toMine } from '../../lib/pokemon/runSummary'
 import { knownDrops, recordText, scored, shownResult } from '../../lib/pokemon/stats'
 import { bracketLabel } from '../../lib/pokemon/structure'
@@ -32,7 +32,7 @@ function saveNextTable(tid: string, round: number, table: number | null) {
 }
 
 // ------------------------------------------------------------------- rivals
-export function RivalsCard({ tournament: t, rounds }: { tournament: Tournament; rounds: TournamentRound[] }) {
+export function RivalsCard({ tournament: t, rounds, gates }: { tournament: Tournament; rounds: TournamentRound[]; gates: Gate[] }) {
   const mine = useMemo(() => toMine(rounds), [rounds])
   const before = useMemo(() => recordsBefore(mine), [mine])
   const owp = currentOwp(mine)
@@ -53,7 +53,7 @@ export function RivalsCard({ tournament: t, rounds }: { tournament: Tournament; 
     >
       <ul className="divide-y divide-line">
         {rounds.map((r, i) =>
-          r.result === 'bye' ? null : <RivalRow key={r.id} t={t} round={r} estimate={estimatedRival(before[i], r.result)} played={rounds.length} />,
+          r.result === 'bye' ? null : <RivalRow key={r.id} t={t} round={r} estimate={estimatedRival(before[i], r.result)} played={rounds.length} gates={gates} />,
         )}
       </ul>
       <p className="border-t border-line px-4 py-2.5 text-xs text-muted">
@@ -64,7 +64,7 @@ export function RivalsCard({ tournament: t, rounds }: { tournament: Tournament; 
   )
 }
 
-function RivalRow({ t, round: r, estimate, played }: { t: Tournament; round: TournamentRound; estimate: RivalRecord; played: number }) {
+function RivalRow({ t, round: r, estimate, played, gates }: { t: Tournament; round: TournamentRound; estimate: RivalRecord; played: number; gates: Gate[] }) {
   const { update } = useData()
   const saved = r.opponent_record ?? null
   const [rec, setRec] = useState<RivalRecord | null>(saved)
@@ -97,7 +97,8 @@ function RivalRow({ t, round: r, estimate, played }: { t: Tournament; round: Tou
   const shown = rec ?? estimate
   const max = t.swiss_rounds ?? 30
   const count = recordRounds(shown)
-  const behind = rec && !rec.dropped ? played - count : 0
+  // Out at a phase cut: that opponent has no more rounds to note.
+  const behind = rec && !rec.dropped && !outAtGate(rec, gates) ? played - count : 0
   const step = (k: 'w' | 'l' | 't', d: number) => {
     const v = shown[k] + d
     if (v < 0 || (d > 0 && count >= max)) return
