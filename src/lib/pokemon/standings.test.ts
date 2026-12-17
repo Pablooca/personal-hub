@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bracketChances, chances, currentOwp, estimatedRival, recordsBefore, rivalWinPct, simulateField, tableFit, winPct, winsNeeded, type MyRound } from './standings.ts'
+import { bracketChances, chances, currentOwp, estimatedRival, projectedOwp, projectedWinPct, recordsBefore, rivalWinPct, simulateField, tableFit, winPct, winsNeeded, type MyRound } from './standings.ts'
 import { myChance, myFinalPoints, myGates, simulateSwiss, type SimConfig } from './simulate.ts'
 import { chancePath, turningPoints } from './runSummary.ts'
 import type { RivalRecord } from '../types.ts'
@@ -29,6 +29,19 @@ test('Op Win %: byes of mine are skipped, missing records are estimated from the
   assert.deepEqual(recordsBefore([{ result: 'win', rival: null }, { result: 'bye', rival: null }, { result: 'loss', rival: null }]), [{ w: 0, l: 0, t: 0 }, { w: 1, l: 0, t: 0 }, { w: 2, l: 0, t: 0 }])
   assert.deepEqual(estimatedRival({ w: 2, l: 0, t: 0 }, 'loss'), rec(3, 0))
   assert.equal(currentOwp([]), null)
+})
+
+test('projected Op Win %: records not up to date go on at 50 %, and stop at a phase cut', () => {
+  const gates = [{ round: 8, rule: { points: 16, top: 8, max: null } }]
+  // Noted 1-0 after round 1, I have played 3: 2-1 expected → 2 / 3.
+  near(projectedWinPct(rec(1, 0), 3), 2 / 3, 1e-9)
+  // 4-4 after the phase cut: out, nothing to add. 2-2 after round 4, I am at 11: 4-4 at the cut, out.
+  assert.equal(projectedWinPct(rec(4, 4), 11, gates), 0.5)
+  near(projectedWinPct(rec(2, 2), 11, gates), 0.5, 1e-9)
+  // Not noted: right after our match (my 1-0 → their 0-1), then 50 % up to round 3: 1-2.
+  const p = projectedOwp([{ result: 'win', rival: null }, { result: 'win', rival: rec(3, 0) }, { result: 'loss', rival: rec(3, 0) }], gates)
+  assert.equal(p.estimated, 1)
+  near(p.owp!, (1 / 3 + 1 + 1) / 3, 1e-9)
 })
 
 test('the field agrees with the score simulator and keeps every player', () => {

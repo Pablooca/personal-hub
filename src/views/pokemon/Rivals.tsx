@@ -4,7 +4,7 @@ import { Card, cx } from '../../components/ui'
 import { isMultiPhase, ruleText, swissPhases } from '../../lib/pokemon/phases'
 import { gatesOf, type Gate, type SimConfig } from '../../lib/pokemon/simulate'
 import type { TableFit } from '../../lib/pokemon/standings'
-import { bracketChances, chances, currentOwp, outAtGate, estimatedRival, recordRounds, recordsBefore, rivalWinPct, simulateField, tableFit } from '../../lib/pokemon/standings'
+import { bracketChances, chances, outAtGate, projectedOwp, projectedWinPct, estimatedRival, recordRounds, recordsBefore, rivalWinPct, simulateField, tableFit } from '../../lib/pokemon/standings'
 import { toMine } from '../../lib/pokemon/runSummary'
 import { knownDrops, recordText, scored, shownResult } from '../../lib/pokemon/stats'
 import { bracketLabel } from '../../lib/pokemon/structure'
@@ -35,7 +35,7 @@ function saveNextTable(tid: string, round: number, table: number | null) {
 export function RivalsCard({ tournament: t, rounds, gates }: { tournament: Tournament; rounds: TournamentRound[]; gates: Gate[] }) {
   const mine = useMemo(() => toMine(rounds), [rounds])
   const before = useMemo(() => recordsBefore(mine), [mine])
-  const owp = currentOwp(mine)
+  const { owp, estimated } = projectedOwp(mine, gates)
   const noted = rounds.filter((r) => r.result !== 'bye' && r.opponent_record).length
   const total = rounds.filter((r) => r.result !== 'bye').length
 
@@ -45,8 +45,8 @@ export function RivalsCard({ tournament: t, rounds, gates }: { tournament: Tourn
       bodyClass="p-0"
       action={
         owp !== null && (
-          <span className="text-xs text-muted">
-            Mi Op Win % <span className="num ml-1 text-sm font-semibold text-fg">{pct1(owp)}</span>
+          <span className="text-xs text-muted" title={estimated ? `${estimated} rivales sin el récord al día: su resto de rondas se estima al 50 %` : 'Con el récord de todos tus rivales'}>
+            Mi Op Win % <span className="num ml-1 text-sm font-semibold text-fg">{estimated ? '≈ ' : ''}{pct1(owp)}</span>
           </span>
         )
       }
@@ -57,7 +57,7 @@ export function RivalsCard({ tournament: t, rounds, gates }: { tournament: Tourn
         )}
       </ul>
       <p className="border-t border-line px-4 py-2.5 text-xs text-muted">
-        {noted} de {total} anotados. Apunta el récord <strong>completo</strong> de cada rival (incluida vuestra partida) y actualízalo tras cada ronda. Lo que no anotes se estima según el emparejamiento suizo. Op Win %: victorias entre rondas, con mínimo 25 % y máximo 100 %
+        {noted} de {total} anotados. Apunta el récord <strong>completo</strong> de cada rival (incluida vuestra partida) y actualízalo tras cada ronda. Lo que no anotes se estima según el emparejamiento suizo, y las rondas que les falten, al 50 % (≈). Op Win %: victorias entre rondas, con mínimo 25 % y máximo 100 %
         (75 % si abandonó); los byes no cuentan.
       </p>
     </Card>
@@ -135,7 +135,7 @@ function RivalRow({ t, round: r, estimate, played, gates }: { t: Tournament; rou
             {rec ? '' : '≈ '}
             {recordText(shown)}
           </span>
-          <span className="num block text-[11px] text-muted">{pct1(rivalWinPct(shown))}</span>
+          <span className="num block text-[11px] text-muted">{pct1(projectedWinPct(shown, played, gates))}</span>
         </span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2 sm:pl-10">

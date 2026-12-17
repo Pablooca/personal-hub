@@ -228,6 +228,30 @@ export function currentOwp(rounds: readonly MyRound[]): number | null {
   return list.length ? list.reduce((a, b) => a + b, 0) / list.length : null
 }
 
+/**
+ * Win % an opponent will most likely have when I have played `played` rounds. A record that is not up to date
+ * (or not noted: right after our match) goes on at 50 %, and stops at a phase cut it would not pass.
+ */
+export function projectedWinPct(rec: RivalRecord, played: number, gates: readonly Pick<Gate, 'round' | 'rule'>[] = []): number {
+  if (recordComplete(rec, played, gates)) return rivalWinPct(rec)
+  let { w, l } = rec
+  for (let g = recordRounds(rec); g < played; g++) {
+    const cut = gates.find((x) => x.round === g)
+    if (cut && cut.rule.points !== null && w * 3 + rec.t < cut.rule.points) break
+    w += 0.5
+    l += 0.5
+  }
+  return rivalWinPct({ ...rec, w, l })
+}
+
+/** My Op Win % now, with every opponent's record taken to this round. `estimated`: opponents not noted up to date. */
+export function projectedOwp(rounds: readonly MyRound[], gates: readonly Pick<Gate, 'round' | 'rule'>[] = []): { owp: number | null; estimated: number } {
+  const before = recordsBefore(rounds)
+  const list = rounds.flatMap((r, i) => (r.result === 'bye' ? [] : [r.rival ?? estimatedRival(before[i], r.result)]))
+  const estimated = rounds.filter((r) => r.result !== 'bye' && !(r.rival && recordComplete(r.rival, rounds.length, gates))).length
+  return { owp: list.length ? list.reduce((a, r) => a + projectedWinPct(r, rounds.length, gates), 0) / list.length : null, estimated }
+}
+
 const log2 = Math.log2
 
 // ------------------------------------------------------------------- tables
