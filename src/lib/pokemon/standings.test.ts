@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { bracketChances, chances, currentOwp, estimatedRival, recordsBefore, rivalWinPct, simulateField, tableFit, winPct, winsNeeded, type MyRound } from './standings.ts'
 import { myChance, myFinalPoints, myGates, simulateSwiss, type SimConfig } from './simulate.ts'
+import { chancePath, turningPoints } from './runSummary.ts'
 import type { RivalRecord } from '../types.ts'
 
 const rec = (w: number, l: number, t = 0, o: Partial<RivalRecord> = {}): RivalRecord => ({ w, l, t, dropped: false, bye: false, ...o })
@@ -159,6 +160,36 @@ test('phases: the quick simulator agrees with the player by player one', () => {
     near(myChance(myFinalPoints(me, 11, 0.5, 0, sim.gates), sim), slow.cut!, 0.02)
     assert.ok(sim.seats <= 8 + 1e-9)
   }
+})
+
+test('phases: the real number of players that went on sets the field', () => {
+  const known = (n: number, players = 128): SimConfig => {
+    const c = twoPhase(players)
+    return { ...c, gates: [{ ...c.gates![0], known: n }] }
+  }
+  for (const n of [12, 30]) {
+    for (const s of simulateField(known(n), 40)) {
+      assert.equal(s.pre[8].reduce((a, b) => a + b, 0), n)
+      // More than the top 8: everyone there had 16 points or more.
+      assert.equal(s.pre[8].slice(0, 16).reduce((a, b) => a + b, 0), 0)
+    }
+    near(simulateSwiss(known(n)).active, n, 1e-9)
+  }
+  // Fewer rivals for the same 8 places.
+  assert.ok(run(known(12), 'WWWWWWLL').cut! > run(known(30), 'WWWWWWLL').cut!)
+  // 15 points are not enough when more than 8 went on; with exactly 8 they may be.
+  assert.equal(run(known(12, 40), 'WWWWWLLL').gates[0].pass, 0)
+  assert.ok(run(known(8, 40), 'WWWWWLLL').gates[0].pass > 0)
+  assert.equal(run(known(12), 'WWWWWLLT').gates[0].pass, 1)
+})
+
+test('chance path: it follows the results and finds the rounds that decided', () => {
+  const c = twoPhase(128)
+  const path = chancePath(c, simulateField(c, 150), [...'WWWWWWLLWLW'].map((x) => (x === 'W' ? 'win' : 'loss')), 0.5)
+  assert.equal(path.length, 12)
+  assert.ok(path[6] > path[0] && path[7] < path[6] && path[10] < path[9] && path[11] > path[10])
+  const keys = turningPoints([0.2, 0.25, 0.6, 0.1, 0.12])
+  assert.deepEqual(keys.map((k) => k.index), [2, 1])
 })
 
 test('during the top cut only the bracket counts', () => {

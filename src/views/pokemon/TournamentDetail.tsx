@@ -16,6 +16,8 @@ import { ChancesCard, RivalsCard } from './Rivals'
 import { RoundModal } from './RoundModal'
 import { RunExport } from './RunExport'
 import { RoundTimer } from './RoundTimer'
+import { SummaryCard } from './SummaryCard'
+import { useWinRate } from './useWinRate'
 import { CUT_SIZES, PlacementFields, TopCutFormatQuestion, TournamentForm } from './TournamentForm'
 import { OwnIcons, STATUS_LABELS } from './Tournaments'
 import { DeckIcons, FORMAT_LABEL, RESULT_STYLES, SpeciesSprite } from './parts'
@@ -36,7 +38,7 @@ export function simFor(t: Tournament): SimConfig | null {
     drops: knownDrops(t.round_drops),
     dropRate: 0,
     phase: !phases && official?.phase && official.swiss === t.swiss_rounds ? official.phase : null,
-    gates: phases?.slice(0, -1).flatMap((p) => (p.advance ? [{ round: p.to!, rule: p.advance }] : [])),
+    gates: phases?.slice(0, -1).flatMap((p) => (p.advance ? [{ round: p.to!, rule: p.advance, known: p.advanced }] : [])),
     cutRule,
     topCut: t.has_top_cut ? (t.top_cut_size ?? cutRule?.top ?? cutRule?.max ?? 0) : 0,
     topCutType: t.top_cut_type,
@@ -66,14 +68,18 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
   const team = data.vgc_teams.find((d) => d.id === t.team_id) ?? null
   const swissDone = t.swiss_rounds !== null && swiss.length >= t.swiss_rounds
   const phases = swissPhases(t)
-  // Still playing: everyone, minus the drops noted (a phase cut is not counted here).
-  const left = t.players ? fieldSize(t)! - knownDrops(t.round_drops).reduce((a, b) => a + b, 0) : null
+  // Still playing: everyone, minus the drops noted (or those who went on, once noted).
+  const drops = knownDrops(t.round_drops)
+  const cutBefore = phases.filter((p) => p.advanced && p.to !== null && swiss.length >= p.to).at(-1)
+  const left = cutBefore ? cutBefore.advanced! - drops.slice(cutBefore.to!).reduce((a, b) => a + b, 0) : t.players ? fieldSize(t)! - drops.reduce((a, b) => a + b, 0) : null
   const multi = phases.length > 1
   /** My points at the end of a phase (or so far). */
   const pointsAfter = (ph: PhaseSpan) => swissRecord(swiss.filter((r) => ph.to === null || r.number <= ph.to)).points
   const eliminated = cut.some((r) => r.result === 'loss')
 
   const cfg = useMemo(() => simFor(t), [t])
+  const win = useWinRate(t)
+  const over = t.status === 'finished' || t.status === 'dropped'
   const next = (list: TournamentRound[]) => list.reduce((a, r) => Math.max(a, r.number), 0) + 1
 
   function addRound(phase: RoundPhase) {
@@ -86,7 +92,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
 
   async function duplicate() {
     const { id: _i, user_id: _u, created_at: _c, ...rest } = t
-    await create('tournaments', { ...rest, name: `${t.name} (copia)`.slice(0, 160), status: 'planned', placement_bracket: null, placement: null, cp: null, made_top_cut: false })
+    await create('tournaments', { ...rest, name: `${t.name} (copia)`.slice(0, 160), status: 'planned', placement_bracket: null, placement: null, cp: null, made_top_cut: false, round_drops: [], swiss_phases: t.swiss_phases.map((p) => ({ rounds: p.rounds, format: p.format, advance: p.advance })) })
     toast('success', 'Torneo duplicado')
     onBack()
   }
@@ -228,6 +234,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-4">
+          {over && rounds.length > 0 && <SummaryCard tournament={t} rounds={rounds} cfg={cfg} winPct={win.pct} />}
           {phases.map((ph) => {
             const list = swiss.filter((r) => phaseOf(t, r.number).index === ph.index)
             const current = phaseOf(t, next(swiss)).index === ph.index
@@ -306,7 +313,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
           {(t.status === 'in_progress' || t.status === 'planned') && <RoundTimer id={t.id} format={cut.length || t.made_top_cut ? cutFormatOf(t, cut.length + 1) : swissFormatOf(t, next(swiss))} />}
           <Card title="Posibilidades">
             {cfg ? (
-              <ChancesCard tournament={t} cfg={cfg} swiss={swiss} cut={cut} />
+              <ChancesCard tournament={t} cfg={cfg} swiss={swiss} cut={cut} win={win} />
             ) : (
               <p className="text-sm text-muted">Indica los inscritos y las rondas suizas para calcular tus opciones.</p>
             )}
@@ -327,6 +334,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
                     topCut: t.has_top_cut ? t.top_cut_size : 0,
                     topCutType: t.top_cut_type,
                     format: t.swiss_format,
+                    winPct: win.pct,
                     me: { wins: rec.w, losses: rec.l, ties: rec.t },
                     gates: multi ? (cfg?.gates ?? []) : undefined,
                     cutRule: cfg?.cutRule,

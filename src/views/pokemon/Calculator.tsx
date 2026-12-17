@@ -20,6 +20,8 @@ export interface CalcSeed {
   topCutType: TopCutType
   format: MatchFormat
   me: MyState
+  /** Chance of winning a round used in the tournament. */
+  winPct?: number
   /** Late registrations per round (index 0 = 0-1 after round 1, 1 = 0-2 after round 2), included in `players`. */
   late?: number[]
   /** Drops noted at the end of each round. */
@@ -63,7 +65,7 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
   const late = useMemo(() => seed?.late ?? [], [seed])
   const [dropRate, setDropRate] = useState(0)
   const [me, setMe] = useState<MyState>(seed?.me ?? { wins: 0, losses: 0, ties: 0 })
-  const [winPct, setWinPct] = useState(50)
+  const [winPct, setWinPct] = useState(seed?.winPct ?? 50)
 
   const players = int(playersText, 2, 20000) ?? 0
   const official = structureFor(game, kind, players)
@@ -205,7 +207,7 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
                   <label className="label" htmlFor="calc-win">
                     Probabilidad de ganar cada ronda: <span className="num">{winPct} %</span>
                   </label>
-                  <input id="calc-win" type="range" className="w-full" min={10} max={90} step={5} value={winPct} onChange={(e) => setWinPct(Number(e.target.value))} />
+                  <input id="calc-win" type="range" className="w-full" min={10} max={90} step={1} value={winPct} onChange={(e) => setWinPct(Number(e.target.value))} />
                 </div>
 
                 <div className="mt-4">

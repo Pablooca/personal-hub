@@ -11,6 +11,8 @@ import { placesFor } from './phases.ts'
 export interface Gate {
   round: number
   rule: AdvanceRule
+  /** Players that really went on, when I know it. */
+  known?: number | null
 }
 
 export interface SimConfig {
@@ -186,10 +188,12 @@ export function cutChance(above: number, equal: number, size: number, type: TopC
 }
 
 /** Chance of one player on `points` (with `above` players over them and `equal` on their score) of meeting a phase rule. */
-export function ruleChance(rule: AdvanceRule, points: number, above: number, equal: number, withPoints: number): number {
+export function ruleChance(rule: AdvanceRule, points: number, above: number, equal: number, withPoints: number, known?: number | null): number {
   const ok = rule.points !== null && points >= rule.points
   if (ok && rule.max === null) return 1
-  const places = placesFor(rule, ok ? Math.max(withPoints, above + equal) : withPoints)
+  // More people than the top N went on: all of them got in on points.
+  if (known && !ok && known > (rule.top ?? 0)) return 0
+  const places = known || placesFor(rule, ok ? Math.max(withPoints, above + equal) : withPoints)
   return above >= places ? 0 : above + equal <= places ? 1 : (places - above) / equal
 }
 const reaching = (counts: ArrayLike<number>, rule: AdvanceRule) => {
@@ -227,16 +231,23 @@ export function simulateSwiss(cfg: SimConfig): SimResult {
         for (const g of gates) {
           if (g.round !== r) continue
           const withPoints = reaching(counts, g.rule)
-          const places = placesFor(g.rule, withPoints)
+          const places = g.known || placesFor(g.rule, withPoints)
           let above = 0
+          let lifted = 0
           for (let p = size - 1; p >= 0; p--) {
             const c = counts[p] ?? 0
             g.n[p] += c
-            if (c) g.in[p] += c * ruleChance(g.rule, p, above, c, withPoints)
-            g.hypo[p] += ruleChance(g.rule, p, above, Math.max(1, c), withPoints)
+            if (c) g.in[p] += c * ruleChance(g.rule, p, above, c, withPoints, g.known)
+            g.hypo[p] += ruleChance(g.rule, p, above, Math.max(1, c), withPoints, g.known)
             if (c) counts[p] = Math.max(0, Math.min(c, places - above))
             above += c
+            // My estimate fell short: the rest of those who went on had the points too.
+            if (g.known && g.rule.points !== null && g.known > (g.rule.top ?? 0) && p < g.rule.points && c) {
+              lifted += counts[p]
+              counts[p] = 0
+            }
           }
+          if (lifted) counts[g.rule.points!] += lifted
         }
       } else if (known) applyDrops(counts, known, r, rnd)
       // Late registrations join now with every round lost (after this round's drops).

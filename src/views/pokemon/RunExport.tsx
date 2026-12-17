@@ -4,6 +4,7 @@ import { Button, Modal } from '../../components/ui'
 import { fromDateKey } from '../../lib/dates'
 import { fmtDate } from '../../lib/format'
 import { cutRecord, drawRun, loadFonts, loadIcons, runSections } from '../../lib/pokemon/runImage'
+import { runSummary, summaryStats } from '../../lib/pokemon/runSummary'
 import { recordText, swissRecord } from '../../lib/pokemon/stats'
 import { CATEGORY_LABELS, placementLabel } from '../../lib/pokemon/structure'
 import { parseTeam } from '../../lib/pokemon/team'
@@ -28,6 +29,7 @@ export function RunExport({ tournament: t, rounds, deck, team, onClose }: { tour
         deck: deck?.name ?? team?.name ?? '',
         icons: deck ? deck.icons.slice(0, 2) : team ? parseTeam(team.paste).mons.map((m) => speciesOf(m.species).slug) : [],
         record: recordText(swissRecord(rounds)),
+        stats: summaryStats(runSummary(rounds), tcg),
         result: [place, cut && `Top Cut ${cut}`].filter(Boolean).join(' · '),
       },
       sections: runSections(t, rounds, (r) => {

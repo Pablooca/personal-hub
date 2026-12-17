@@ -1,15 +1,17 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, RotateCcw, UserMinus } from 'lucide-react'
 import { Card, cx } from '../../components/ui'
-import { ruleText } from '../../lib/pokemon/phases'
+import { isMultiPhase, ruleText, swissPhases } from '../../lib/pokemon/phases'
 import { gatesOf, type SimConfig } from '../../lib/pokemon/simulate'
 import type { TableFit } from '../../lib/pokemon/standings'
 import { bracketChances, chances, currentOwp, estimatedRival, recordRounds, recordsBefore, rivalWinPct, simulateField, tableFit } from '../../lib/pokemon/standings'
+import { toMine } from '../../lib/pokemon/runSummary'
 import { knownDrops, recordText, scored, shownResult } from '../../lib/pokemon/stats'
 import { bracketLabel } from '../../lib/pokemon/structure'
 import type { RivalRecord, Tournament, TournamentRound } from '../../lib/types'
 import { useData } from '../../state/data'
 import { DeckIcons, RESULT_STYLES, SpeciesSprite } from './parts'
+import type { WinRate } from './useWinRate'
 
 const pct1 = (v: number) => `${(v * 100).toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %`
 /** 0–100 % without pretending to more precision than a simulation has. */
@@ -28,7 +30,6 @@ function saveNextTable(tid: string, round: number, table: number | null) {
   if (table) localStorage.setItem(nextTableKey(tid), JSON.stringify({ round, table }))
   else localStorage.removeItem(nextTableKey(tid))
 }
-const toMine = (rounds: readonly TournamentRound[]) => rounds.map((r) => ({ result: r.result, rival: r.opponent_record ?? null }))
 
 // ------------------------------------------------------------------- rivals
 export function RivalsCard({ tournament: t, rounds }: { tournament: Tournament; rounds: TournamentRound[] }) {
@@ -236,8 +237,8 @@ function DropsByRound({ tournament: t, played }: { tournament: Tournament; playe
   )
 }
 
-export function ChancesCard({ tournament: t, cfg, swiss, cut }: { tournament: Tournament; cfg: SimConfig; swiss: TournamentRound[]; cut: TournamentRound[] }) {
-  const [winPct, setWinPct] = useState(50)
+export function ChancesCard({ tournament: t, cfg, swiss, cut, win }: { tournament: Tournament; cfg: SimConfig; swiss: TournamentRound[]; cut: TournamentRound[]; win: WinRate }) {
+  const winPct = win.pct
   const played = swiss.length
   const left = Math.max(0, cfg.rounds - played)
   const inBracket = t.made_top_cut || cut.length > 0
@@ -268,13 +269,26 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut }: { tournament: To
     () => (field ? chances(deferredCfg, field, deferredMine, { winRate: deferredWin / 100, ks: KS, draws: 8000, topCutType: t.top_cut_type, weights: fit?.used.length ? fit.weights : undefined }) : null),
     [field, deferredCfg, deferredMine, deferredWin, t.top_cut_type, fit],
   )
+  // What each result of the next round would leave me with.
+  const next = useMemo(() => {
+    if (!field || !res || deferredMine.length >= deferredCfg.rounds) return null
+    const n = deferredMine.length
+    // At the end of a phase still undecided there may be no next round.
+    if (gatesOf(deferredCfg).some((g, i) => g.round === n && res.gates[i].pass < 1)) return null
+    const gi = gatesOf(deferredCfg).findIndex((g) => n < g.round)
+    const of = (result: 'win' | 'loss' | 'tie') => {
+      const c = chances(deferredCfg, field, [...deferredMine, { result, rival: null }], { winRate: deferredWin / 100, ks: KS, topCutType: t.top_cut_type, weights: fit?.used.length ? fit.weights : undefined })
+      return { pass: gi >= 0 ? c.gates[gi].pass : null, goal: c.cut ?? c.final.get(8)! }
+    }
+    return { round: n + 1, phase: gi + 2, win: of('win'), id: t.game === 'tcg' ? of('tie') : null, loss: of('loss') }
+  }, [field, res, deferredCfg, deferredMine, deferredWin, t.top_cut_type, t.game, fit])
   const bracket = useMemo(() => (inBracket ? bracketChances(t.top_cut_size ?? 8, cut.map((r) => r.result), winPct / 100, KS) : null), [inBracket, t.top_cut_size, cut, winPct])
 
   if (bracket) {
     return (
       <>
         <Rows rows={KS.map((k) => ({ label: k === 2 ? 'Top 2 (final)' : `Top ${k}`, value: bracket.get(k)! }))} />
-        <WinSlider value={winPct} onChange={setWinPct} label="Probabilidad de ganar cada eliminatoria" />
+        <WinSlider win={win} label="Probabilidad de ganar cada eliminatoria" game={t.game} />
         <p className="mt-3 text-xs text-muted">Ya estás en el Top Cut: solo cuenta el cuadro.</p>
       </>
     )
@@ -287,7 +301,7 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut }: { tournament: To
   const gi = gates.findIndex((g, i) => res.gates[i] && (played < g.round || (played === g.round && res.gates[i].pass < 1)))
   const gate = gi >= 0 ? { ...gates[gi], ...res.gates[gi] } : null
   const stage = { rank: gate ? gate.rank : res.rank, owp: gate ? gate.owp : res.owp, left: gate ? Math.max(0, gate.round - played) : left }
-  const cutName = `Top ${cfg.topCut}`
+  const cutName = `Top ${cfg.topCut || 8}`
 
   return (
     <>
@@ -369,7 +383,8 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut }: { tournament: To
           <dd className="num font-medium">{stage.left}</dd>
         </div>
       </dl>
-      <WinSlider value={winPct} onChange={setWinPct} label="Probabilidad de ganar cada ronda" />
+      {next && <NextRound {...next} goal={cutName} winRate={deferredWin / 100} />}
+      <WinSlider win={win} label="Probabilidad de ganar cada ronda" game={t.game} />
       {left > 0 && (
         <label className="mt-4 flex items-center gap-3">
           <span className="label mb-0 shrink-0">Mesa en la ronda {played + 1}</span>
@@ -388,6 +403,7 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut }: { tournament: To
         </label>
       )}
       <TableNote fit={fit} tables={tables} points={points} />
+      {gates.map((g, i) => played >= g.round && isMultiPhase(t) && <WentOn key={g.round} tournament={t} round={g.round} next={i + 2} />)}
       <DropsByRound tournament={t} played={Math.min(played, cfg.rounds)} />
       <p className="mt-3 text-xs text-muted">Simulación con desempate por Op Win %. No conoce los resultados del resto de mesas, así que es una estimación. La mesa dice cuántos van por delante, no tu desempate: dentro de tu puntuación el orden de mesas es aleatorio.</p>
     </>
@@ -426,13 +442,112 @@ function Rows({ rows }: { rows: { label: string; value: number }[] }) {
   )
 }
 
-function WinSlider({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+function WinSlider({ win, label, game }: { win: WinRate; label: string; game: Tournament['game'] }) {
+  const { auto } = win
+  const own = auto.raw === null ? null : `Tu registro con este ${game === 'tcg' ? 'mazo' : 'equipo'}: ${auto.raw} % en ${auto.n} ${auto.n === 1 ? 'partida' : 'partidas'}`
   return (
-    <label className="mt-4 block">
-      <span className="label">
-        {label}: <span className="num">{value} %</span>
-      </span>
-      <input type="range" className="w-full" min={10} max={90} step={5} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-    </label>
+    <div className="mt-4">
+      <label className="block">
+        <span className="label">
+          {label}: <span className="num">{win.pct} %</span>
+        </span>
+        <input type="range" className="w-full" min={10} max={90} step={1} value={win.pct} onChange={(e) => win.set(Number(e.target.value))} />
+      </label>
+      <p className="mt-1 text-xs text-muted">
+        {own ? `${own}${auto.raw !== auto.pct ? ` (se usa ${auto.pct} %, acercado al 50 % según las partidas que llevas)` : ''}.` : `Sin partidas con este ${game === 'tcg' ? 'mazo' : 'equipo'}: se parte del 50 %.`}
+        {win.custom && win.pct !== auto.pct && (
+          <>
+            {' '}
+            <button type="button" className="font-medium text-accent hover:underline" onClick={() => win.set(null)}>
+              Volver al {auto.pct} %
+            </button>
+          </>
+        )}
+      </p>
+    </div>
+  )
+}
+
+interface Outcome {
+  pass: number | null
+  goal: number
+}
+/** Win, intentional draw or loss in the next round: what each one leaves me with. */
+function NextRound({ round, phase, win, id, loss, goal, winRate }: { round: number; phase: number; win: Outcome; id: Outcome | null; loss: Outcome; goal: string; winRate: number }) {
+  const rows: [string, Outcome][] = [['Si gano', win], ...(id ? [['Si hacemos ID', id] as [string, Outcome]] : []), ['Si pierdo', loss]]
+  const play = (k: (o: Outcome) => number) => winRate * k(win) + (1 - winRate) * k(loss)
+  const top = play((o) => o.goal)
+  /** Within two points the simulation cannot tell them apart. */
+  const better = (a: number, b: number) => (Math.abs(a - b) < 0.02 ? 0 : Math.sign(a - b))
+  let advice = ''
+  if (id) {
+    const onGoal = better(id.goal, top)
+    const onPass = id.pass === null ? 0 : better(id.pass, play((o) => o.pass ?? 0))
+    const flat = Math.max(win.goal, id.goal, loss.goal) - Math.min(win.goal, id.goal, loss.goal) < 0.02
+    advice =
+      onPass * onGoal < 0
+        ? onPass > 0
+          ? `El ID te da más opciones de pasar de fase; jugar, más de ${goal} (${chance(top)} de media).`
+          : `Jugar te da más opciones de pasar de fase; el ID, más de ${goal}.`
+        : onGoal || onPass
+          ? (onGoal || onPass) > 0
+            ? `Mejor el ID: jugar deja ${onGoal ? `un ${chance(top)} de ${goal}` : `un ${chance(play((o) => o.pass ?? 0))} de pasar`} de media.`
+            : `Mejor jugar: ${onGoal ? `${chance(top)} de ${goal}` : `${chance(play((o) => o.pass ?? 0))} de pasar`} de media.`
+          : flat
+            ? 'Esta ronda apenas cambia tus opciones.'
+            : `Jugar y hacer ID salen parecidos (${chance(top)} de ${goal} de media jugando).`
+  }
+  return (
+    <div className="mt-4 border-t border-line pt-3">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-xs text-muted">
+            <th className="pb-1 text-left font-medium">Ronda {round}</th>
+            {win.pass !== null && <th className="pb-1 text-right font-medium">Fase {phase}</th>}
+            <th className="pb-1 text-right font-medium">{goal}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label, o]) => (
+            <tr key={label}>
+              <td className="py-0.5">{label}</td>
+              {o.pass !== null && <td className="num py-0.5 text-right font-semibold">{chance(o.pass)}</td>}
+              <td className="num py-0.5 text-right font-semibold">{chance(o.goal)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {advice && <p className="mt-1.5 text-xs font-medium">{advice}</p>}
+    </div>
+  )
+}
+
+/** How many players really went on after a phase: from then on the field has that size. */
+function WentOn({ tournament: t, round, next }: { tournament: Tournament; round: number; next: number }) {
+  const { update } = useData()
+  const index = swissPhases(t).findIndex((p) => p.to === round)
+  const saved = t.swiss_phases[index]?.advanced ?? null
+  const [text, setText] = useState(saved ? String(saved) : '')
+  useEffect(() => setText(saved ? String(saved) : ''), [saved])
+  const commit = () => {
+    const n = Number(text) >= 1 ? Math.floor(Number(text)) : null
+    if (n !== saved) void update('tournaments', t.id, { swiss_phases: t.swiss_phases.map((p, i) => (i === index ? { ...p, advanced: n } : p)) })
+  }
+  return (
+    <div className="mt-4">
+      <label className="flex items-center gap-3">
+        <span className="label mb-0">Jugadores en la Fase {next}</span>
+        <input
+          className="field num h-9 w-24 shrink-0 px-2"
+          inputMode="numeric"
+          value={text}
+          placeholder="—"
+          onChange={(e) => setText(e.target.value.replace(/\D/g, '').slice(0, 4))}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === 'Enter' && commit()}
+        />
+      </label>
+      <p className="mt-1.5 text-xs text-muted">{saved ? 'El cálculo usa ese número.' : 'Apunta cuántos han pasado y el cálculo deja de estimarlo.'}</p>
+    </div>
   )
 }

@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Plus, Trash2, Wand2 } from 'lucide-react'
 import { Button, Field, Modal, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import { uid } from '../../lib/format'
 import { CATEGORY_LABELS, MIN_PLAYERS, PLACEMENT_BRACKETS, bracketLabel, bracketOf, bracketRange, cpForPlacement, eventKind, structureFor } from '../../lib/pokemon/structure'
-import { cleanPhases, ruleText, totalRounds } from '../../lib/pokemon/phases'
+import { cleanPhases, ruleText, structuresOf, structureText, totalRounds } from '../../lib/pokemon/phases'
 import { TOURNAMENT_CATEGORIES, TOURNAMENT_STATUSES, type MatchFormat, type PokemonGame, type SwissPhase, type Tournament, type TournamentCategory } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
@@ -51,11 +51,13 @@ interface PhaseDraft {
   points: string
   top: string
   max: string
+  /** Players that really went on: noted during the event, only carried along here. */
+  advanced?: number | null
 }
 const str = (n: number | null | undefined) => (n == null ? '' : String(n))
-const toDraft = (p: SwissPhase): PhaseDraft => ({ rounds: String(p.rounds), format: p.format, points: str(p.advance?.points), top: str(p.advance?.top), max: str(p.advance?.max) })
+const toDraft = (p: SwissPhase): PhaseDraft => ({ rounds: String(p.rounds), format: p.format, points: str(p.advance?.points), top: str(p.advance?.top), max: str(p.advance?.max), advanced: p.advanced })
 const fromDrafts = (list: PhaseDraft[]): SwissPhase[] =>
-  cleanPhases(list.map((d) => ({ rounds: num(d.rounds) ?? 0, format: d.format, advance: { points: num(d.points), top: num(d.top), max: num(d.max) } })))
+  cleanPhases(list.map((d) => ({ rounds: num(d.rounds) ?? 0, format: d.format, advance: { points: num(d.points), top: num(d.top), max: num(d.max) }, advanced: d.advanced })))
 
 /** Multi-phase Swiss: rounds, format and who advances, phase by phase. */
 function PhasesEditor({ value, onChange, hasCut }: { value: PhaseDraft[]; onChange: (v: PhaseDraft[]) => void; hasCut: boolean }) {
@@ -218,6 +220,23 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
       category: mode === 'online' ? 'online' : x.category === 'online' ? 'league_cup' : x.category,
       swiss_format: tournament ? x.swiss_format : mode === 'online' ? 'bo1' : 'bo3',
     }))
+  }
+  const structures = useMemo(() => structuresOf(data.tournaments, f.game, tournament?.id).slice(0, 12), [data.tournaments, f.game, tournament?.id])
+  function applyStructure(id: string) {
+    const s = structures.find((x) => x.id === id)
+    if (!s) return
+    setF((x) => ({
+      ...x,
+      swiss_rounds: String(s.swiss_rounds),
+      swiss_format: s.swiss_format,
+      phases: s.swiss_phases.length > 1 ? s.swiss_phases.map((p) => ({ ...toDraft(p), advanced: null })) : [],
+      has_top_cut: s.has_top_cut,
+      top_cut_type: s.top_cut_type,
+      top_cut_size: s.top_cut_size ? String(s.top_cut_size) : x.top_cut_size,
+      top_cut_format: s.has_top_cut ? s.top_cut_format : x.top_cut_format,
+      final_format: s.has_top_cut ? (s.final_format ?? null) : x.final_format,
+    }))
+    toast('success', 'Estructura copiada')
   }
   function applyOfficial() {
     if (!official) return
@@ -385,6 +404,18 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
         </div>
 
         <div className="space-y-4 lg:border-l lg:border-line lg:pl-6">
+          {structures.length > 0 && (
+            <Field label="Copiar la estructura de otro torneo">
+              <select className="field" value="" onChange={(e) => applyStructure(e.target.value)}>
+                <option value="">Elegir…</option>
+                {structures.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {structureText(s)} — {s.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Inscritos">
               <input className="field num" inputMode="numeric" value={f.players} onChange={(e) => set('players', e.target.value)} placeholder="N" />

@@ -118,12 +118,16 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
         }
       }
       active = active.filter((p) => !gone[p])
-      const rule = phaseCuts.find((g) => g.round === r)?.rule
-      if (rule) {
+      const phaseCut = phaseCuts.find((g) => g.round === r)
+      if (phaseCut) {
+        const { rule, known } = phaseCut
         const owp = new Map(active.map((p) => [p, owpOf(p)]))
         const order = [...active].sort((a, b) => pts[b] - pts[a] || owp.get(b)! - owp.get(a)!)
-        const places = Math.min(order.length, placesFor(rule, rule.points === null ? 0 : order.filter((p) => pts[p] >= rule.points!).length))
-        gates.push({ ...standingsOf(active, (p) => owp.get(p)!), line: places ? pts[order[places - 1]] : Number.POSITIVE_INFINITY })
+        const places = Math.min(order.length, known || placesFor(rule, rule.points === null ? 0 : order.filter((p) => pts[p] >= rule.points!).length))
+        // More than the top N went on: all of them had the points, even if this simulation fell short.
+        const byPoints = known && rule.points !== null && known > (rule.top ?? 0) ? rule.points : 0
+        gates.push({ ...standingsOf(active, (p) => owp.get(p)!), line: places ? Math.max(byPoints, pts[order[places - 1]]) : Number.POSITIVE_INFINITY })
+        for (const p of order.slice(0, places)) pts[p] = Math.max(pts[p], byPoints)
         for (const p of order.slice(places)) gone[p] = 2
         active = order.slice(0, places)
       }
@@ -295,7 +299,7 @@ export function chances(
   cfg: SimConfig,
   field: readonly FieldSim[],
   mine: readonly MyRound[],
-  opts: { winRate: number; ks: readonly number[]; topCutType: TopCutType; draws?: number; seed?: number; weights?: Float64Array },
+  opts: { winRate: number; ks: readonly number[]; topCutType: TopCutType; draws?: number; seed?: number; weights?: Float64Array; /** I am known to have played this round, so I passed the cuts before it. */ through?: number },
 ): Chances {
   const R = cfg.rounds
   const rnd = mulberry32(opts.seed ?? 4242)
@@ -346,7 +350,7 @@ export function chances(
         if (gi >= 0) {
           const c = cuts[gi]
           // Having played a later round means I got through.
-          let pass = mine.length > r
+          let pass = Math.max(mine.length, opts.through ?? 0) > r
           if (!pass) {
             opps = opps.map((o) => playOn(o, r, sim))
             const owp = average(opps)
@@ -354,7 +358,10 @@ export function chances(
             const rank = rankIn(sim.gates[gi], pts, owp, rnd)
             c.ranks.push(rank)
             c.owp += owp
-            pass = (c.rule.points !== null && c.rule.max === null && pts >= c.rule.points) || rank <= placesIn(c.rule, sim.gates[gi], pts, rank)
+            const ok = c.rule.points !== null && pts >= c.rule.points
+            if (ok && c.rule.max === null) pass = true
+            else if (c.known) pass = (ok || c.known <= (c.rule.top ?? 0)) && rank <= c.known
+            else pass = rank <= placesIn(c.rule, sim.gates[gi], pts, rank)
           }
           if (!pass) {
             out = true

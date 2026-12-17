@@ -66,6 +66,26 @@ export function ruleText(rule: AdvanceRule): string {
   return pts || top
 }
 
+const phaseText = (p: Pick<SwissPhase, 'rounds' | 'format' | 'advance'>) => `${p.rounds} ${p.format.toUpperCase()}${p.advance?.points ? ` (${p.advance.points} pts)` : p.advance?.top ? ` (top ${p.advance.top})` : ''}`
+type Shape = Pick<Tournament, 'swiss_phases' | 'swiss_rounds' | 'swiss_format' | 'has_top_cut' | 'top_cut_type' | 'top_cut_size' | 'top_cut_format' | 'final_format'>
+/** "8 BO1 (16 pts) + 3 BO1 (24 pts) · Top 8 BO3". */
+export function structureText(t: Shape): string {
+  const cut = t.has_top_cut ? `Top ${t.top_cut_size ?? '—'}${t.top_cut_type === 'asymmetric' ? ' asimétrico' : ''}${t.top_cut_format ? ` ${t.top_cut_format.toUpperCase()}` : ''}${t.final_format && t.final_format !== t.top_cut_format ? `, final ${t.final_format.toUpperCase()}` : ''}` : 'sin Top Cut'
+  return `${isMultiPhase(t) ? t.swiss_phases.map(phaseText).join(' + ') : `${t.swiss_rounds} ${t.swiss_format.toUpperCase()}`} · ${cut}`
+}
+/** Different structures already played, the most recent of each first: ready to copy into a new tournament. */
+export function structuresOf<T extends Shape & Pick<Tournament, 'id' | 'date' | 'game'>>(tournaments: readonly T[], game: Tournament['game'], except?: string): T[] {
+  const seen = new Set<string>()
+  return [...tournaments]
+    .filter((t) => t.game === game && t.id !== except && !!t.swiss_rounds)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .filter((t) => {
+      const rules = isMultiPhase(t) ? t.swiss_phases.map((p) => [p.rounds, p.format, p.advance?.points, p.advance?.top, p.advance?.max]) : [t.swiss_rounds, t.swiss_format]
+      const key = JSON.stringify([rules, t.has_top_cut && [t.top_cut_type, t.top_cut_size, t.top_cut_format, t.final_format ?? t.top_cut_format]])
+      return !seen.has(key) && !!seen.add(key)
+    })
+}
+
 export const emptyRule = (): AdvanceRule => ({ points: null, top: null, max: null })
 export const hasRule = (r: AdvanceRule | null): r is AdvanceRule => r !== null && (r.points !== null || r.top !== null)
 
@@ -77,6 +97,6 @@ export function cleanPhases(list: readonly SwissPhase[]): SwissPhase[] {
     .filter((p) => int(p.rounds))
     .map((p) => {
       const advance = p.advance && { points: int(p.advance.points), top: int(p.advance.top), max: int(p.advance.max) }
-      return { rounds: int(p.rounds)!, format: p.format, advance: hasRule(advance) ? advance : null }
+      return { rounds: int(p.rounds)!, format: p.format, advance: hasRule(advance) ? advance : null, ...(int(p.advanced ?? null) ? { advanced: int(p.advanced ?? null) } : {}) }
     })
 }

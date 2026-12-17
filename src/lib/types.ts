@@ -519,6 +519,8 @@ export interface SwissPhase {
   format: MatchFormat
   /** Who advances to the next phase (or to the top cut, after the last one). */
   advance: AdvanceRule | null
+  /** Players that really went on, once known. Absent = not noted. */
+  advanced?: number | null
 }
 
 export interface TcgDeck {

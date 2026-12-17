@@ -9,6 +9,8 @@ import { bracketOf, bracketRange, cpFor, cpForPlacement, cutRoundLabel, placemen
 import { cutChance, mulberry32, myChance, myFinalPoints, playRound, scenarios, simulateSwiss, type SimConfig } from './simulate.ts'
 import { AGREED_DRAW, shownResult, cutFormatOf, decided, diceTally, matchesOf, matchupMatrix, ownMons, resultFromGames, rivalKey, rivalMons, swissRecord, turnTally, winRate } from './stats.ts'
 import { runSections } from './runImage.ts'
+import { runSummary, summaryStats } from './runSummary.ts'
+import { expectedWin } from './winRate.ts'
 import type { Tournament, TournamentRound } from '../types.ts'
 
 const json = (f: string) => JSON.parse(readFileSync(new URL(`../../data/pokemon/${f}`, import.meta.url), 'utf8'))
@@ -305,6 +307,22 @@ test('run picture: sections in order, byes and IDs without turn or die', () => {
 test('every metagame icon has exportable artwork', () => {
   const ids = json('dex-ids.json') as Record<string, number>
   assert.deepEqual([...new Set((meta.archetypes as { icons: string[] }[]).flatMap((a) => a.icons))].filter((i) => !ids[i] && i !== 'substitute'), [])
+})
+
+test('run summary and expected win rate', () => {
+  const s = runSummary([
+    R({ won_dice: true, games: [{ result: 'win', first: true }, { result: 'loss', first: false }, { result: 'win', first: true }], opponent_record: { w: 1, l: 1, t: 0, dropped: false, bye: false } }),
+    R({ number: 2, won_dice: false, went_first: false, result: 'loss' }),
+    R({ number: 3, result: 'tie', games: [AGREED_DRAW] }),
+  ])
+  assert.deepEqual([s.first, s.second, s.dice, s.approx], [{ w: 2, l: 0, t: 0 }, { w: 0, l: 2, t: 0 }, { won: 1, known: 2 }, true])
+  // One opponent's record is missing: no Op Win % of my own.
+  assert.deepEqual(summaryStats(s, true).map((x) => x.value), ['2-0', '0-2', '1 de 2'])
+  assert.deepEqual(summaryStats({ ...s, approx: false, owp: 0.5 }, false), [{ label: 'Op Win %', value: '50 %' }])
+  const ms = (w: number, l: number) => matchesOf([T({})], [...Array(w).fill(R({})), ...Array(l).fill(R({ result: 'loss' }))])
+  assert.deepEqual(expectedWin([]), { pct: 50, n: 0, raw: null })
+  assert.deepEqual(expectedWin(ms(4, 1)), { pct: 56, n: 5, raw: 80 })
+  assert.deepEqual(expectedWin(ms(60, 40)), { pct: 58, n: 100, raw: 60 })
 })
 
 test('turn and dice tallies', () => {
