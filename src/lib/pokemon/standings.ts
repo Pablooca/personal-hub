@@ -26,7 +26,16 @@ export function rivalWp(r: RivalRecord, limitless = false): number {
 export interface OwpRule {
   limitless: boolean
   starts: number[]
+  /** Swiss rounds in all. */
+  rounds: number
 }
+/** Rounds of the phase that starts at `start`. */
+export const phaseLength = (start: number, starts: readonly number[], rounds: number) => (starts.find((s) => s > start) ?? rounds) - start
+/**
+ * Limitless: a record longer than its phase is the rival's whole event, not the phase, so it can't be used
+ * (from it there's no way to know how they did in that phase).
+ */
+export const fitsPhase = (rec: RivalRecord | null, length: number): rec is RivalRecord => !!rec && recordRounds(rec) <= length
 /** First round (0-based) of the phase of round `index`. */
 export const phaseStart = (index: number, starts: readonly number[]) => starts.reduce((a, s) => (s <= index ? Math.max(a, s) : a), 0)
 /** A record that stops right at the end of a phase, short of its points: that player did not go on, so nothing is missing. */
@@ -289,8 +298,10 @@ export function projectedOwp(all: readonly MyRound[], gates: readonly Pick<Gate,
   const rounds = all.slice(from)
   const cuts = rule?.limitless ? [] : gates
   const before = recordsBefore(rounds)
-  const list = rounds.flatMap((r, i) => (r.result === 'bye' ? [] : [r.rival ?? estimatedRival(before[i], r.result)]))
-  const estimated = rounds.filter((r) => r.result !== 'bye' && !(r.rival && recordComplete(r.rival, rounds.length, cuts))).length
+  const length = rule?.limitless ? phaseLength(from, rule.starts, rule.rounds) : Number.POSITIVE_INFINITY
+  const rival = (r: MyRound) => (fitsPhase(r.rival, length) ? r.rival : null)
+  const list = rounds.flatMap((r, i) => (r.result === 'bye' ? [] : [rival(r) ?? estimatedRival(before[i], r.result)]))
+  const estimated = rounds.filter((r) => r.result !== 'bye' && !(rival(r) && recordComplete(rival(r)!, rounds.length, cuts))).length
   const phase = rule ? rule.starts.filter((s) => s <= from).length : 1
   return { owp: list.length ? list.reduce((a, r) => a + projectedWinPct(r, rounds.length, cuts, rule?.limitless), 0) / list.length : null, estimated, phase }
 }
@@ -388,6 +399,7 @@ export function chances(
   const limitless = cfg.owp === 'limitless'
   // Limitless: opponents' records are the ones of each phase, so my record before a round is too.
   const starts = [0, ...cuts.map((c) => c.round)]
+  const fits = mine.map((m, i) => !limitless || fitsPhase(m.rival, phaseLength(phaseStart(i, starts), starts, R)))
   const local = limitless ? mine.map((_, i) => recordsBefore(mine.slice(phaseStart(i, starts), i + 1)).at(-1)!) : before
   const w0 = (1 - cfg.tieRate) / 2
 
@@ -459,7 +471,7 @@ export function chances(
           result = x < cfg.tieRate ? 'tie' : x < cfg.tieRate + (1 - cfg.tieRate) * opts.winRate ? 'win' : 'loss'
         }
         if (result !== 'bye') {
-          opps.push(known?.rival ?? estimatedRival(known ? local[r] : limitless ? mePhase : me, result))
+          opps.push((fits[r] ? known?.rival : null) ?? estimatedRival(known ? local[r] : limitless ? mePhase : me, result))
         }
         for (const x of [me, mePhase]) {
           if (scored(result) === 'win') x.w++

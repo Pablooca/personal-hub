@@ -49,7 +49,7 @@ test('Limitless Op Win %: ties count half, a bye is a win, and each phase on its
   near(rivalWp({ ...rec(1, 1), t: 1 }, true), 0.5, 1e-9)
   near(rivalWp({ ...rec(0, 3), dropped: true }, true), 0.25, 1e-9)
   near(rivalWp({ ...rec(6, 0), dropped: true }, true), 1, 1e-9)
-  const rule = { limitless: true, starts: [0, 8] }
+  const rule = { limitless: true, starts: [0, 8], rounds: 11 }
   const r = (result: 'win' | 'loss', w: number, l: number) => ({ result, rival: rec(w, l) }) as const
   const phase1 = Array.from({ length: 8 }, () => r('win', 4, 4))
   // In Phase 2 only its rounds count: rivals 3-0, 2-1 and 1-2 there → (1 + 2/3 + 1/3) / 3.
@@ -57,6 +57,10 @@ test('Limitless Op Win %: ties count half, a bye is a win, and each phase on its
   assert.equal(p.phase, 2)
   near(p.owp!, 2 / 3, 1e-9)
   assert.equal(projectedOwp(phase1, [], rule).owp, 0.5)
+  // A whole-event record (9-2) in Phase 2 is not that phase's: it is left out and estimated.
+  const whole = projectedOwp([...phase1, r('loss', 9, 2), r('win', 2, 1), r('win', 1, 2)], [], rule)
+  assert.equal(whole.estimated, 1)
+  near(whole.owp!, (2 / 3 + 2 / 3 + 1 / 3) / 3, 1e-9) // my 0-1 → their 1-0, at 50 % for 2 more rounds: 2-1
 })
 
 test('the field agrees with the score simulator and keeps every player', () => {

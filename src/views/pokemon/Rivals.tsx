@@ -120,10 +120,13 @@ function RivalRow({ t, round: r, estimate, played, max, gates, limitless, phase 
     timer.current = setTimeout(() => flush.current(), 500)
   }
 
-  const shown = rec ?? estimate
+  // Limitless counts each phase on its own: a record longer than the phase is the whole event, not usable.
+  const whole = limitless && !!rec && recordRounds(rec) > max
+  const use = whole ? null : rec
+  const shown = use ?? estimate
   const count = recordRounds(shown)
   // Out at a phase cut: that opponent has no more rounds to note.
-  const behind = rec && !rec.dropped && !outAtGate(rec, gates) ? played - count : 0
+  const behind = use && !use.dropped && !outAtGate(use, gates) ? played - count : 0
   const step = (k: 'w' | 'l' | 't', d: number) => {
     const v = shown[k] + d
     if (v < 0 || (d > 0 && count >= max)) return
@@ -159,17 +162,17 @@ function RivalRow({ t, round: r, estimate, played, max, gates, limitless, phase 
           <span className="truncate text-sm">{name}</span>
         </span>
         <span className="text-right">
-          <span className={cx('num block text-sm font-semibold', !rec && 'text-muted')}>
-            {rec ? '' : '≈ '}
+          <span className={cx('num block text-sm font-semibold', !use && 'text-muted')}>
+            {use ? '' : '≈ '}
             {recordText(shown)}
           </span>
           <span className="num block text-[11px] text-muted">{pct1(projectedWinPct(shown, played, gates, limitless))}</span>
         </span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2 sm:pl-10">
-        <Stepper label={`Victorias del rival de la ${label}`} short="V" value={shown.w} faint={!rec} onStep={(d) => step('w', d)} />
-        <Stepper label={`Derrotas del rival de la ${label}`} short="D" value={shown.l} faint={!rec} onStep={(d) => step('l', d)} />
-        {(t.game === 'tcg' || shown.t > 0) && <Stepper label={`Empates del rival de la ${label}`} short="E" value={shown.t} faint={!rec} onStep={(d) => step('t', d)} />}
+        <Stepper label={`Victorias del rival de la ${label}`} short="V" value={shown.w} faint={!use} onStep={(d) => step('w', d)} />
+        <Stepper label={`Derrotas del rival de la ${label}`} short="D" value={shown.l} faint={!use} onStep={(d) => step('l', d)} />
+        {(t.game === 'tcg' || shown.t > 0) && <Stepper label={`Empates del rival de la ${label}`} short="E" value={shown.t} faint={!use} onStep={(d) => step('t', d)} />}
         {rec ? (
           <>
             <Chip on={rec.dropped} onClick={() => change({ ...rec, dropped: !rec.dropped })}>
@@ -190,6 +193,11 @@ function RivalRow({ t, round: r, estimate, played, max, gates, limitless, phase 
           </Chip>
         )}
       </div>
+      {whole && (
+        <p className="mt-1.5 text-xs text-amber-800 sm:pl-10 dark:text-amber-300">
+          Tenías {recordText(rec!)} ({recordRounds(rec!)} rondas), pero esta fase tiene {max}: Limitless solo cuenta su récord {phase ? `en la Fase ${phase}` : 'en esta fase'}. Mientras, se estima; ajústalo con los botones.
+        </p>
+      )}
       {behind > 0 && (
         <p className="mt-1.5 text-xs text-amber-800 sm:pl-10 dark:text-amber-300">
           {behind === 1 ? 'Falta una ronda por anotar' : `Faltan ${behind} rondas por anotar`}: se simula{behind > 1 && 'n'}.

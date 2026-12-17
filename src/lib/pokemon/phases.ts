@@ -27,7 +27,7 @@ export function swissPhases(t: Pick<Tournament, 'swiss_phases' | 'swiss_rounds' 
 }
 
 /** How this event counts Op Win %: online ones are played on Limitless, which counts each phase on its own. */
-export const owpRuleOf = (t: Pick<Tournament, 'mode' | 'swiss_phases' | 'swiss_rounds' | 'swiss_format'>) => ({ limitless: t.mode === 'online', starts: swissPhases(t).map((p) => p.from - 1) })
+export const owpRuleOf = (t: Pick<Tournament, 'mode' | 'swiss_phases' | 'swiss_rounds' | 'swiss_format'>) => ({ limitless: t.mode === 'online', starts: swissPhases(t).map((p) => p.from - 1), rounds: t.swiss_rounds ?? 30 })
 
 export const isMultiPhase = (t: Pick<Tournament, 'swiss_phases'>) => (t.swiss_phases?.length ?? 0) > 1
 
