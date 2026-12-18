@@ -70,10 +70,10 @@ const PAD = 48
 const HEAD = 250
 const SECTION = 58
 const ROW = 92
-const C = { bg: '#0a0d12', surface: '#10151c', line: '#1f2731', fg: '#e5ebf1', muted: '#8794a4', accent: '#38bdf8', green: '#34d399', red: '#fb7185', blue: '#7dd3fc', violet: '#c4b5fd', amber: '#fcd34d' }
+export const C = { bg: '#0a0d12', surface: '#10151c', line: '#1f2731', fg: '#e5ebf1', muted: '#8794a4', accent: '#38bdf8', green: '#34d399', red: '#fb7185', blue: '#7dd3fc', violet: '#c4b5fd', amber: '#fcd34d' }
 const CHIP: Record<RunRow['result'], [short: string, color: string]> = { win: ['V', C.green], loss: ['D', C.red], tie: ['E', C.blue], id: ['ID', C.blue], bye: ['B', C.violet], no_show: ['NS', C.amber] }
-const sans = (size: number, weight = 500) => `${weight} ${size}px "Plus Jakarta Sans", system-ui, sans-serif`
-const mono = (size: number, weight = 600) => `${weight} ${size}px "JetBrains Mono", ui-monospace, monospace`
+export const sans = (size: number, weight = 500) => `${weight} ${size}px "Plus Jakarta Sans", system-ui, sans-serif`
+export const mono = (size: number, weight = 600) => `${weight} ${size}px "JetBrains Mono", ui-monospace, monospace`
 
 /** Draws the picture. `turns`: show who went first and the die (TCG). */
 export function drawRun(canvas: HTMLCanvasElement, head: RunHeader, sections: readonly RunSection[], icons: ReadonlyMap<string, Icon>, turns: boolean): void {
@@ -180,7 +180,7 @@ export function drawRun(canvas: HTMLCanvasElement, head: RunHeader, sections: re
 
 /** Artwork that browsers let us draw and export (PokeAPI through jsDelivr sends CORS headers). */
 const ART = 'https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon'
-function load(src: string): Promise<HTMLImageElement> {
+export function load(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image()
     const timer = setTimeout(() => reject(new Error('timeout')), 10_000)
