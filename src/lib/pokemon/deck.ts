@@ -32,6 +32,23 @@ const LABEL: Record<DeckSection, string> = { pokemon: 'Pokémon', trainer: 'Entr
 const BASIC_ENERGY = /^(basic )?(\{[a-z]\}|grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy) energy( basic)?$|^energia (basica )?(de )?(tipo )?(planta|fuego|agua|rayo|psiquica|lucha|oscura|oscuridad|metal|metalica)/
 export const isBasicEnergy = (name: string) => BASIC_ENERGY.test(fold(name))
 
+const ENERGY_TYPES: [RegExp, number][] = [
+  [/\{g\}|grass|planta/, 152],
+  [/\{r\}|fire|fuego/, 153],
+  [/\{w\}|water|agua/, 154],
+  [/\{l\}|lightning|rayo/, 155],
+  [/\{p\}|psychic|psiquica/, 156],
+  [/\{f\}|fighting|lucha/, 157],
+  [/\{d\}|darkness|oscur/, 158],
+  [/\{m\}|metal/, 159],
+]
+/** Picture of a basic energy (Crown Zenith's), for lists that give no print for it. */
+export function basicEnergyImage(name: string): string | null {
+  if (!isBasicEnergy(name)) return null
+  const n = ENERGY_TYPES.find(([re]) => re.test(fold(name)))?.[1]
+  return n ? `https://assets.tcgdex.net/en/swsh/swsh12.5/${n}/high.webp` : null
+}
+
 // "4 Mega Kangaskhan ex MEG 104", "* 2 Card SVP 12 PH", "1 Card PR-SV 12"
 const LINE = /^[*•\-–]?\s*(\d{1,2})\s*[x×]?\s+(.+?)\s*$/
 const PRINT = /^(.+?)\s+\(?([A-Z0-9]{2,5}(?:-[A-Z0-9]{2,4})?)\)?\s+((?:TG|GG|SV|RC|H|SH)?\d{1,3}[a-z]?)(?:\s+(?:PH|RH|F|\*F\*))?$/

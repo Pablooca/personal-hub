@@ -1,5 +1,8 @@
-/** A deck as a picture, like the ones Limitless exports: name, icons and the cards in a grid with their count. */
-import { C, mono, sans, type Icon } from './runImage.ts'
+/**
+ * A deck as a picture, like the ones Limitless exports: every card in one 16:9 grid (Pokémon, then trainers,
+ * then energy), on a dark patterned background, with its count in a red hexagon.
+ */
+import { sans, type Icon } from './runImage.ts'
 
 export interface DeckImageCard {
   name: string
@@ -7,117 +10,114 @@ export interface DeckImageCard {
   /** Artwork of the card; null draws a placeholder with the name. */
   img: Icon
 }
-export interface DeckImageSection {
-  title: string
-  total: number
-  cards: DeckImageCard[]
-}
-export interface DeckImageHeader {
-  name: string
-  subtitle: string
-  icons: string[]
+
+const W = 1920
+const H = 1080
+const PAD_X = 100
+const PAD_Y = 140
+const GAP = 15
+const RATIO = 88 / 63
+const RED = '#c21a3a'
+
+/** Columns and card width that fill the picture best for `n` cards. */
+export function deckGrid(n: number): { cols: number; rows: number; cw: number } {
+  let best = { cols: 1, rows: Math.max(1, n), cw: 0 }
+  for (let cols = 1; cols <= Math.max(1, n); cols++) {
+    const rows = Math.ceil(n / cols)
+    const byWidth = (W - 2 * PAD_X - GAP * (cols - 1)) / cols
+    const byHeight = (H - 2 * PAD_Y - GAP * (rows - 1)) / rows / RATIO
+    const cw = Math.min(byWidth, byHeight)
+    if (cw > best.cw + 0.01) best = { cols, rows, cw }
+  }
+  return best
 }
 
-const W = 1080
-const PAD = 40
-const GAP = 14
-const COLS = 6
-const CW = (W - 2 * PAD - GAP * (COLS - 1)) / COLS
-const CH = (CW * 88) / 63
-const HEAD = 190
-const SECTION = 56
-
-export function drawDeck(canvas: HTMLCanvasElement, head: DeckImageHeader, sections: readonly DeckImageSection[], icons: ReadonlyMap<string, Icon>): void {
-  const rows = sections.map((s) => Math.ceil(s.cards.length / COLS))
+export function drawDeck(canvas: HTMLCanvasElement, cards: readonly DeckImageCard[]): void {
   canvas.width = W
-  canvas.height = HEAD + sections.length * SECTION + rows.reduce((a, r) => a + r * (CH + GAP), 0) + PAD
+  canvas.height = H
   const c = canvas.getContext('2d')!
   c.imageSmoothingQuality = 'high'
   c.textBaseline = 'middle'
-  c.fillStyle = C.bg
-  c.fillRect(0, 0, canvas.width, canvas.height)
+  c.textAlign = 'center'
 
-  const text = (s: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = 'left', max = Infinity) => {
-    c.font = font
-    c.fillStyle = color
-    c.textAlign = align
-    let out = s
-    if (c.measureText(out).width > max) {
-      while (out && c.measureText(`${out}…`).width > max) out = out.slice(0, -1)
-      out = `${out.trimEnd()}…`
-    }
-    c.fillText(out, x, y)
-  }
-  const fit = (img: NonNullable<Icon>, x: number, cy: number, size: number) => {
-    const k = Math.min(size / img.naturalWidth, size / img.naturalHeight)
-    const [w, h] = [img.naturalWidth * k, img.naturalHeight * k]
-    c.drawImage(img, x + (size - w) / 2, cy - h / 2, w, h)
-  }
+  // Background: dark, with a diamond pattern.
+  c.fillStyle = '#191a1c'
+  c.fillRect(0, 0, W, H)
+  c.fillStyle = '#212225'
+  // A checkerboard turned 45°.
+  const S = 16
+  const reach = Math.ceil(Math.hypot(W, H) / 2 / S) + 1
+  c.save()
+  c.translate(W / 2, H / 2)
+  c.rotate(Math.PI / 4)
+  for (let i = -reach; i < reach; i++) for (let j = -reach; j < reach; j++) if ((i + j) % 2 === 0) c.fillRect(i * S, j * S, S, S)
+  c.restore()
 
-  // ------------------------------------------------------------------ header
-  const SIZE = 110
-  let x = PAD - 8
-  head.icons.slice(0, 2).forEach((slug, i) => {
-    const img = icons.get(slug)
-    const left = x + i * SIZE * 0.8
-    if (img) fit(img, left, 84, SIZE)
+  const { cols, rows, cw } = deckGrid(cards.length)
+  const ch = cw * RATIO
+  // Rows start on the left, the whole grid is centred.
+  const x0 = (W - (cols * cw + (cols - 1) * GAP)) / 2
+  const y0 = (H - (rows * ch + (rows - 1) * GAP)) / 2
+  const frame = Math.max(3, cw * 0.035)
+  const r = cw * 0.06
+
+  cards.forEach((card, i) => {
+    const x = x0 + (i % cols) * (cw + GAP)
+    const y = y0 + Math.floor(i / cols) * (ch + GAP)
+    // Light grey frame, as Limitless draws it.
+    c.fillStyle = '#c9cbcf'
+    c.beginPath()
+    c.roundRect(x, y, cw, ch, r)
+    c.fill()
+    const [ix, iy, iw, ih] = [x + frame, y + frame, cw - 2 * frame, ch - 2 * frame]
+    c.save()
+    c.beginPath()
+    c.roundRect(ix, iy, iw, ih, Math.max(2, r - frame))
+    c.clip()
+    if (card.img) c.drawImage(card.img, ix, iy, iw, ih)
     else {
-      c.fillStyle = C.line
-      c.beginPath()
-      c.arc(left + SIZE / 2, 84, SIZE * 0.36, 0, Math.PI * 2)
-      c.fill()
-    }
-  })
-  x += head.icons.length ? SIZE + (Math.min(head.icons.length, 2) - 1) * SIZE * 0.8 + 16 : 8
-  text(head.name, x, 70, sans(46, 700), C.fg, 'left', W - PAD - x)
-  text(head.subtitle, x, 122, sans(25), C.muted, 'left', W - PAD - x)
-
-  // ------------------------------------------------------------------ cards
-  let y = HEAD
-  sections.forEach((s) => {
-    text(`${s.title.toUpperCase()} · ${s.total}`, PAD, y + 26, sans(22, 700), C.muted)
-    y += SECTION
-    s.cards.forEach((card, i) => {
-      const cx = PAD + (i % COLS) * (CW + GAP)
-      const cy = y + Math.floor(i / COLS) * (CH + GAP)
-      c.save()
-      c.beginPath()
-      c.roundRect(cx, cy, CW, CH, 10)
-      c.clip()
-      if (card.img) c.drawImage(card.img, cx, cy, CW, CH)
-      else {
-        c.fillStyle = C.surface
-        c.fillRect(cx, cy, CW, CH)
-        c.strokeStyle = C.line
-        c.lineWidth = 3
-        c.strokeRect(cx, cy, CW, CH)
-        // Name wrapped in up to four lines.
-        c.font = sans(20, 600)
-        const lines: string[] = []
-        let line = ''
-        for (const w of card.name.split(' ')) {
-          if (line && c.measureText(`${line} ${w}`).width > CW - 24) {
-            lines.push(line)
-            line = w
-          } else line = line ? `${line} ${w}` : w
-        }
-        lines.push(line)
-        lines.slice(0, 4).forEach((l, j, all) => text(l, cx + CW / 2, cy + CH / 2 + (j - (all.length - 1) / 2) * 26, sans(20, 600), C.fg, 'center', CW - 16))
+      c.fillStyle = '#2a2c30'
+      c.fillRect(ix, iy, iw, ih)
+      // Name wrapped in up to four lines.
+      const size = Math.round(cw * 0.12)
+      c.font = sans(size, 600)
+      const lines: string[] = []
+      let line = ''
+      for (const w of card.name.split(' ')) {
+        if (line && c.measureText(`${line} ${w}`).width > iw - 16) {
+          lines.push(line)
+          line = w
+        } else line = line ? `${line} ${w}` : w
       }
-      c.restore()
-      // Count badge, bottom right.
-      const label = `×${card.count}`
-      c.font = mono(26, 700)
-      const bw = c.measureText(label).width + 22
-      c.fillStyle = 'rgba(10,13,18,0.92)'
-      c.strokeStyle = C.accent
-      c.lineWidth = 2
-      c.beginPath()
-      c.roundRect(cx + CW - bw - 8, cy + CH - 44, bw, 36, 18)
-      c.fill()
-      c.stroke()
-      text(label, cx + CW - bw / 2 - 8, cy + CH - 25, mono(26, 700), C.fg, 'center')
-    })
-    y += Math.ceil(s.cards.length / COLS) * (CH + GAP)
+      lines.push(line)
+      c.fillStyle = '#e5e7eb'
+      lines.slice(0, 4).forEach((l, j, all) => c.fillText(l, x + cw / 2, y + ch * 0.4 + (j - (all.length - 1) / 2) * size * 1.25, iw - 12))
+    }
+    c.restore()
+
+    // Count: red hexagon (point up) low in the card.
+    const hx = x + cw / 2
+    const hy = y + ch * 0.77
+    const hr = cw * 0.17
+    c.beginPath()
+    for (let k = 0; k < 6; k++) {
+      const a = -Math.PI / 2 + (k * Math.PI) / 3
+      const px = hx + hr * Math.cos(a)
+      const py = hy + hr * Math.sin(a)
+      if (k) c.lineTo(px, py)
+      else c.moveTo(px, py)
+    }
+    c.closePath()
+    c.shadowColor = 'rgba(0,0,0,0.45)'
+    c.shadowBlur = hr * 0.35
+    c.fillStyle = RED
+    c.fill()
+    c.shadowColor = 'transparent'
+    c.lineWidth = Math.max(1.5, hr * 0.07)
+    c.strokeStyle = '#8f0f27'
+    c.stroke()
+    c.fillStyle = '#ffffff'
+    c.font = sans(Math.round(hr * 1.05), 800)
+    c.fillText(String(card.count), hx, hy + hr * 0.05)
   })
 }

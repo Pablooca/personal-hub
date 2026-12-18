@@ -1,21 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ImageDown, Loader2, Share2 } from 'lucide-react'
 import { Button, Modal } from '../../components/ui'
-import { fromDateKey } from '../../lib/dates'
-import { fmtDate } from '../../lib/format'
 import { printKey } from '../../lib/pokemon/collection'
-import { DECK_SECTIONS, parseDeck, type DeckSection } from '../../lib/pokemon/deck'
-import { drawDeck, type DeckImageSection } from '../../lib/pokemon/deckImage'
-import { load, loadFonts, loadIcons, type Icon } from '../../lib/pokemon/runImage'
+import { DECK_SECTIONS, basicEnergyImage, parseDeck } from '../../lib/pokemon/deck'
+import { drawDeck, type DeckImageCard } from '../../lib/pokemon/deckImage'
+import { load, loadFonts, type Icon } from '../../lib/pokemon/runImage'
 import type { TcgDeck, Tournament } from '../../lib/types'
 import { useToast } from '../../state/toast'
 import { image as cardImage, usePrints } from './cards'
 import { META } from './data'
 
-const TITLE: Record<DeckSection, string> = { pokemon: 'Pokémon', trainer: 'Entrenadores', energy: 'Energías' }
-
 /** Export the deck played in a tournament as a PNG, like Limitless: preview, download and share. */
-export function DeckExport({ deck, tournament: t, onClose }: { deck: TcgDeck; tournament: Tournament; onClose: () => void }) {
+export function DeckExport({ deck, onClose }: { deck: TcgDeck; tournament: Tournament; onClose: () => void }) {
   const toast = useToast()
   const [file, setFile] = useState<{ file: File; url: string } | null>(null)
   const [missing, setMissing] = useState(false)
@@ -36,25 +32,24 @@ export function DeckExport({ deck, tournament: t, onClose }: { deck: TcgDeck; to
     void (async () => {
       const urls = new Map<string, string>()
       for (const c of parsed.cards) {
-        const u = c.set ? cardImage(prints.get(printKey(c.set, c.number))?.image, 'low') : null
-        if (u) urls.set(`${c.set}-${c.number}`, u)
+        const u = (c.set ? cardImage(prints.get(printKey(c.set, c.number))?.image, 'high') : null) ?? basicEnergyImage(c.name)
+        if (u) urls.set(`${c.set}-${c.number}-${c.name}`, u)
       }
       const cardImgs = new Map<string, Icon>(await Promise.all([...urls].map(async ([k, u]): Promise<[string, Icon]> => [k, await load(u).catch(() => null)])))
-      const [icons] = await Promise.all([loadIcons(deck.icons.slice(0, 2)), loadFonts()])
+      await loadFonts()
       let lost = 0
-      const sections: DeckImageSection[] = DECK_SECTIONS.map((s) => ({
-        title: TITLE[s],
-        total: parsed.counts[s],
-        cards: parsed.cards
+      // Pokémon, trainers and energy one after the other, in the order of the list.
+      const cards: DeckImageCard[] = DECK_SECTIONS.flatMap((s) =>
+        parsed.cards
           .filter((c) => c.section === s)
           .map((c) => {
-            const img = cardImgs.get(`${c.set}-${c.number}`) ?? null
+            const img = cardImgs.get(`${c.set}-${c.number}-${c.name}`) ?? null
             if (!img) lost++
             return { name: c.name, count: c.count, img }
           }),
-      })).filter((s) => s.cards.length)
+      )
       const canvas = document.createElement('canvas')
-      drawDeck(canvas, { name: deck.name, subtitle: `${t.name} · ${fmtDate(fromDateKey(t.date), { day: 'numeric', month: 'long', year: 'numeric' })}`, icons: deck.icons }, sections, icons)
+      drawDeck(canvas, cards)
       const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/png'))
       if (!live) return
       if (!blob) throw new Error('canvas')
