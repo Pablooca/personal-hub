@@ -25,12 +25,14 @@ test('roadmap: C refreshers first, then one portfolio project per language and l
 for (const p of ROADMAP) {
   test(`roadmap ${p.id}: complete and within the limits of the database`, () => {
     assert.ok(p.patterns.length >= 2 && p.done.length >= 4)
+    assert.ok(p.approach.length >= 5 && p.glossary.length >= 6, 'the guide for a junior is too short')
+    for (const text of [...p.approach, ...p.glossary.flat()]) assert.ok(!/`|\*\*/.test(text) && text.trim() === text && text.length > 0, `${p.id}: ${text}`)
     for (const phase of PHASES) assert.ok(p.tasks[phase].length >= 3, `${phase}: too few tasks`)
     for (const line of p.cv ?? []) assert.match(line, /\[.+\]|\d/, 'a line of the CV without a result')
     const row = projectRow(p)
     assert.ok(row.title.length <= 200)
     assert.equal(row.status, 'backlog')
-    for (const text of [p.language, p.level, p.domain, p.template ?? 'git init', p.data, ...(p.cv ?? []), '## Arquitectura', '## Patrones', '## Criterios de aceptación', '- [ ] ']) assert.ok(row.notes.includes(text), `missing ${text}`)
+    for (const text of [p.language, p.level, p.domain, p.template ?? 'git init', p.data, ...(p.cv ?? []), '## Arquitectura', '## Glosario', '## Cómo abordarlo, paso a paso', '## Patrones', '## Criterios de aceptación', '- [ ] ']) assert.ok(row.notes.includes(text), `missing ${text}`)
     const tasks = projectTasks(p, 'x')
     assert.equal(new Set(tasks.map((t) => t.title)).size, tasks.length, 'repeated task')
     for (const t of tasks) assert.ok(t.title.length <= 300 && t.project_id === 'x' && !t.is_done)
@@ -57,9 +59,14 @@ for (const p of ROADMAP) {
     for (const t of specs) {
       assert.ok(t.why.length > 80 && t.design.length >= 3 && t.check.length >= 2, t.id)
       assert.ok(t.gotchas.length >= 2 && t.gotchas.length <= 4, `${t.id}: ${t.gotchas.length} gotchas`)
-      for (const text of [t.title, t.why, ...t.design, ...t.gotchas, ...t.check]) assert.ok(!/`|\*\*/.test(text) && text.trim() === text, `${t.id}: ${text}`)
+      assert.ok(t.concepts.length >= 2 && t.steps.length >= 5 && t.stuck.length >= 2, `${t.id}: not enough guidance`)
+      const texts = [t.title, t.why, ...t.design, ...t.concepts.flat(), ...t.steps, ...t.gotchas, ...t.check, ...t.stuck]
+      // Tickets are plain text: C pointers (char **p) are allowed, Markdown code marks are not.
+      for (const text of texts) assert.ok(!/`/.test(text) && text.trim() === text && text.length > 0, `${t.id}: ${text}`)
+      // The step number is added when the ticket is written.
+      for (const s of t.steps) assert.ok(!/^\d+[.)] /.test(s), `${t.id}: numbered step ${s}`)
     }
-    for (const t of created(p)) assert.ok(t.description.length <= 4000, `${t.title}: ${t.description.length}`)
+    for (const t of created(p)) assert.ok(t.description.length <= 12000, `${t.title}: ${t.description.length}`)
   })
 
   test(`sync ${p.id}: nothing to do right after creating it`, () => {

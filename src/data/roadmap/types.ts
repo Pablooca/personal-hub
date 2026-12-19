@@ -30,8 +30,14 @@ export interface TaskSpec {
   title: string
   why: string
   design: string[]
+  /** Terms and ideas needed for the task, explained for a junior: term → plain explanation. */
+  concepts: [term: string, meaning: string][]
+  /** Numbered walk-through: files, commands, signatures and short snippets, in the order to do them. */
+  steps: string[]
   gotchas: string[]
   check: string[]
+  /** Hints for when it doesn't work: symptom → what to look at. */
+  stuck: string[]
 }
 
 /** A practice project, ready to be created in "Proyectos" with its tasks. */
@@ -54,6 +60,10 @@ export interface RoadmapProject {
   /** What it proves to a recruiter or a Tech Lead of a data team. */
   value: string
   architecture: string
+  /** The whole project explained for a junior: what to install, in which order to work, and what each phase leaves done. */
+  approach: string[]
+  /** Domain and technical words used in the tickets: term → plain explanation. */
+  glossary: [term: string, meaning: string][]
   /** Pattern → where it is applied. */
   patterns: [pattern: string, use: string][]
   /** Sections of the hub to use: sheet id and section title. */

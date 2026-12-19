@@ -15,8 +15,11 @@ const ticketText = (t: TaskSpec) =>
   [
     `CONTEXTO\n${t.why}`,
     `QUÉ HAY QUE CONSTRUIR\n${list(t.design)}`,
+    `ANTES DE EMPEZAR: LO QUE NECESITAS SABER\n${list(t.concepts.map(([term, meaning]) => `${term}: ${meaning}`))}`,
+    `PASO A PASO\n${t.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
     `OJO CON ESTOS CASOS\n${list(t.gotchas)}`,
     `CÓMO PROBAR QUE ESTÁ BIEN\n${list(t.check)}`,
+    `SI TE ATASCAS\n${list(t.stuck)}`,
   ].join('\n\n')
 
 /**
