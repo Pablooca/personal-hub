@@ -1,5 +1,7 @@
 export const LEVELS = ['Básico', 'Intermedio', 'Avanzado'] as const
 export type Level = (typeof LEVELS)[number]
+/** Refresher projects, university level, done before the portfolio ones. */
+export const REVIEW_LEVEL = 'Repaso'
 
 /** In order of priority. */
 export const DOMAINS = ['Baloncesto', 'Fútbol', 'Motorsport'] as const
@@ -38,10 +40,11 @@ export interface RoadmapProject {
   id: string
   title: string
   language: 'Python' | 'Java' | 'C'
-  level: Level
+  level: Level | typeof REVIEW_LEVEL
   domain: Domain
   stack: string[]
-  template: Template
+  /** Refresher projects start from an empty repository. */
+  template?: Template
   /** How to adapt the template, when it doesn't fit as it is. */
   templateNote?: string
   /** Where the data comes from and under which terms. */
@@ -59,7 +62,8 @@ export interface RoadmapProject {
   /** Definition of Done. */
   done: string[]
   /** Three lines for the CV (action, technology, result). The figures in brackets are for the user to measure. */
-  cv: [string, string, string]
+  /** Refresher projects are not for the CV. */
+  cv?: [string, string, string]
   /** `textHash` of every earlier description and notes, so they can be updated without stepping on the user's edits. */
   previous?: string[]
 }

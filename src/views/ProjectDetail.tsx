@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, CalendarRange, ExternalLink, Loader2, Maximize2, Plus, Trash2, Wand2, X } from 'lucide-react'
+import { ArrowLeft, CalendarRange, Check as CheckIcon, ExternalLink, Loader2, Maximize2, Pencil, Plus, Trash2, Wand2, X } from 'lucide-react'
 import { Badge, Button, Card, Check, Field, ProgressBar, cx } from '../components/ui'
 import { daysUntil, fromDateKey, startOfDay } from '../lib/dates'
 import { fmtDate, uid } from '../lib/format'
@@ -34,6 +34,16 @@ function StatusSelect({ value, onChange }: { value: TaskStatus; onChange: (v: Ta
         </option>
       ))}
     </select>
+  )
+}
+
+/** Edit / done button of a long text, so that it isn't changed by a stray tap. */
+function EditToggle({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
+  return (
+    <Button size="sm" variant={on ? undefined : 'ghost'} onClick={() => onChange(!on)} aria-pressed={on} aria-label={on ? `Terminar de editar ${label}` : `Editar ${label}`}>
+      {on ? <CheckIcon className="size-3.5" /> : <Pencil className="size-3.5" />}
+      {on ? 'Listo' : 'Editar'}
+    </Button>
   )
 }
 
@@ -84,6 +94,8 @@ export function ProjectDetail({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [detailTask, setDetailTask] = useState<ProjectTask | null>(null)
   const [saving, setSaving] = useState(false)
+  // Description and notes are read-only until "Editar" is pressed (a new project starts open).
+  const [editing, setEditing] = useState({ description: isNew, notes: isNew })
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
 
@@ -128,6 +140,7 @@ export function ProjectDetail({
     } else {
       await update('projects', project.id, payload)
       setSaving(false)
+      setEditing({ description: false, notes: false })
       toast('success', 'Proyecto guardado')
     }
   }
@@ -221,10 +234,11 @@ export function ProjectDetail({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* ------------------------------------------------- main column */}
         <div className="space-y-4">
-          <Card title="Descripción">
+          <Card title="Descripción" action={<EditToggle on={editing.description} label="la descripción" onChange={(on) => setEditing((e) => ({ ...e, description: on }))} />}>
             <textarea
-              className="field min-h-28 text-sm leading-relaxed"
+              className={cx('field min-h-28 text-sm leading-relaxed', !editing.description && 'cursor-default bg-surface-2/50 focus:ring-0')}
               rows={5}
+              readOnly={!editing.description}
               value={form.description}
               onChange={(e) => set('description', e.target.value)}
               placeholder="¿De qué trata el proyecto? Objetivo, alcance, resultado esperado…"
@@ -331,10 +345,11 @@ export function ProjectDetail({
             {isNew && draftTasks.length > 0 && <p className="mt-2 font-mono text-[10px] text-faint">Las subtareas se guardan al crear el proyecto.</p>}
           </Card>
 
-          <Card title="Notas técnicas">
+          <Card title="Notas técnicas" action={<EditToggle on={editing.notes} label="las notas" onChange={(on) => setEditing((e) => ({ ...e, notes: on }))} />}>
             <textarea
-              className="field num min-h-40 text-xs leading-relaxed"
+              className={cx('field num min-h-40 text-xs leading-relaxed', !editing.notes && 'cursor-default bg-surface-2/50 focus:ring-0')}
               rows={8}
+              readOnly={!editing.notes}
               value={form.notes}
               onChange={(e) => set('notes', e.target.value)}
               placeholder="Decisiones de arquitectura, pendientes, enlaces… (admite Markdown)"

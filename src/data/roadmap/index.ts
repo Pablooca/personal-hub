@@ -3,13 +3,17 @@ import type { NewRow } from '../../lib/types.ts'
 import { C_PROJECTS } from './c.ts'
 import { JAVA_PROJECTS } from './java.ts'
 import { PYTHON_PROJECTS } from './python.ts'
+import { REVIEW_PROJECTS } from './review.ts'
 import { plain, ticket } from './sync.ts'
-import { PHASES, type RoadmapProject } from './types.ts'
+import { PHASES, REVIEW_LEVEL, type RoadmapProject } from './types.ts'
 
-export { DOMAINS, LEVELS, PHASES, PHASE_LABELS, type RoadmapProject } from './types.ts'
+export { DOMAINS, LEVELS, PHASES, PHASE_LABELS, REVIEW_LEVEL, type RoadmapProject } from './types.ts'
 
 /** Nine portfolio projects on sports data: three levels in each of the three languages. */
-export const ROADMAP: RoadmapProject[] = [...PYTHON_PROJECTS, ...JAVA_PROJECTS, ...C_PROJECTS]
+export const PORTFOLIO: RoadmapProject[] = [...PYTHON_PROJECTS, ...JAVA_PROJECTS, ...C_PROJECTS]
+/** University-level refreshers of C, to do before the portfolio, and then the portfolio. */
+export { REVIEW_PROJECTS }
+export const ROADMAP: RoadmapProject[] = [...REVIEW_PROJECTS, ...PORTFOLIO]
 
 /** Full titles of the sheets the projects point to. Kept here so this doesn't load their content. */
 export const SHEET_TITLES: Record<string, string> = {
@@ -42,11 +46,9 @@ export function projectNotes(p: RoadmapProject): string {
     `Nivel: ${p.level}`,
     `Dominio: ${p.domain}`,
     `Stack: ${p.stack.join(', ')}`,
-    `Plantilla: ${p.template}`,
-    '',
-    '## Empezar',
-    `gh repo create ${p.id} --private --clone --template Pablooca/${p.template}`,
-    ...(p.templateNote ? ['', p.templateNote] : []),
+    ...(p.template
+      ? [`Plantilla: ${p.template}`, '', '## Empezar', `gh repo create ${p.id} --private --clone --template Pablooca/${p.template}`, ...(p.templateNote ? ['', p.templateNote] : [])]
+      : ['', '## Empezar', `mkdir ${p.id} && cd ${p.id} && git init`, `gh repo create ${p.id} --private --source .`, ...(p.templateNote ? ['', p.templateNote] : [])]),
     '',
     '## Datos',
     p.data,
@@ -62,16 +64,20 @@ export function projectNotes(p: RoadmapProject): string {
     '',
     '## Criterios de aceptación',
     ...p.done.map((d) => `- [ ] ${d}`),
-    '- [ ] Checklist «Presentación de repositorios > Listo para el CV y la web» completa',
-    '',
-    '## Para el CV (cambia los corchetes por tus medidas)',
-    ...p.cv.map((line) => `- ${line}`),
-    '',
-    '## Tarjeta para la web',
-    `- Título: ${p.title}`,
-    `- Resumen: ${p.summary}`,
-    `- Stack: ${p.stack.join(', ')}`,
-    '- Enlaces: repositorio y demo',
+    ...(p.cv
+      ? [
+          '- [ ] Checklist «Presentación de repositorios > Listo para el CV y la web» completa',
+          '',
+          '## Para el CV (cambia los corchetes por tus medidas)',
+          ...p.cv.map((line) => `- ${line}`),
+          '',
+          '## Tarjeta para la web',
+          `- Título: ${p.title}`,
+          `- Resumen: ${p.summary}`,
+          `- Stack: ${p.stack.join(', ')}`,
+          '- Enlaces: repositorio y demo',
+        ]
+      : []),
   ].join('\n')
 }
 
@@ -81,7 +87,8 @@ export function projectRow(p: RoadmapProject): NewRow<'projects'> {
     area: 'engineering',
     status: 'backlog',
     progress: 0,
-    priority: 'medium',
+    // Refreshers go first in the backlog.
+    priority: p.level === REVIEW_LEVEL ? 'high' : 'medium',
     description: plain(`${p.domain} · ${p.language} · ${p.level}. ${p.summary}\n\n${p.value}`),
     start_date: null,
     deadline: null,

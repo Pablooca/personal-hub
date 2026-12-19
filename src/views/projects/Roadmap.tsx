@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Check, FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Badge, Button, Modal } from '../../components/ui'
-import { LEVELS, PHASES, PHASE_LABELS, ROADMAP, projectRow, projectTasks, type RoadmapProject } from '../../data/roadmap'
+import { LEVELS, PHASES, PHASE_LABELS, PORTFOLIO, REVIEW_PROJECTS, ROADMAP, projectRow, projectTasks, type RoadmapProject } from '../../data/roadmap'
 import { retiredProjects } from '../../data/roadmap/retired'
 import { planSync } from '../../data/roadmap/sync'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 
-/** Nine portfolio projects on sports data (three levels × Python, Java and C), created here as ordinary projects with their tasks. */
+/** C refreshers and nine portfolio projects on sports data (three levels × Python, Java and C), created here as ordinary projects with their tasks. */
 export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string) => void }) {
   const { data, create, createMany, remove, removeMany, update } = useData()
   const toast = useToast()
@@ -78,9 +78,9 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
   }
 
   return (
-    <Modal open full onClose={onClose} title="Roadmap: 9 proyectos de datos deportivos">
+    <Modal open full onClose={onClose} title="Roadmap: proyectos de datos deportivos">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted">Cada uno se crea en «Pendiente» con su descripción, notas técnicas, criterios de aceptación, texto para el CV y subtareas por fases.</p>
+        <p className="text-sm text-muted">Cada uno se crea en «Pendiente» con su descripción, notas técnicas, criterios de aceptación y subtareas por fases. Los de repaso de C van con prioridad alta para salir antes.</p>
         <div className="flex flex-wrap gap-2">
           {outdated > 0 && (
             <Button disabled={busy} onClick={() => void sync()}>
@@ -89,7 +89,7 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
           )}
           <Button variant="primary" disabled={busy || pending.length === 0} onClick={() => void add(pending)}>
             {pending.length === 0 ? <Check className="size-4" /> : <Plus className="size-4" />}
-            {busy ? 'Guardando…' : pending.length === 0 ? 'Todos añadidos' : pending.length === ROADMAP.length ? 'Añadir los 9' : `Añadir los ${pending.length} que faltan`}
+            {busy ? 'Guardando…' : pending.length === 0 ? 'Todos añadidos' : pending.length === ROADMAP.length ? `Añadir los ${ROADMAP.length}` : `Añadir los ${pending.length} que faltan`}
           </Button>
         </div>
         {(outdated > 0 || sum(({ plan }) => plan.edited) > 0) && (
@@ -112,8 +112,15 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
           )}
         </div>
       )}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {LEVELS.flatMap((level) => ROADMAP.filter((p) => p.level === level)).map((p) => {
+      {[
+        { title: 'Antes: repaso de C (nivel universitario)', text: 'Para recuperar soltura: ficheros y cadenas, memoria dinámica y listas, y árboles, colas y pilas.', list: REVIEW_PROJECTS },
+        { title: 'Portfolio: 9 proyectos', text: 'Tres niveles en Python, Java y C.', list: LEVELS.flatMap((level) => PORTFOLIO.filter((p) => p.level === level)) },
+      ].map((group) => (
+        <section key={group.title} className="mb-5">
+          <h3 className="text-sm font-semibold">{group.title}</h3>
+          <p className="mb-2 text-xs text-muted">{group.text}</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {group.list.map((p) => {
           const project = existing(p)
           return (
             <article key={p.id} className="flex flex-col rounded-xl border border-line bg-surface p-4">
@@ -128,7 +135,7 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
               <dl className="mt-3 space-y-1 text-xs leading-relaxed">
                 <Row label="Stack">{p.stack.join(', ')}</Row>
                 <Row label="Patrones">{p.patterns.map(([name]) => name).join(', ')}</Row>
-                <Row label="Plantilla">{p.template}</Row>
+                <Row label="Plantilla">{p.template ?? 'ninguna: repositorio vacío con Makefile'}</Row>
                 <Row label="Fases">{PHASES.map((f) => `${PHASE_LABELS[f]} ${p.tasks[f].length}`).join(' · ')}</Row>
               </dl>
               <div className="mt-auto pt-3">
@@ -145,7 +152,9 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
             </article>
           )
         })}
-      </div>
+          </div>
+        </section>
+      ))}
     </Modal>
   )
 }

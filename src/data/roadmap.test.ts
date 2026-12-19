@@ -5,16 +5,20 @@ import { parseSheet } from './cheatsheets/parse.ts'
 import type { Project, ProjectTask } from '../lib/types.ts'
 import { retiredProjects } from './roadmap/retired.ts'
 import { isOriginalTicket, planSync, textHash } from './roadmap/sync.ts'
-import { DOMAINS, LEVELS, PHASES, ROADMAP, SHEET_TITLES, projectRow, projectTasks } from './roadmap/index.ts'
+import { DOMAINS, LEVELS, PHASES, PORTFOLIO, REVIEW_LEVEL, REVIEW_PROJECTS, ROADMAP, SHEET_TITLES, projectRow, projectTasks } from './roadmap/index.ts'
 
 const sections = (id: string) => parseSheet(readFileSync(new URL(`./cheatsheets/${id}.md`, import.meta.url), 'utf8')).map((s) => s.title)
 
-test('roadmap: one project per language and level', () => {
-  assert.equal(ROADMAP.length, 9)
-  assert.equal(new Set(ROADMAP.map((p) => p.id)).size, 9)
-  assert.equal(new Set(ROADMAP.map((p) => p.title)).size, 9)
-  for (const language of ['Python', 'Java', 'C']) assert.deepEqual(ROADMAP.filter((p) => p.language === language).map((p) => p.level), [...LEVELS])
-  const count = (d: string) => ROADMAP.filter((p) => p.domain === d).length
+test('roadmap: C refreshers first, then one portfolio project per language and level', () => {
+  assert.equal(PORTFOLIO.length, 9)
+  assert.deepEqual(ROADMAP.slice(0, REVIEW_PROJECTS.length), REVIEW_PROJECTS)
+  assert.ok(REVIEW_PROJECTS.length >= 2 && REVIEW_PROJECTS.every((p) => p.language === 'C' && p.level === REVIEW_LEVEL && !p.cv && !p.template))
+  assert.ok(REVIEW_PROJECTS.every((p) => projectRow(p).priority === 'high') && PORTFOLIO.every((p) => projectRow(p).priority === 'medium'))
+  assert.equal(new Set(ROADMAP.map((p) => p.id)).size, ROADMAP.length)
+  assert.equal(new Set(ROADMAP.map((p) => p.title)).size, ROADMAP.length)
+  for (const language of ['Python', 'Java', 'C']) assert.deepEqual(PORTFOLIO.filter((p) => p.language === language).map((p) => p.level), [...LEVELS])
+  for (const p of PORTFOLIO) assert.ok(p.cv && p.template, p.id)
+  const count = (d: string) => PORTFOLIO.filter((p) => p.domain === d).length
   assert.ok(count(DOMAINS[0]) > count(DOMAINS[1]) && count(DOMAINS[1]) > count(DOMAINS[2]) && count(DOMAINS[2]) > 0, 'priority of the domains')
 })
 
@@ -22,11 +26,11 @@ for (const p of ROADMAP) {
   test(`roadmap ${p.id}: complete and within the limits of the database`, () => {
     assert.ok(p.patterns.length >= 2 && p.done.length >= 4)
     for (const phase of PHASES) assert.ok(p.tasks[phase].length >= 3, `${phase}: too few tasks`)
-    for (const line of p.cv) assert.match(line, /\[.+\]|\d/, 'a line of the CV without a result')
+    for (const line of p.cv ?? []) assert.match(line, /\[.+\]|\d/, 'a line of the CV without a result')
     const row = projectRow(p)
     assert.ok(row.title.length <= 200)
     assert.equal(row.status, 'backlog')
-    for (const text of [p.language, p.level, p.domain, p.template, p.data, ...p.cv, '## Arquitectura', '## Patrones', '## Criterios de aceptación', '- [ ] ']) assert.ok(row.notes.includes(text), `missing ${text}`)
+    for (const text of [p.language, p.level, p.domain, p.template ?? 'git init', p.data, ...(p.cv ?? []), '## Arquitectura', '## Patrones', '## Criterios de aceptación', '- [ ] ']) assert.ok(row.notes.includes(text), `missing ${text}`)
     const tasks = projectTasks(p, 'x')
     assert.equal(new Set(tasks.map((t) => t.title)).size, tasks.length, 'repeated task')
     for (const t of tasks) assert.ok(t.title.length <= 300 && t.project_id === 'x' && !t.is_done)
@@ -41,7 +45,7 @@ for (const p of ROADMAP) {
   })
 }
 
-const boxlab = ROADMAP[0]
+const boxlab = PORTFOLIO[0]
 const withIds = (tasks: object[]) => tasks.map((t, i) => ({ ...t, id: `t${i}` }) as ProjectTask)
 const created = (p = boxlab) => withIds(projectTasks(p, 'x'))
 const row = projectRow(boxlab)
@@ -86,7 +90,7 @@ test('sync: the notes of the project are only replaced if nobody has edited them
 test('retired: only the projects of the first roadmap with nothing of the user can be removed at once', () => {
   const title = 'logscope: analizador de logs en la terminal'
   const mine = { id: 'a', title, status: 'backlog', progress: 0, repo_url: null, pinned_at: null, description: 'mía', notes: 'mías' } as Project
-  assert.deepEqual(retiredProjects([mine, { ...mine, id: 'b', title: ROADMAP[0].title }], []), { untouched: [], started: [mine] })
+  assert.deepEqual(retiredProjects([mine, { ...mine, id: 'b', title: PORTFOLIO[0].title }], []), { untouched: [], started: [mine] })
   const [ticket] = created()
   assert.ok(isOriginalTicket(ticket))
   assert.ok(!isOriginalTicket({ ...ticket, description: `${ticket.description}\nmi nota` }))
