@@ -180,10 +180,15 @@ export function rebalance(all: PlanEntry[], today: string, s: Pick<Settings, 'ma
   const monday = weekStartKey(today)
   const thisWeek = openDays(monday, today, s.study_days)
   const nextWeek = openDays(addDaysKey(monday, 7), addDaysKey(monday, 7), s.study_days)
+  // First passes per day: 1 on weekdays, 2 at the weekend (one topic studied properly is 45–90 min).
+  const isPass = (e: PlanEntry) => e.item?.kind === 'study' && e.title.includes('1ª vuelta')
+  const passLimit = (d: string) => (weekdayIndex(d) >= 5 ? 2 : 1)
+  const passes = new Map<string, number>()
+  for (const e of all) if (!e.done && e.date >= today && isPass(e)) passes.set(e.date, (passes.get(e.date) ?? 0) + 1)
   const moves: BlockMove[] = []
   for (const e of [...late].sort((a, b) => a.date.localeCompare(b.date) || (a.source === 'master' ? -1 : 1))) {
     const max = limit(e)
-    const allowed = (d: string) => !max || d <= max
+    const allowed = (d: string) => (!max || d <= max) && (!isPass(e) || (passes.get(d) ?? 0) < passLimit(d))
     const fit = (days: string[]) => days.filter((d) => allowed(d) && (load.get(d) ?? 0) + e.minutes <= s.max_daily_minutes)
     const here = fit(thisWeek)
     const later = here.length ? [] : fit(nextWeek)
@@ -191,6 +196,7 @@ export function rebalance(all: PlanEntry[], today: string, s: Pick<Settings, 'ma
     const to = pickDay(pool, load, e.minutes, Number.POSITIVE_INFINITY)
     if (!to) continue
     load.set(to, (load.get(to) ?? 0) + e.minutes)
+    if (isPass(e)) passes.set(to, (passes.get(to) ?? 0) + 1)
     moves.push({ entry: e, from: e.date, to })
   }
   return moves

@@ -59,3 +59,11 @@ test('minutes', () => {
   assert.equal(fmtMinutes(90), '1 h 30 min')
   assert.equal(fmtMinutes(120), '2 h')
 })
+
+test('rebalance: late first passes are not piled on one day', () => {
+  const late = Array.from({ length: 4 }, (_, k) => item({ date: '2026-11-30', title: `ML Tema ${k + 1} · 1ª vuelta`, kind: 'study' }))
+  const all = entries(late, [], '2026-11-23', '2026-12-13')
+  const per = new Map<string, number>()
+  for (const m of rebalance(all, '2026-12-01', { ...S, max_daily_minutes: 300 }, () => null)) per.set(m.to, (per.get(m.to) ?? 0) + 1)
+  for (const [d, n] of per) assert.ok(n <= (['2026-12-05', '2026-12-06'].includes(d) ? 2 : 1), `${d}: ${n}`)
+})

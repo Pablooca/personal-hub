@@ -58,6 +58,11 @@ export interface RebuildInput {
   reviews?: number
   /** Days between mocks of a subject, counting back from its exam. */
   mockGap?: number
+  /**
+   * Most first-pass and underlining sessions a day takes, across all subjects. Default: 2 and 3 on
+   * long days (2 h or more), 1 and 2 otherwise. The rest of the day goes to tests and reviews.
+   */
+  limits?: (day: string) => { vuelta: number; sub: number }
 }
 export interface RebuildResult {
   rows: Row[]
@@ -237,10 +242,17 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
       continue
     }
     const usedTopics = new Set<string>()
+    const limit = input.limits?.(day) ?? (input.dayMinutes(day) >= 120 ? { vuelta: 2, sub: 3 } : { vuelta: 1, sub: 2 })
+    const done = { vuelta: 0, sub: 0 }
+    const stepOf = (t: Task) => (t.kind !== 'study' ? null : t.title.includes('1ª vuelta') ? 'vuelta' : t.title.includes(' · subrayado') ? 'sub' : null)
+    const allowed = (t: Task) => {
+      const step = stepOf(t)
+      return !step || done[step] < limit[step]
+    }
     let freshToday = 0
     const dayCap = cap
     for (;;) {
-      const open = tasks.filter((t) => !placed.has(t) && t.earliest <= day && !(t.topic_id && usedTopics.has(t.topic_id) && t.kind !== 'study'))
+      const open = tasks.filter((t) => !placed.has(t) && t.earliest <= day && !(t.topic_id && usedTopics.has(t.topic_id) && t.kind !== 'study') && allowed(t))
       if (!open.length) break
       // Late or due work first (by deadline), then new topics from the most urgent subject.
       const due = open.filter((t) => !t.fresh).sort((a, b) => a.deadline.localeCompare(b.deadline) || a.earliest.localeCompare(b.earliest) || a.order - b.order)
@@ -257,6 +269,8 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
       cap -= minutesOf(pick.kind)
       if (pick.topic_id) usedTopics.add(pick.topic_id)
       if (pick.fresh) freshToday += minutesOf(pick.kind)
+      const step = stepOf(pick)
+      if (step) done[step]++
       add(pick, day)
     }
   }

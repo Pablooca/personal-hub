@@ -45,3 +45,12 @@ test('rebuild: studied topics only get their pending review; too much work is fl
   const big = rebuildPlan({ planId: 'p', start: '2026-12-19', last: '2026-12-21', subjects: [subject('a', null, 10)], dayMinutes: () => 45, daysOff: new Map() })
   assert.ok(big.overflow > 0)
 })
+
+test('rebuild: never more than 2 first passes on a long day, nor 1 on a short one', () => {
+  const many = { id: 'm', label: 'ML', exam: '2027-02-01', tests: [], carry: [], topics: Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, name: `Tema ${i + 1}`, pages: 10, highlighted: true, studied: false, reviews: 0, last_studied: null, final_pass: false })) }
+  const long = (d: string) => (d <= '2027-01-06' ? 150 : 90)
+  const r = rebuildPlan({ planId: 'p', start: '2026-12-19', last: '2027-01-31', subjects: [many], dayMinutes: long, daysOff: new Map() })
+  const per = new Map<string, number>()
+  for (const x of r.rows) if (x.kind === 'study' && x.title.includes('1ª vuelta')) per.set(x.date, (per.get(x.date) ?? 0) + 1)
+  for (const [d, n] of per) assert.ok(n <= (long(d) >= 120 ? 2 : 1), `${d}: ${n}`)
+})

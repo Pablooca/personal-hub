@@ -4,7 +4,7 @@ import { Button, Field, Modal, cx } from '../../components/ui'
 import { loadJsPdf, readPdfStart } from '../../lib/cdn'
 import { toDateKey } from '../../lib/dates'
 import { downloadText } from '../../lib/download'
-import { WEIGHT, overdue, parseSyllabusIndex, replan, scheduleModule, splitByPages, type DayInfo, type Move, type SyllabusTopic } from '../../lib/planner'
+import { WEIGHT, isFirstPass, isUnderlining, overdue, parseSyllabusIndex, replan, scheduleModule, splitByPages, type DayInfo, type Move, type SyllabusTopic } from '../../lib/planner'
 import { addDaysKey, fmtDay } from '../../lib/studyPlan'
 import type { Dataset, StudyPlan, StudyPlanItem, StudyProgram, StudySubject } from '../../lib/types'
 import { useData } from '../../state/data'
@@ -242,24 +242,48 @@ export function useModulePlanner(plan: StudyPlan) {
   const { data, createMany, update, removeMany } = useData()
   const today = toDateKey(new Date())
   const items = data.study_plan_items.filter((i) => i.plan_id === plan.id)
-  /** Pending tasks of the subject generated from its syllabus (or generic), from today on. */
-  const generated = (subjectId: string) => items.filter((i) => i.subject_id === subjectId && !i.is_done && i.date >= today && (i.origin === 'placeholder' || i.origin === 'module'))
-  /** A step already done (in Temas, or its task ticked off) is not planned again. */
-  const doneStep = (topicId: string, ending: string) => items.some((i) => i.topic_id === topicId && i.is_done && i.title.endsWith(ending))
+  /** First pass ticked off: the whole of it, or the last part of a long topic. */
+  const passDone = (topicId: string) => items.some((i) => i.topic_id === topicId && i.is_done && isFirstPass(i) && (!/\(parte \d+\/\d+\)/.test(i.title) || /\(parte (\d+)\/\1\)/.test(i.title)))
   const topicsOf = (subjectId: string): ModuleTopic[] =>
     data.study_topics
       .filter((t) => t.subject_id === subjectId)
       .sort((a, b) => a.position - b.position)
       .map((t) => ({ id: t.id, label: t.name.replace(' · ', ' ').slice(0, 80), code: t.name.split(' · ')[0], pages: t.pages, highlighted: t.highlighted, studied: t.studied }))
+  /** A step already done (in Temas, or its task ticked off) is not planned again. */
   const withDone = (topics: ModuleTopic[]) =>
-    topics.map((t) => ({ ...t, highlighted: t.highlighted || doneStep(t.id, ' · 1ª vuelta') || items.some((i) => i.topic_id === t.id && i.is_done && i.title.includes(' · subrayado')), studied: t.studied || doneStep(t.id, ' · 1ª vuelta') }))
+    topics.map((t) => ({ ...t, highlighted: t.highlighted || passDone(t.id) || items.some((i) => i.topic_id === t.id && i.is_done && isUnderlining(i)), studied: t.studied || passDone(t.id) }))
+  /**
+   * Pending tasks of the subject made from its syllabus, whoever made them (the app, or the script
+   * that rebuilds the plan): those of topics not yet studied, overdue ones too, and the milestone.
+   * Reviews of studied topics, final-phase tasks, rest days and tasks by hand stay.
+   */
+  const generated = (subjectId: string) => {
+    const studied = new Set(withDone(topicsOf(subjectId)).filter((t) => t.studied).map((t) => t.id))
+    return items.filter(
+      (i) =>
+        i.subject_id === subjectId &&
+        !i.is_done &&
+        ((i.origin === 'placeholder' && i.date >= today) ||
+          ((i.origin === 'module' || i.origin === 'rebuild') && ((i.topic_id !== null && !studied.has(i.topic_id)) || (i.kind === 'milestone' && i.title.includes('1ª vuelta completa'))))),
+    )
+  }
+  /** First passes and underlinings already on each day, outside `drop`. */
+  const takenWithout = (drop: Set<string>) => {
+    const taken = { sub: new Map<string, number>(), vuelta: new Map<string, number>() }
+    for (const i of items) {
+      if (drop.has(i.id) || i.is_done || i.date < today) continue
+      if (isFirstPass(i)) taken.vuelta.set(i.date, (taken.vuelta.get(i.date) ?? 0) + 1)
+      else if (isUnderlining(i)) taken.sub.set(i.date, (taken.sub.get(i.date) ?? 0) + 1)
+    }
+    return taken
+  }
 
   /** The new tasks of a subject, adding their load to `load`. */
-  function build(subject: StudySubject, topics: ModuleTopic[], load: Map<string, number>) {
+  function build(subject: StudySubject, topics: ModuleTopic[], load: Map<string, number>, taken: ReturnType<typeof takenWithout>) {
     const key = fold(subject.name).slice(0, 24)
     const classes = data.events.filter((e) => e.category === 'master' && !e.all_day && fold(e.title).includes(key)).map((e) => localDay(e.start_at))
     const rows = scheduleModule({
-      planId: plan.id, subjectId: subject.id, label: subject.code || subject.name, classes, today, last: lastDay(plan), load, info: dayInfo(data),
+      planId: plan.id, subjectId: subject.id, label: subject.code || subject.name, classes, today, last: lastDay(plan), load, taken, info: dayInfo(data),
       topics: withDone(topics).map((t) => ({ id: t.id, name: t.label, pages: t.pages, highlighted: t.highlighted, studied: t.studied, tests: data.study_tests.filter((x) => x.topic_id === t.id).map((x) => ({ id: x.id, name: x.name, level: x.level })) })),
     })
     for (const r of rows) load.set(r.date, (load.get(r.date) ?? 0) + WEIGHT[r.kind])
@@ -276,7 +300,9 @@ export function useModulePlanner(plan: StudyPlan) {
     const marked = subjects.filter((s) => s.on_paper)
     const dropIds = new Set(marked.flatMap((s) => generated(s.id).map((i) => i.id)))
     const load = loadWithout(dropIds)
-    const rows = marked.flatMap((s) => build(s, topicsOf(s.id), load))
+    // Shared by every subject: the daily limit of first passes is for the whole day.
+    const taken = takenWithout(dropIds)
+    const rows = marked.flatMap((s) => build(s, topicsOf(s.id), load, taken))
     if (dropIds.size) await removeMany('study_plan_items', [...dropIds], { silent: true })
     if (rows.length) await createMany('study_plan_items', rows)
     return rows.length
@@ -285,7 +311,7 @@ export function useModulePlanner(plan: StudyPlan) {
   async function schedule(subject: StudySubject, topics: ModuleTopic[] = topicsOf(subject.id)): Promise<number> {
     const drop = generated(subject.id)
     const dropIds = new Set(drop.map((i) => i.id))
-    const rows = build(subject, topics, loadWithout(dropIds))
+    const rows = build(subject, topics, loadWithout(dropIds), takenWithout(dropIds))
     if (drop.length) await removeMany('study_plan_items', [...dropIds], { silent: true })
     if (rows.length) await createMany('study_plan_items', rows)
     // Intensive days of the last phase now name their topics.
@@ -301,7 +327,7 @@ export function useModulePlanner(plan: StudyPlan) {
 
   /** Takes out the pending tasks made from its syllabus; what is done stays. */
   async function unschedule(subject: StudySubject): Promise<number> {
-    const drop = items.filter((i) => i.subject_id === subject.id && !i.is_done && i.date >= today && i.origin === 'module')
+    const drop = generated(subject.id).filter((i) => i.origin !== 'placeholder')
     if (drop.length) await removeMany('study_plan_items', drop.map((i) => i.id), { silent: true })
     return drop.length
   }
@@ -309,7 +335,7 @@ export function useModulePlanner(plan: StudyPlan) {
   /** Subjects not on paper that still have tasks from their syllabus in the plan. */
   const strays = (subjects: StudySubject[]) =>
     subjects.flatMap((s) => {
-      const n = items.filter((i) => i.subject_id === s.id && !i.is_done && i.date >= today && i.origin === 'module').length
+      const n = s.on_paper ? 0 : generated(s.id).filter((i) => i.origin !== 'placeholder').length
       return !s.on_paper && n ? [{ subject: s, tasks: n }] : []
     })
 

@@ -90,8 +90,10 @@ for (const t of topics) {
 }
 const inPlan = new Set(planItems.map((i) => i.subject_id).filter(Boolean))
 const MOVABLE = new Set(['study', 'test', 'review', 'mock'])
+// Only the subjects whose notes are marked as printed («Apuntes en papel»): the others wait.
+const onPaper = (s: Any) => s.on_paper === true
 const input: RebuildSubject[] = subjects
-  .filter((s) => s.program_id === plan.program_id && (inPlan.has(s.id) || (s.status === 'in_progress' && topics.some((t) => t.subject_id === s.id))))
+  .filter((s) => s.program_id === plan.program_id && onPaper(s) && (inPlan.has(s.id) || (s.status === 'in_progress' && topics.some((t) => t.subject_id === s.id))))
   .map((s) => {
     const own = topics.filter((t) => t.subject_id === s.id).sort((a, b) => a.position - b.position)
     const exams = assessments.filter((a) => a.subject_id === s.id && a.kind === 'exam' && a.due_at && !a.is_done).map((a) => local(a.due_at)).filter((d) => d > START).sort()
@@ -104,7 +106,9 @@ const input: RebuildSubject[] = subjects
 
 const r = rebuildPlan({ planId: plan.id, start: START, last, subjects: input, dayMinutes, daysOff, finalDays: Number(arg('final-days', '14')), reviews: Number(arg('reviews', '1')), mockGap: Number(arg('mock-gap', '5')) })
 const goals = weeklyGoals(plan.id, r.rows, START, last, new Map(input.map((s) => [s.id, s.label])))
-const pending = planItems.filter((i) => !i.is_done)
+// Pending tasks of subjects left out (not on paper) are kept as they are.
+const rebuilt = new Set(input.map((s) => s.id))
+const pending = planItems.filter((i) => !i.is_done && (i.subject_id === null || rebuilt.has(i.subject_id)))
 
 console.log(`Plan «${plan.name}»: ${START} → ${last} (examen ${plan.exam_date ?? '—'}) · vacaciones hasta ${HOLIDAY_END}`)
 console.log(`Minutos/día: vacaciones ${HOLIDAY_MIN}, entre semana sin clase ${COURSE_MIN}, fin de semana ${WEEKEND_MIN}, con clase ${CLASS_MIN} · días de estudio ${studyDays.join(',')}`)

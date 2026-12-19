@@ -65,7 +65,7 @@ export function replan(items: StudyPlanItem[], today: string, last: string, info
   const isBuffer = (d: string) => (byDay.get(d) ?? []).some((i) => i.kind === 'buffer')
   const floor = new Map<string, string>() // topic → earliest day for its next task
   // First passes per day stay under the daily limit here too.
-  const isVuelta = (i: StudyPlanItem) => i.kind === 'study' && i.title.endsWith('1ª vuelta')
+  const isVuelta = isFirstPass
   const vueltas = new Map<string, number>()
   for (const i of items) if (isVuelta(i) && !i.is_done && i.date >= today) vueltas.set(i.date, (vueltas.get(i.date) ?? 0) + 1)
 
@@ -141,10 +141,16 @@ export interface ModuleInput {
   last: string
   /** Load already planned per day (other subjects). */
   load: Map<string, number>
+  /** First passes and underlinings already on each day (other subjects, other tasks): counted against the limits and updated. */
+  taken?: { sub: Map<string, number>; vuelta: Map<string, number> }
   info: DayInfo
 }
 
 type Row = NewRow<'study_plan_items'>
+
+/** A first-pass session (also each part of a long topic), not the final pass. */
+export const isFirstPass = (i: Pick<StudyPlanItem, 'kind' | 'title'>) => i.kind === 'study' && i.title.includes('1ª vuelta')
+export const isUnderlining = (i: Pick<StudyPlanItem, 'kind' | 'title'>) => i.kind === 'study' && i.title.includes(' · subrayado')
 
 /** Most first passes (and underlinings) a day takes: one topic studied properly is 45–90 min. */
 export function dailyLimits(day: string, info: DayInfo): { vuelta: number; sub: number } {
@@ -166,7 +172,7 @@ export function dailyLimits(day: string, info: DayInfo): { vuelta: number; sub: 
 export function scheduleModule(m: ModuleInput): Row[] {
   const out: Row[] = []
   const load = new Map(m.load)
-  const count = { sub: new Map<string, number>(), vuelta: new Map<string, number>() }
+  const count = m.taken ?? { sub: new Map<string, number>(), vuelta: new Map<string, number>() }
   const free = (d: string) => !m.info.classDays.has(d)
   const add = (date: string, kind: PlanItemKind, title: string, extra: Partial<Row> = {}) => {
     out.push({ plan_id: m.planId, subject_id: m.subjectId, topic_id: null, test_id: null, kind, date, end_date: null, title, notes: '', is_done: false, origin: 'module', ...extra })
