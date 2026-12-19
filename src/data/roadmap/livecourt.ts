@@ -19,7 +19,7 @@ export const LIVECOURT_TASKS: RoadmapProject['tasks'] = {
         ['Microservicio', 'Un programa pequeño que se despliega solo, con su propia base de datos, y habla con los demás por mensajes o HTTP. La ventaja es que falla y escala por separado; el coste, más piezas que vigilar.'],
       ],
       steps: [
-        'Comprueba java -version (25), docker info y gh auth status. Crea el repositorio vacío: gh repo create livecourt --private --clone && cd livecourt.',
+        'Comprueba java -version (25), docker info y gh auth status. Crea el repositorio vacío: gh repo create livecourt --public --clone && cd livecourt.',
         'Clona la plantilla aparte (gh repo clone Pablooca/template-java-microservice /tmp/plantilla) y copia su contenido tres veces, a las carpetas replay, scoring y live-api. Ejecuta scripts/rename.sh en cada una con su paquete (por ejemplo com.tunombre.livecourt.scoring).',
         'Crea el pom.xml raíz con packaging pom, la lista modules (contracts, replay, scoring, live-api) y mueve a él el parent de Spring Boot, las propiedades de versión y el pluginManagement. Copia el wrapper (mvnw, .mvn) a la raíz y bórralo de los módulos.',
         'En cada pom de módulo pon como parent el pom raíz y quita las versiones que ya fija el padre.',
@@ -190,7 +190,7 @@ export const LIVECOURT_TASKS: RoadmapProject['tasks'] = {
         ['Hilos virtuales', 'Hilos muy ligeros (Java 21 en adelante). Executors.newVirtualThreadPerTaskExecutor() crea uno por tarea; mil partidos esperando con Thread.sleep apenas gastan memoria.'],
       ],
       steps: [
-        'Descarga el play-by-play de una temporada de la NBA de SportsDataverse (busca en su documentación los ficheros de play-by-play de hoopR; las rutas cambian) y apunta en docs/datos.md la URL exacta, la licencia CC BY 4.0 y las columnas que usarás. Guárdalo en data/raw, fuera de git.',
+        'Descarga el play-by-play de la NBA 2024-25 en data/raw, fuera de git: curl -L -o data/raw/play_by_play_2025.parquet https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_pbp/play_by_play_2025.parquet (está en las notas, «Descargar los datos»). Apunta en docs/datos.md la URL, la licencia CC BY 4.0 y las columnas que usarás.',
         'Lee un partido con jq o un script y comprueba lo que dice el diseño: unos 490 eventos, action_number repetido y order_index como orden real. Anota cómo vienen las canastas, los tiros libres y los rebotes de equipo.',
         'En replay, dominio: record ReplayEvent(String gameId, long sequence, Instant occurredAt, ... ) y una función que convierta cada fila en un mensaje de contracts, con sequence igual a la posición según order_index.',
         'Calcula un tiempo propio para las esperas: el segundo transcurrido desde el inicio del partido sumando periodos (12 minutos menos el reloj, más 12 por cada cuarto anterior, 5 en prórrogas). Usa un Clock y una interfaz Sleeper inyectados.',

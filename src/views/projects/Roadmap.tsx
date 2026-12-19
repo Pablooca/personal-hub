@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Check, FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { Badge, Button, Modal } from '../../components/ui'
+import { Badge, Button, Modal, cx } from '../../components/ui'
 import { LEVELS, PHASES, PHASE_LABELS, PORTFOLIO, REVIEW_PROJECTS, ROADMAP, projectRow, projectTasks, type RoadmapProject } from '../../data/roadmap'
 import { retiredProjects } from '../../data/roadmap/retired'
 import { planSync } from '../../data/roadmap/sync'
@@ -114,7 +114,7 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
       )}
       {[
         { title: 'Antes: repaso de C (nivel universitario)', text: 'Para recuperar soltura: ficheros y cadenas, memoria dinámica y listas, y árboles, colas y pilas.', list: REVIEW_PROJECTS },
-        { title: 'Portfolio: 9 proyectos', text: 'Tres niveles en Python, Java y C.', list: LEVELS.flatMap((level) => PORTFOLIO.filter((p) => p.level === level)) },
+        { title: 'Portfolio: 9 proyectos', text: 'Tres niveles en Python, Java y C. Todos en repositorios públicos; los marcados con ★ van también en tu web y en el CV.', list: LEVELS.flatMap((level) => PORTFOLIO.filter((p) => p.level === level)) },
       ].map((group) => (
         <section key={group.title} className="mb-5">
           <h3 className="text-sm font-semibold">{group.title}</h3>
@@ -123,7 +123,7 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
         {group.list.map((p) => {
           const project = existing(p)
           return (
-            <article key={p.id} className="flex flex-col rounded-xl border border-line bg-surface p-4">
+            <article key={p.id} className={cx('flex flex-col rounded-xl border bg-surface p-4', p.showcase ? 'border-accent/50' : 'border-line')}>
               <div className="flex items-center gap-1.5">
                 <Badge className="border-line text-muted">{p.domain}</Badge>
                 <Badge className="border-line text-muted">{p.language}</Badge>
@@ -135,6 +135,9 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
               <dl className="mt-3 space-y-1 text-xs leading-relaxed">
                 <Row label="Stack">{p.stack.join(', ')}</Row>
                 <Row label="Patrones">{p.patterns.map(([name]) => name).join(', ')}</Row>
+                <Row label="Destino">
+                  {p.showcase ? '★ GitHub público, web y CV' : 'GitHub público (no va en la web ni en el CV)'}
+                </Row>
                 <Row label="Plantilla">{p.template ?? 'ninguna: repositorio vacío con Makefile'}</Row>
                 <Row label="Fases">{PHASES.map((f) => `${PHASE_LABELS[f]} ${p.tasks[f].length}`).join(' · ')}</Row>
               </dl>

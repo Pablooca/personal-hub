@@ -20,7 +20,7 @@ export const COURTFLOW_TASKS: RoadmapProject['tasks'] = {
         ['.env y .env.example', '.env guarda contraseñas y URLs de tu equipo y nunca se sube (está en .gitignore). .env.example es la misma lista con valores de ejemplo, sí se sube, y sirve para que otro sepa qué variables necesita.'],
       ],
       steps: [
-        'Crea el repositorio: gh repo create courtflow --private --clone --template Pablooca/template-data-fullstack y entra con cd courtflow.',
+        'Crea el repositorio: gh repo create courtflow --public --clone --template Pablooca/template-data-fullstack y entra con cd courtflow.',
         'Lee el README de la plantilla y ejecuta make help para ver qué órdenes trae. Apunta cuáles vas a mantener (up, down, check, test).',
         'Abre el pyproject.toml raíz y comprueba la sección [tool.uv.workspace]. Asegúrate de que members incluye apps/api, packages/core y pipelines.',
         'Añade dependencias a cada paquete: uv add --package pipelines polars dagster dagster-webserver y uv add --package api redis. Después ejecuta uv sync y comprueba que uv.lock ha cambiado.',

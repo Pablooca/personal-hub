@@ -67,8 +67,8 @@ export const BOXLAB_TASKS: RoadmapProject['tasks'] = {
         ['Fixture de datos', 'Archivos pequeños y fijos que usan los tests. Si el test lee siempre lo mismo, siempre da lo mismo, con o sin red.'],
       ],
       steps: [
-        'Busca en GitHub el repositorio sportsdataverse/sportsdataverse-data y, en sus Releases, el archivo de box scores de jugadores de la NBA de la temporada 2025 (por ejemplo player_box_2025.parquet) y el de equipos. Apunta la dirección exacta.',
-        'Descárgalo a data/raw/ con curl -L -o data/raw/player_box_2025.parquet seguido de la dirección.',
+        'Los enlaces están en las notas del proyecto, en «Descargar los datos»: box scores de jugadores (https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_player_boxscores/player_box_2025.parquet) y de equipos (team_box_2025.parquet, en espn_nba_team_boxscores). Apúntalos en docs/fuentes.md.',
+        'Descárgalos a data/raw/ con curl -L -o data/raw/player_box_2025.parquet https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_player_boxscores/player_box_2025.parquet, y lo mismo con team_box_2025.parquet.',
         'Ábrelo en un intérprete (uv run python) con import polars as pl; df = pl.read_parquet("data/raw/player_box_2025.parquet") y mira df.schema y df.head(). Anota qué significa cada columna que vas a usar.',
         'Pide un partido de la Euroliga en el navegador, del tipo https://live.euroleague.net/api/Boxscore?gamecode=1&seasoncode=E2024, y guarda la respuesta en data/raw/euroleague/. Mira su estructura.',
         'Escribe docs/fuentes.md con una sección por fuente: dirección, grano, columnas con unidades, licencia o condiciones, y la equivalencia de temporadas (season 2025 = 2024-25 = E2024).',

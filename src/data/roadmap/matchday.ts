@@ -21,7 +21,7 @@ export const MATCHDAY_TASKS: RoadmapProject['tasks'] = {
       ],
       steps: [
         'Comprueba las herramientas: java -version (25), docker info (debe responder sin error) y gh auth status.',
-        'Crea el repositorio: gh repo create matchday --private --clone --template Pablooca/template-java-microservice && cd matchday. Ejecuta scripts/rename.sh con tu paquete (lee su cabecera) y luego ./mvnw verify: debe pasar antes de tocar nada.',
+        'Crea el repositorio: gh repo create matchday --public --clone --template Pablooca/template-java-microservice && cd matchday. Ejecuta scripts/rename.sh con tu paquete (lee su cabecera) y luego ./mvnw verify: debe pasar antes de tocar nada.',
         'Lee la plantilla de dentro afuera: el dominio de Order, su caso de uso, su puerto, su adaptador de PostgreSQL y su controlador. Dibuja en un papel qué llama a qué.',
         'Crea tu primer caso de uso siguiendo el mismo esquema: en application, interface GetMatch { Optional<MatchView> byId(long matchId); } con su implementación y un puerto MatchRepository.',
         'Crea una implementación en memoria del puerto y un test del caso de uso sin Spring. Cuando pase, borra todo lo de Order (dominio, migración, controlador y tests) y vuelve a ejecutar ./mvnw verify.',

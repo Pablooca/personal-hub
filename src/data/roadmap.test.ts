@@ -18,21 +18,28 @@ test('roadmap: C refreshers first, then one portfolio project per language and l
   assert.equal(new Set(ROADMAP.map((p) => p.title)).size, ROADMAP.length)
   for (const language of ['Python', 'Java', 'C']) assert.deepEqual(PORTFOLIO.filter((p) => p.language === language).map((p) => p.level), [...LEVELS])
   for (const p of PORTFOLIO) assert.ok(p.cv && p.template, p.id)
+  // All public; a few also go on the website and the CV, never a refresher.
+  const showcase = ROADMAP.filter((p) => p.showcase)
+  assert.ok(showcase.length >= 3 && showcase.length <= 6 && showcase.every((p) => PORTFOLIO.includes(p)))
+  assert.deepEqual(new Set(showcase.map((p) => p.language)), new Set(['Python', 'Java', 'C']))
   const count = (d: string) => PORTFOLIO.filter((p) => p.domain === d).length
   assert.ok(count(DOMAINS[0]) > count(DOMAINS[1]) && count(DOMAINS[1]) > count(DOMAINS[2]) && count(DOMAINS[2]) > 0, 'priority of the domains')
 })
 
 for (const p of ROADMAP) {
   test(`roadmap ${p.id}: complete and within the limits of the database`, () => {
+    const row = projectRow(p)
     assert.ok(p.patterns.length >= 2 && p.done.length >= 4)
+    assert.ok(p.downloads?.length && p.downloads.every(([label, url]) => label && /^https:\/\/\S+$/.test(url) && row.notes.includes(url)), 'download links')
+    assert.ok(!row.notes.includes('--private'))
+    if (!p.showcase) assert.ok(!row.notes.includes('Para el CV'))
     assert.ok(p.approach.length >= 5 && p.glossary.length >= 6, 'the guide for a junior is too short')
     for (const text of [...p.approach, ...p.glossary.flat()]) assert.ok(!/`|\*\*/.test(text) && text.trim() === text && text.length > 0, `${p.id}: ${text}`)
     for (const phase of PHASES) assert.ok(p.tasks[phase].length >= 3, `${phase}: too few tasks`)
     for (const line of p.cv ?? []) assert.match(line, /\[.+\]|\d/, 'a line of the CV without a result')
-    const row = projectRow(p)
     assert.ok(row.title.length <= 200)
     assert.equal(row.status, 'backlog')
-    for (const text of [p.language, p.level, p.domain, p.template ?? 'git init', p.data, ...(p.cv ?? []), '## Arquitectura', '## Glosario', '## Cómo abordarlo, paso a paso', '## Patrones', '## Criterios de aceptación', '- [ ] ']) assert.ok(row.notes.includes(text), `missing ${text}`)
+    for (const text of [p.language, p.level, p.domain, p.template ?? 'git init', p.data, ...(p.showcase ? (p.cv ?? []) : []), '## Descargar los datos', 'público en GitHub', '--public', '## Arquitectura', '## Glosario', '## Cómo abordarlo, paso a paso', '## Patrones', '## Criterios de aceptación', '- [ ] ']) assert.ok(row.notes.includes(text), `missing ${text}`)
     const tasks = projectTasks(p, 'x')
     assert.equal(new Set(tasks.map((t) => t.title)).size, tasks.length, 'repeated task')
     for (const t of tasks) assert.ok(t.title.length <= 300 && t.project_id === 'x' && !t.is_done)

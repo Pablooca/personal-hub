@@ -75,7 +75,7 @@ export const PBPDB_TASKS: RoadmapProject['tasks'] = {
         ['Suma de comprobación (checksum)', 'Número calculado a partir de todos los bytes de una columna, por ejemplo con CRC32 o xxHash. Si al abrir no coincide con el guardado, el archivo está dañado. En Python: zlib.crc32(datos).'],
       ],
       steps: [
-        'Busca los datos: en github.com/sportsdataverse/sportsdataverse-data, pestaña Releases, localiza la de play-by-play de la NBA y copia el enlace del parquet de una temporada (2024-25). Descárgalo en data/raw/ con curl -L -o data/raw/pbp_2025.parquet URL. Añade data/ al .gitignore.',
+        'Añade data/ al .gitignore y descarga el play-by-play de 2024-25 (enlace en las notas, «Descargar los datos»): curl -L -o data/raw/pbp_2025.parquet https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_pbp/play_by_play_2025.parquet',
         'Explóralo antes de convertir nada: uv run --with polars python -c "import polars as pl; df = pl.read_parquet(\'data/raw/pbp_2025.parquet\'); print(df.shape); print(df.schema); print(df.head())". Apunta qué columnas son partido, número de acción, periodo, reloj, equipo, jugador, tipo de acción y marcador.',
         'Si el reloj viene como texto (por ejemplo PT05M00.00S), conviértelo a segundos que quedan en el periodo. Calcula los puntos de cada fila: si no hay columna de puntos, usa la diferencia de marcador con la fila anterior del mismo partido.',
         'Decide qué hacer con las filas de tipo de acción vacío (en 2024-25 son 36 752) y con los identificadores de jugador que son de equipo. Apunta la decisión en docs/formato.md.',

@@ -592,7 +592,7 @@ export const REVIEW_PROJECTS: RoadmapProject[] = [
             'Sube todo: git push && git push --tags. Comprueba en GitHub que la etiqueta aparece en la sección Tags.',
           ],
           stuck: [
-            'Si git push --tags dice que no hay remoto: crea el repositorio en GitHub con gh repo create liga-c --private --source=. --push.',
+            'Si git push --tags dice que no hay remoto: crea el repositorio en GitHub con gh repo create liga-c --public --source=. --push.',
             'Si al poner -Werror sale un aviso que antes no veías: es porque se recompiló todo; arréglalo en vez de quitar el flag.',
           ],
           why: 'Terminar bien es parte del hábito: todo compila limpio, los tests pasan y hay una versión marcada a la que volver.',

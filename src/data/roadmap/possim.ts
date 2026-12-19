@@ -21,7 +21,7 @@ export const POSSIM_TASKS: RoadmapProject['tasks'] = {
         ['import-linter', 'Herramienta que falla si un paquete importa otro que no debe. Se configura con «contratos» en pyproject.toml, por ejemplo que possim.engine no pueda importar possim.models.'],
       ],
       steps: [
-        'Crea el repositorio: gh repo create possim --private --clone --template Pablooca/template-python-hpc y entra con cd possim.',
+        'Crea el repositorio: gh repo create possim --public --clone --template Pablooca/template-python-hpc y entra con cd possim.',
         'Ejecuta el script de renombrado de la plantilla (uv run scripts/rename.py possim) y comprueba con git status que el paquete ya se llama possim.',
         'Crea las carpetas src/possim/data, features, models, engine y evaluation, cada una con un __init__.py vacío.',
         'En src/possim/engine/__init__.py escribe solo la firma de la función pública: def simulate(state: GameState, probs: np.ndarray, n: int, seed: int) -> SimResult: y que lance NotImplementedError. Define GameState y SimResult como dataclasses congeladas (frozen=True) en engine/types.py.',
@@ -67,7 +67,7 @@ export const POSSIM_TASKS: RoadmapProject['tasks'] = {
         ['Huella (hash)', 'Un resumen corto de un archivo, por ejemplo SHA-256. Si el archivo cambia en un byte, la huella cambia. Sirve para saber que descargas exactamente lo mismo que la última vez.'],
       ],
       steps: [
-        'Busca en el repositorio de datos de SportsDataverse en GitHub el archivo de posesiones de la NBA por temporada y apunta la dirección en docs/fuentes.md junto con la licencia (CC BY 4.0).',
+        'Descarga las posesiones (enlaces en las notas, «Descargar los datos»): curl -L -o data/nba_possessions_2025.parquet https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_possessions/nba_possessions_2025.parquet, y lo mismo cambiando 2025 por 2022, 2023 y 2024. Apunta las direcciones en docs/fuentes.md con la licencia (CC BY 4.0).',
         'Crea scripts/download.py con def download(season: int, dest: Path) -> Path: que descargue con urllib.request a un archivo temporal y lo renombre al terminar (Path.replace), para no dejar archivos a medias.',
         'Calcula la huella con hashlib.sha256(path.read_bytes()).hexdigest() y guárdala en data/checksums.json la primera vez; las siguientes, compara y falla si cambia.',
         'En src/possim/data/load.py escribe def load_possessions(season: int) -> pl.DataFrame: que lea el parquet, filtre los partidos cuyo identificador empieza por 002 o 004 con pl.col("game_id").str.starts_with("002") y quite las filas que no cuentan como posesión.',

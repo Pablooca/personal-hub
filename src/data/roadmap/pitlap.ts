@@ -22,7 +22,7 @@ export const PITLAP_TASKS: RoadmapProject['tasks'] = {
       ],
       steps: [
         'Comprueba el JDK con java -version: debe decir 25. Si no, instálalo con brew install --cask temurin@25 y añade a ~/.zshrc la línea export JAVA_HOME=$(/usr/libexec/java_home -v 25). Abre una terminal nueva y repite java -version.',
-        'Crea el repositorio desde la plantilla y clónalo: gh repo create pitlap --private --clone --template Pablooca/template-java-microservice && cd pitlap.',
+        'Crea el repositorio desde la plantilla y clónalo: gh repo create pitlap --public --clone --template Pablooca/template-java-microservice && cd pitlap.',
         'Lee la cabecera de scripts/rename.sh para ver sus argumentos y ejecútalo con tu paquete (por ejemplo com.tunombre.pitlap). Después ./mvnw verify: la plantilla intacta debe pasar antes de que quites nada, así sabrás que lo que se rompa después es cosa tuya.',
         'En pom.xml borra el bloque parent de spring-boot-starter-parent, las dependencias que empiezan por spring-boot, flyway y testcontainers, y el plugin spring-boot-maven-plugin. Borra también el Dockerfile, el archivo de Compose, src/main/resources/application.yml (o .properties) y las clases y tests con @SpringBootApplication, @RestController o @SpringBootTest.',
         'En properties añade maven.compiler.release con valor 25 y project.build.sourceEncoding con UTF-8. En dependencyManagement importa org.junit:junit-bom con type pom y scope import. Pon version explícita a cada plugin que quede (compiler, surefire, jar, spotless, jacoco): las encuentras en search.maven.org.',

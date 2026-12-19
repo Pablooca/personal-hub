@@ -55,6 +55,10 @@ export interface RoadmapProject {
   templateNote?: string
   /** Where the data comes from and under which terms. */
   data: string
+  /** Links to download the data: label → URL. Filled in from publish.ts. */
+  downloads?: [label: string, url: string][]
+  /** Every repository is public; these also go on the personal website and in the CV. Filled in from publish.ts. */
+  showcase?: boolean
   /** The real problem it solves. */
   summary: string
   /** What it proves to a recruiter or a Tech Lead of a data team. */
