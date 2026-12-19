@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { capacity, overdue, parseSyllabusIndex, replan, scheduleModule, splitByPages } from './planner.ts'
+import { capacity, dailyLimits, overdue, parseSyllabusIndex, replan, scheduleModule, splitByPages } from './planner.ts'
 import type { StudyPlanItem } from './types.ts'
 
 let n = 0
@@ -97,6 +97,29 @@ test('module schedule: every topic gets underlining, first pass, test and review
   assert.equal(rows.find((r) => r.test_id === 'x1')!.date < rows.find((r) => r.test_id === 'x3')!.date, true)
   assert.equal(rows.filter((r) => r.kind === 'milestone').length, 1)
   assert.ok(rows.every((r) => r.origin === 'module' && r.date >= '2027-01-11'))
+})
+
+test('module: topics already taught are lined up, never 8 first passes on one day', () => {
+  const topics = Array.from({ length: 8 }, (_, i) => ({ id: `t${i}`, name: `Tema ${i + 1}`, pages: 12, tests: [] }))
+  // All their classes are past: before, every topic landed on the next two or three days.
+  const classes = ['2026-11-03', '2026-11-10', '2026-11-17', '2026-11-24']
+  const info = { classDays: new Set(['2026-12-15', '2026-12-17']) }
+  const rows = scheduleModule({ planId: 'p', subjectId: 's', label: 'DL', topics, classes, today: '2026-12-14', last: '2027-01-20', load: new Map(), info })
+  const per = new Map<string, number>()
+  for (const r of rows.filter((r) => r.title.endsWith('1ª vuelta'))) per.set(r.date, (per.get(r.date) ?? 0) + 1)
+  for (const [d, k] of per) assert.ok(k <= dailyLimits(d, info).vuelta, `${d}: ${k} first passes`)
+  // In the order of the syllabus, and none on a class day.
+  const firsts = topics.map((t) => rows.find((r) => r.topic_id === t.id && r.title.endsWith('1ª vuelta'))!.date)
+  assert.deepEqual([...firsts].sort(), firsts)
+  assert.ok(firsts.every((d) => !info.classDays.has(d)))
+})
+
+test('replan: overdue first passes are not piled on one day', () => {
+  const late = Array.from({ length: 6 }, (_, k) => item({ date: '2026-12-01', title: `DL Tema ${k + 1} · 1ª vuelta` }))
+  const moves = replan(late, '2026-12-07', '2026-12-31', none)
+  const per = new Map<string, number>()
+  for (const m of moves) per.set(m.to, (per.get(m.to) ?? 0) + 1)
+  for (const [d, k] of per) assert.ok(k <= dailyLimits(d, none).vuelta, `${d}: ${k}`)
 })
 
 test('split by pages keeps the order and balances the groups', () => {

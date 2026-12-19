@@ -230,6 +230,8 @@ export interface ModuleTopic {
   label: string
   code: string
   pages: number | null
+  highlighted?: boolean
+  studied?: boolean
 }
 
 /**
@@ -242,23 +244,48 @@ export function useModulePlanner(plan: StudyPlan) {
   const items = data.study_plan_items.filter((i) => i.plan_id === plan.id)
   /** Pending tasks of the subject generated from its syllabus (or generic), from today on. */
   const generated = (subjectId: string) => items.filter((i) => i.subject_id === subjectId && !i.is_done && i.date >= today && (i.origin === 'placeholder' || i.origin === 'module'))
+  /** A step already done (in Temas, or its task ticked off) is not planned again. */
+  const doneStep = (topicId: string, ending: string) => items.some((i) => i.topic_id === topicId && i.is_done && i.title.endsWith(ending))
   const topicsOf = (subjectId: string): ModuleTopic[] =>
     data.study_topics
       .filter((t) => t.subject_id === subjectId)
       .sort((a, b) => a.position - b.position)
-      .map((t) => ({ id: t.id, label: t.name.replace(' · ', ' ').slice(0, 80), code: t.name.split(' · ')[0], pages: t.pages }))
+      .map((t) => ({ id: t.id, label: t.name.replace(' · ', ' ').slice(0, 80), code: t.name.split(' · ')[0], pages: t.pages, highlighted: t.highlighted, studied: t.studied }))
+  const withDone = (topics: ModuleTopic[]) =>
+    topics.map((t) => ({ ...t, highlighted: t.highlighted || doneStep(t.id, ' · 1ª vuelta') || items.some((i) => i.topic_id === t.id && i.is_done && i.title.includes(' · subrayado')), studied: t.studied || doneStep(t.id, ' · 1ª vuelta') }))
 
-  async function schedule(subject: StudySubject, topics: ModuleTopic[] = topicsOf(subject.id)): Promise<number> {
-    const drop = generated(subject.id)
-    const dropIds = new Set(drop.map((i) => i.id))
-    const load = new Map<string, number>()
-    for (const i of items) if (!dropIds.has(i.id) && !i.is_done && i.kind !== 'goal') load.set(i.date, (load.get(i.date) ?? 0) + WEIGHT[i.kind])
+  /** The new tasks of a subject, adding their load to `load`. */
+  function build(subject: StudySubject, topics: ModuleTopic[], load: Map<string, number>) {
     const key = fold(subject.name).slice(0, 24)
     const classes = data.events.filter((e) => e.category === 'master' && !e.all_day && fold(e.title).includes(key)).map((e) => localDay(e.start_at))
     const rows = scheduleModule({
       planId: plan.id, subjectId: subject.id, label: subject.code || subject.name, classes, today, last: lastDay(plan), load, info: dayInfo(data),
-      topics: topics.map((t) => ({ id: t.id, name: t.label, pages: t.pages, tests: data.study_tests.filter((x) => x.topic_id === t.id).map((x) => ({ id: x.id, name: x.name, level: x.level })) })),
+      topics: withDone(topics).map((t) => ({ id: t.id, name: t.label, pages: t.pages, highlighted: t.highlighted, studied: t.studied, tests: data.study_tests.filter((x) => x.topic_id === t.id).map((x) => ({ id: x.id, name: x.name, level: x.level })) })),
     })
+    for (const r of rows) load.set(r.date, (load.get(r.date) ?? 0) + WEIGHT[r.kind])
+    return rows
+  }
+  const loadWithout = (drop: Set<string>) => {
+    const load = new Map<string, number>()
+    for (const i of items) if (!drop.has(i.id) && !i.is_done && i.kind !== 'goal') load.set(i.date, (load.get(i.date) ?? 0) + WEIGHT[i.kind])
+    return load
+  }
+
+  /** Spreads again every subject on paper, all at once so that they share the days. */
+  async function rescheduleAll(subjects: StudySubject[]): Promise<number> {
+    const marked = subjects.filter((s) => s.on_paper)
+    const dropIds = new Set(marked.flatMap((s) => generated(s.id).map((i) => i.id)))
+    const load = loadWithout(dropIds)
+    const rows = marked.flatMap((s) => build(s, topicsOf(s.id), load))
+    if (dropIds.size) await removeMany('study_plan_items', [...dropIds], { silent: true })
+    if (rows.length) await createMany('study_plan_items', rows)
+    return rows.length
+  }
+
+  async function schedule(subject: StudySubject, topics: ModuleTopic[] = topicsOf(subject.id)): Promise<number> {
+    const drop = generated(subject.id)
+    const dropIds = new Set(drop.map((i) => i.id))
+    const rows = build(subject, topics, loadWithout(dropIds))
     if (drop.length) await removeMany('study_plan_items', [...dropIds], { silent: true })
     if (rows.length) await createMany('study_plan_items', rows)
     // Intensive days of the last phase now name their topics.
@@ -286,14 +313,14 @@ export function useModulePlanner(plan: StudyPlan) {
       return !s.on_paper && n ? [{ subject: s, tasks: n }] : []
     })
 
-  return { schedule, unschedule, strays, topicsOf }
+  return { schedule, rescheduleAll, unschedule, strays, topicsOf }
 }
 
 /** Which subjects are in the plan: the ones whose notes I have on paper. I mark them; nothing is assumed. */
 export function PaperCard({ plan, subjects }: { plan: StudyPlan; subjects: StudySubject[] }) {
   const { data, update } = useData()
   const toast = useToast()
-  const { schedule, unschedule, strays, topicsOf } = useModulePlanner(plan)
+  const { schedule, rescheduleAll, unschedule, strays, topicsOf } = useModulePlanner(plan)
   const [busy, setBusy] = useState<string | null>(null)
   const stray = strays(subjects)
 
@@ -313,6 +340,16 @@ export function PaperCard({ plan, subjects }: { plan: StudyPlan; subjects: Study
     }
   }
 
+  async function respread() {
+    if (!window.confirm('¿Repartir de nuevo los temas de las asignaturas en papel? Se rehacen sus tareas pendientes de hoy en adelante, con 1 primera vuelta como mucho entre semana y 2 en fin de semana. Lo hecho no se toca ni se repite.')) return
+    setBusy('all')
+    try {
+      toast('success', `Planning repartido de nuevo: ${await rescheduleAll(subjects)} tareas`)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   async function drop(s: StudySubject) {
     setBusy(s.id)
     try {
@@ -327,6 +364,11 @@ export function PaperCard({ plan, subjects }: { plan: StudyPlan; subjects: Study
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h3 className="text-sm font-semibold">Apuntes en papel</h3>
         <p className="text-[11px] text-muted">Solo entran en el planning las asignaturas que marques. Subir el resumen guarda los temas, pero no los planifica.</p>
+        {subjects.some((s) => s.on_paper) && (
+          <Button size="sm" disabled={busy !== null} onClick={() => void respread()} title="Rehace el reparto de las asignaturas en papel con el límite de primeras vueltas por día">
+            {busy === 'all' ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />} Repartir de nuevo
+          </Button>
+        )}
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {subjects.map((s) => {

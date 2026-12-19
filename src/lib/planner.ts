@@ -64,6 +64,10 @@ export function replan(items: StudyPlanItem[], today: string, last: string, info
   const caps = new Map(days.map((d) => [d, capacity(d, byDay.get(d) ?? [], info)]))
   const isBuffer = (d: string) => (byDay.get(d) ?? []).some((i) => i.kind === 'buffer')
   const floor = new Map<string, string>() // topic → earliest day for its next task
+  // First passes per day stay under the daily limit here too.
+  const isVuelta = (i: StudyPlanItem) => i.kind === 'study' && i.title.endsWith('1ª vuelta')
+  const vueltas = new Map<string, number>()
+  for (const i of items) if (isVuelta(i) && !i.is_done && i.date >= today) vueltas.set(i.date, (vueltas.get(i.date) ?? 0) + 1)
 
   const moves: Move[] = []
   for (const i of late) {
@@ -75,10 +79,13 @@ export function replan(items: StudyPlanItem[], today: string, last: string, info
     }
     const candidates = days.filter((d) => d >= min)
     if (!candidates.length) continue
-    const fits = candidates.filter((d) => (load.get(d) ?? 0) + w <= caps.get(d)! + 1e-9)
-    const pool = fits.length ? fits : candidates
+    const underLimit = (d: string) => !isVuelta(i) || (vueltas.get(d) ?? 0) < Math.max(1, dailyLimits(d, info).vuelta)
+    const fits = candidates.filter((d) => (load.get(d) ?? 0) + w <= caps.get(d)! + 1e-9 && underLimit(d))
+    const limited = candidates.filter(underLimit)
+    const pool = fits.length ? fits : limited.length ? limited : candidates
     const to = pool.reduce((best, d) => (score(d) < score(best) ? d : best))
     load.set(to, (load.get(to) ?? 0) + w)
+    if (isVuelta(i)) vueltas.set(to, (vueltas.get(to) ?? 0) + 1)
     if (i.topic_id) floor.set(i.topic_id, to)
     moves.push({ id: i.id, title: i.title, from: i.date, to })
   }
@@ -125,7 +132,8 @@ export interface ModuleInput {
   planId: string
   subjectId: string
   label: string // short subject label for titles ("DL")
-  topics: { id: string; name: string; pages: number | null; tests: { id: string; name: string; level: number | null }[] }[]
+  /** `highlighted` / `studied`: that step is already done, so it isn't planned again. */
+  topics: { id: string; name: string; pages: number | null; tests: { id: string; name: string; level: number | null }[]; highlighted?: boolean; studied?: boolean }[]
   /** Class dates of the module, YYYY-MM-DD. */
   classes: string[]
   today: string
@@ -138,26 +146,52 @@ export interface ModuleInput {
 
 type Row = NewRow<'study_plan_items'>
 
+/** Most first passes (and underlinings) a day takes: one topic studied properly is 45–90 min. */
+export function dailyLimits(day: string, info: DayInfo): { vuelta: number; sub: number } {
+  const wd = weekday(day)
+  if (info.classDays.has(day)) return { vuelta: 0, sub: 1 }
+  if (wd === 0 || wd === 6 || info.holidays?.has(day)) return { vuelta: 2, sub: 3 }
+  return { vuelta: 1, sub: 2 }
+}
+
 /**
  * Topics are assumed to be taught in order, spread over the class dates. Each
  * topic gets: underlining within 48 h of its class, a first pass on the next
  * free day, its tests (N1–N2 right after, N3–N4 a week later) and a spaced
  * review a week after the first pass.
+ * No day takes more first passes than `dailyLimits` (nor more load than its
+ * capacity): topics whose class is already past are lined up one after another
+ * instead of all landing on the next days.
  */
 export function scheduleModule(m: ModuleInput): Row[] {
   const out: Row[] = []
   const load = new Map(m.load)
+  const count = { sub: new Map<string, number>(), vuelta: new Map<string, number>() }
   const free = (d: string) => !m.info.classDays.has(d)
   const add = (date: string, kind: PlanItemKind, title: string, extra: Partial<Row> = {}) => {
     out.push({ plan_id: m.planId, subject_id: m.subjectId, topic_id: null, test_id: null, kind, date, end_date: null, title, notes: '', is_done: false, origin: 'module', ...extra })
     load.set(date, (load.get(date) ?? 0) + WEIGHT[kind])
   }
-  /** Least loaded day among the first `span` allowed days from `from`. */
+  const room = (d: string, w: number) => (load.get(d) ?? 0) + w <= capacity(d, [], m.info) + 1e-9
+  const days = (from: string, ok: (d: string) => boolean = () => true) => {
+    const out: string[] = []
+    for (let d = from < m.today ? m.today : from; d <= m.last; d = addDaysKey(d, 1)) if (ok(d)) out.push(d)
+    return out
+  }
+  /** Least loaded day among the first `span` allowed days from `from` (reviews and tests). */
   const pick = (from: string, span: number, ok: (d: string) => boolean = () => true) => {
-    const opts: string[] = []
-    for (let d = from; d <= m.last && opts.length < span; d = addDaysKey(d, 1)) if (ok(d)) opts.push(d)
+    const opts = days(from, ok).slice(0, span)
     if (!opts.length) return m.last
     return opts.reduce((a, b) => ((load.get(b) ?? 0) < (load.get(a) ?? 0) ? b : a))
+  }
+  /** First day from `from` under the daily limit of `kind` and with room; if none, the one with fewest of them. */
+  const slot = (from: string, kind: 'sub' | 'vuelta', ok: (d: string) => boolean = () => true) => {
+    const opts = days(from, ok)
+    if (!opts.length) return m.last
+    const used = (d: string) => count[kind].get(d) ?? 0
+    const day = opts.find((d) => used(d) < dailyLimits(d, m.info)[kind] && room(d, 1)) ?? opts.find((d) => used(d) < dailyLimits(d, m.info)[kind]) ?? opts.reduce((a, b) => (used(b) < used(a) ? b : a))
+    count[kind].set(day, used(day) + 1)
+    return day
   }
   const classes = [...m.classes].sort()
   const n = m.topics.length
@@ -165,16 +199,25 @@ export function scheduleModule(m: ModuleInput): Row[] {
   const totalPages = m.topics.reduce((a, t) => a + (t.pages ?? 8), 0)
   let cumulative = 0
   let lastVuelta = m.today
-  m.topics.forEach((t, k) => {
+  // A topic is never underlined or studied before the previous one.
+  let prevSub = m.today
+  let prevVuelta = m.today
+  for (const t of m.topics) {
     // The class where this topic is (roughly) taught, by its position in the syllabus.
     const share = cumulative / totalPages
     cumulative += t.pages ?? 8
     const taught = classes.length ? classes[Math.min(classes.length - 1, Math.floor(share * classes.length))] : m.today
     const base = taught < m.today ? addDaysKey(m.today, -1) : taught
     const pages = t.pages ? ` (${t.pages} págs.)` : ''
-    const sub = pick(addDaysKey(base, 1), 2)
-    add(sub, 'study', `${m.label} ${t.name} · subrayado${pages}`, { topic_id: t.id, notes: 'Subrayado con los 4 colores (naranja, verde, azul y rosa).' })
-    const vuelta = pick(addDaysKey(sub, 1), 3, free)
+    // First pass done: its reviews come from «Toca repasar».
+    if (t.studied) continue
+    const subFrom = addDaysKey(base, 1)
+    const sub = t.highlighted ? (subFrom > prevSub ? subFrom : prevSub) : slot(subFrom > prevSub ? subFrom : prevSub, 'sub')
+    prevSub = sub
+    if (!t.highlighted) add(sub, 'study', `${m.label} ${t.name} · subrayado${pages}`, { topic_id: t.id, notes: 'Subrayado con los 4 colores (naranja, verde, azul y rosa).' })
+    const vueltaFrom = t.highlighted ? sub : addDaysKey(sub, 1)
+    const vuelta = slot(vueltaFrom > prevVuelta ? vueltaFrom : prevVuelta, 'vuelta', free)
+    prevVuelta = vuelta
     add(vuelta, 'study', `${m.label} ${t.name} · 1ª vuelta`, { topic_id: t.id, notes: 'Estudio activo: explica el tema sin mirar y marca «1ª vuelta» en Temas.' })
     lastVuelta = vuelta > lastVuelta ? vuelta : lastVuelta
     const easy = t.tests.filter((x) => (x.level ?? 1) <= 2)
@@ -185,9 +228,8 @@ export function scheduleModule(m: ModuleInput): Row[] {
     const week = pick(addDaysKey(vuelta, 7), 3)
     add(week, 'review', `Repaso espaciado (1 semana): ${m.label} ${t.name}`, { topic_id: t.id })
     for (const x of hard) add(week, 'test', `Test ${x.name}`, { topic_id: t.id, test_id: x.id })
-    void k
-  })
-  add(lastVuelta, 'milestone', `${m.label}: 1ª vuelta completa del módulo`)
+  }
+  if (out.length) add(lastVuelta, 'milestone', `${m.label}: 1ª vuelta completa del módulo`)
   return out
 }
 
