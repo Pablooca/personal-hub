@@ -6,7 +6,7 @@
  *  - scheduleModule: turn a module's topics and class dates into daily tasks.
  */
 import { addDaysKey, daysBetween } from './studyPlan.ts'
-import type { NewRow, PlanItemKind, StudyPlanItem } from './types.ts'
+import type { Dataset, NewRow, PlanItemKind, StudyPlan, StudyPlanItem } from './types.ts'
 
 /** Effort of each kind of task, in "study sessions". */
 export const WEIGHT: Record<PlanItemKind, number> = { goal: 0, study: 1, test: 0.5, review: 0.5, mock: 1.5, buffer: 0, rest: 0, milestone: 0.25 }
@@ -17,6 +17,27 @@ const weekday = (k: string) => new Date(`${k}T12:00:00Z`).getUTCDay() // 0 = Sun
 /** Unfinished tasks from days before today that can be moved. */
 export const overdue = (items: StudyPlanItem[], today: string) =>
   items.filter((i) => MOVABLE.has(i.kind) && !i.is_done && i.date < today).sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at))
+
+const pad = (n: number) => String(n).padStart(2, '0')
+/** Calendar day of an instant, in local time. */
+export const localDay = (iso: string) => {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+/** Class days (evening classes of the master) and public holidays, from the calendar. */
+export function dayInfo(d: Pick<Dataset, 'events'>): DayInfo {
+  const classDays = new Set<string>()
+  const holidays = new Set<string>()
+  for (const e of d.events) {
+    if (e.category === 'master' && !e.all_day) classDays.add(localDay(e.start_at))
+    if (e.category === 'holiday') holidays.add(localDay(e.start_at))
+  }
+  return { classDays, holidays }
+}
+
+/** Last day tasks can go to: the end of the plan, and never the exam day or after. */
+export const lastDay = (plan: Pick<StudyPlan, 'exam_date' | 'end_date'>) => (plan.exam_date && plan.exam_date <= plan.end_date ? addDaysKey(plan.exam_date, -1) : plan.end_date)
 
 export interface DayInfo {
   /** Days with a class in the evening: little room. */
@@ -50,11 +71,15 @@ export interface Move {
  * their order (the first pass never lands after its test).
  */
 export function replan(items: StudyPlanItem[], today: string, last: string, info: DayInfo): Move[] {
-  const late = overdue(items, today)
-  if (!late.length || last < today) return []
+  if (!overdue(items, today).length || last < today) return []
+  // First passes: one a day, the missed ones pushing the rest (with their tests and reviews).
+  const cascade = cascadeFirstPasses(items, today, last, info)
+  const moved = new Map(cascade.moves.map((m) => [m.id, m.to]))
+  const now = items.map((i) => (moved.has(i.id) ? { ...i, date: moved.get(i.id)! } : i))
+  const late = overdue(now, today)
   const load = new Map<string, number>()
   const byDay = new Map<string, StudyPlanItem[]>()
-  for (const i of items) {
+  for (const i of now) {
     if (i.kind === 'goal' || i.date < today) continue
     byDay.set(i.date, [...(byDay.get(i.date) ?? []), i])
     if (!i.is_done) load.set(i.date, (load.get(i.date) ?? 0) + WEIGHT[i.kind])
@@ -63,29 +88,34 @@ export function replan(items: StudyPlanItem[], today: string, last: string, info
   for (let d = today; d <= last; d = addDaysKey(d, 1)) days.push(d)
   const caps = new Map(days.map((d) => [d, capacity(d, byDay.get(d) ?? [], info)]))
   const isBuffer = (d: string) => (byDay.get(d) ?? []).some((i) => i.kind === 'buffer')
-  const floor = new Map<string, string>() // topic → earliest day for its next task
-  // First passes per day stay under the daily limit here too.
-  const isVuelta = isFirstPass
-  const vueltas = new Map<string, number>()
-  for (const i of items) if (isVuelta(i) && !i.is_done && i.date >= today) vueltas.set(i.date, (vueltas.get(i.date) ?? 0) + 1)
+  const floor = new Map(cascade.floor) // topic → earliest day for its next task
+  // First passes, underlinings and later passes per day stay under the daily limits here too.
+  const counts = { vuelta: new Map<string, number>(), sub: new Map<string, number>(), later: new Map<string, number>() }
+  for (const i of now) {
+    const step = passStep(i)
+    if (step && i.date >= today && (!i.is_done || step === 'vuelta')) counts[step].set(i.date, (counts[step].get(i.date) ?? 0) + 1)
+  }
 
-  const moves: Move[] = []
+  const moves: Move[] = [...cascade.moves]
   for (const i of late) {
     const w = WEIGHT[i.kind]
+    const step = passStep(i)
     const min = (i.topic_id && floor.get(i.topic_id)) || today
     const score = (d: string) => {
       const ratio = ((load.get(d) ?? 0) + w) / Math.max(0.5, caps.get(d)!)
       return ratio + daysBetween(today, d) * 0.03 - (isBuffer(d) ? 0.6 : 0)
     }
-    const candidates = days.filter((d) => d >= min)
+    // Never on the same day as a first pass that was lined up again.
+    const pass = i.topic_id ? cascade.floor.get(i.topic_id) : undefined
+    const candidates = days.filter((d) => d >= min && (!pass || d > pass))
     if (!candidates.length) continue
-    const underLimit = (d: string) => !isVuelta(i) || (vueltas.get(d) ?? 0) < Math.max(1, dailyLimits(d, info).vuelta)
+    const underLimit = (d: string) => !step || (counts[step].get(d) ?? 0) < dailyLimits(d, info)[step]
     const fits = candidates.filter((d) => (load.get(d) ?? 0) + w <= caps.get(d)! + 1e-9 && underLimit(d))
     const limited = candidates.filter(underLimit)
     const pool = fits.length ? fits : limited.length ? limited : candidates
     const to = pool.reduce((best, d) => (score(d) < score(best) ? d : best))
     load.set(to, (load.get(to) ?? 0) + w)
-    if (isVuelta(i)) vueltas.set(to, (vueltas.get(to) ?? 0) + 1)
+    if (step) counts[step].set(to, (counts[step].get(to) ?? 0) + 1)
     if (i.topic_id) floor.set(i.topic_id, to)
     moves.push({ id: i.id, title: i.title, from: i.date, to })
   }
@@ -142,7 +172,7 @@ export interface ModuleInput {
   /** Load already planned per day (other subjects). */
   load: Map<string, number>
   /** First passes and underlinings already on each day (other subjects, other tasks): counted against the limits and updated. */
-  taken?: { sub: Map<string, number>; vuelta: Map<string, number> }
+  taken?: { sub: Map<string, number>; vuelta: Map<string, number>; later?: Map<string, number> }
   info: DayInfo
 }
 
@@ -151,13 +181,75 @@ type Row = NewRow<'study_plan_items'>
 /** A first-pass session (also each part of a long topic), not the final pass. */
 export const isFirstPass = (i: Pick<StudyPlanItem, 'kind' | 'title'>) => i.kind === 'study' && i.title.includes('1ª vuelta')
 export const isUnderlining = (i: Pick<StudyPlanItem, 'kind' | 'title'>) => i.kind === 'study' && i.title.includes(' · subrayado')
+/** Going over a topic again after its first pass: spaced reviews, second or later passes and the final pass. */
+export const isLaterPass = (i: Pick<StudyPlanItem, 'kind' | 'title'>) => i.kind === 'review' || (i.kind === 'study' && /vuelta final|[2-9]ª vuelta/i.test(i.title))
 
-/** Most first passes (and underlinings) a day takes: one topic studied properly is 45–90 min. */
-export function dailyLimits(day: string, info: DayInfo): { vuelta: number; sub: number } {
+/** What counts against which daily limit (null: tests, mocks… not limited). */
+export function passStep(i: Pick<StudyPlanItem, 'kind' | 'title'>): 'vuelta' | 'sub' | 'later' | null {
+  return isFirstPass(i) ? 'vuelta' : isUnderlining(i) ? 'sub' : isLaterPass(i) ? 'later' : null
+}
+
+export type DayLimits = { vuelta: number; sub: number; later: number }
+
+/**
+ * Most topics a day takes: 1 first pass always (one topic studied properly is 45–90 min, and none on
+ * class days), up to 2 when going over topics again, and a few underlinings.
+ */
+export function dailyLimits(day: string, info: DayInfo): DayLimits {
   const wd = weekday(day)
-  if (info.classDays.has(day)) return { vuelta: 0, sub: 1 }
-  if (wd === 0 || wd === 6 || info.holidays?.has(day)) return { vuelta: 2, sub: 3 }
-  return { vuelta: 1, sub: 2 }
+  if (info.classDays.has(day)) return { vuelta: 0, sub: 1, later: 1 }
+  if (wd === 0 || wd === 6 || info.holidays?.has(day)) return { vuelta: 1, sub: 3, later: 2 }
+  return { vuelta: 1, sub: 2, later: 2 }
+}
+
+/**
+ * Keeps the first passes at one per day when one is left undone: the pending first passes (the late
+ * ones first) are lined up again from today, each on its own day or the next free one, so a missed
+ * topic pushes the following ones a day instead of piling up. The later tasks of a topic whose first
+ * pass moves (its tests and reviews) move with it by the same number of days. Never past `last`.
+ * `floor` is the day of each moved topic's first pass: its other late tasks go after it.
+ */
+export function cascadeFirstPasses(items: StudyPlanItem[], today: string, last: string, info: DayInfo): { moves: Move[]; floor: Map<string, string> } {
+  const moves: Move[] = []
+  const floor = new Map<string, string>()
+  const passes = items.filter((i) => isFirstPass(i) && !i.is_done).sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at))
+  if (last < today || !passes.some((i) => i.date < today)) return { moves, floor }
+  const used = new Map<string, number>()
+  for (const i of items) if (isFirstPass(i) && i.is_done && i.date >= today) used.set(i.date, (used.get(i.date) ?? 0) + 1)
+  const later = new Map<string, number>()
+  for (const i of items) if (isLaterPass(i) && !i.is_done && i.date >= today) later.set(i.date, (later.get(i.date) ?? 0) + 1)
+  const free = (d: string, kind: 'vuelta' | 'later', counts: Map<string, number>) => (counts.get(d) ?? 0) < dailyLimits(d, info)[kind]
+  const first = (from: string, ok: (d: string) => boolean) => {
+    for (let d = from; d <= last; d = addDaysKey(d, 1)) if (ok(d)) return d
+    return null
+  }
+  const shifted = new Set<string>()
+  let prev = today
+  for (const p of passes) {
+    const min = [today, p.date, prev, floor.get(p.topic_id ?? '') ?? today].reduce((a, b) => (b > a ? b : a))
+    const to = first(min, (d) => free(d, 'vuelta', used)) ?? (min <= last ? min : last)
+    used.set(to, (used.get(to) ?? 0) + 1)
+    prev = to
+    if (p.topic_id) floor.set(p.topic_id, to)
+    if (to === p.date) continue
+    moves.push({ id: p.id, title: p.title, from: p.date, to })
+    if (!p.topic_id || to < p.date) continue
+    // Its tests and reviews keep their distance from the first pass.
+    for (const d of items) {
+      if (d.topic_id !== p.topic_id || d.is_done || isFirstPass(d) || isUnderlining(d) || !MOVABLE.has(d.kind) || d.date < today || d.date <= p.date || shifted.has(d.id)) continue
+      const target = addDaysKey(to, Math.max(1, daysBetween(p.date, d.date)))
+      if (target <= d.date) continue
+      let dest = target > last ? last : target
+      if (isLaterPass(d)) {
+        later.set(d.date, (later.get(d.date) ?? 1) - 1)
+        dest = first(dest, (x) => free(x, 'later', later)) ?? dest
+        later.set(dest, (later.get(dest) ?? 0) + 1)
+      }
+      shifted.add(d.id)
+      moves.push({ id: d.id, title: d.title, from: d.date, to: dest })
+    }
+  }
+  return { moves, floor }
 }
 
 /**
@@ -165,7 +257,7 @@ export function dailyLimits(day: string, info: DayInfo): { vuelta: number; sub: 
  * topic gets: underlining within 48 h of its class, a first pass on the next
  * free day, its tests (N1–N2 right after, N3–N4 a week later) and a spaced
  * review a week after the first pass.
- * No day takes more first passes than `dailyLimits` (nor more load than its
+ * No day takes more first passes or reviews than `dailyLimits` (nor more load than its
  * capacity): topics whose class is already past are lined up one after another
  * instead of all landing on the next days.
  */
@@ -173,6 +265,7 @@ export function scheduleModule(m: ModuleInput): Row[] {
   const out: Row[] = []
   const load = new Map(m.load)
   const count = m.taken ?? { sub: new Map<string, number>(), vuelta: new Map<string, number>() }
+  const later = (count.later ??= new Map<string, number>())
   const free = (d: string) => !m.info.classDays.has(d)
   const add = (date: string, kind: PlanItemKind, title: string, extra: Partial<Row> = {}) => {
     out.push({ plan_id: m.planId, subject_id: m.subjectId, topic_id: null, test_id: null, kind, date, end_date: null, title, notes: '', is_done: false, origin: 'module', ...extra })
@@ -231,7 +324,11 @@ export function scheduleModule(m: ModuleInput): Row[] {
     const testDay = pick(addDaysKey(vuelta, 1), 2, free)
     if (t.tests.length === 0) add(testDay, 'test', `${m.label} ${t.name} · autotest (10 preguntas propias o tests de la carpeta)`, { topic_id: t.id })
     for (const x of easy) add(testDay, 'test', `Test ${x.name}`, { topic_id: t.id, test_id: x.id })
-    const week = pick(addDaysKey(vuelta, 7), 3)
+    // A day goes over at most `later` topics again: the review moves on to the next day with room.
+    const weekFrom = addDaysKey(vuelta, 7)
+    const weekOpts = days(weekFrom).filter((d) => (later.get(d) ?? 0) < dailyLimits(d, m.info).later)
+    const week = weekOpts.length && weekOpts[0] > addDaysKey(weekFrom, 2) ? weekOpts[0] : pick(weekFrom, 3, (d) => (later.get(d) ?? 0) < dailyLimits(d, m.info).later)
+    later.set(week, (later.get(week) ?? 0) + 1)
     add(week, 'review', `Repaso espaciado (1 semana): ${m.label} ${t.name}`, { topic_id: t.id })
     for (const x of hard) add(week, 'test', `Test ${x.name}`, { topic_id: t.id, test_id: x.id })
   }

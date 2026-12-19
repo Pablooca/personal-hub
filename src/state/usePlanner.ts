@@ -5,15 +5,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toDateKey } from '../lib/dates'
 import { entries, examPressure, rebalance, settingsOf, weekKeys, weekStartKey, type PlanEntry, type Settings } from '../lib/dailyPlan'
+import { cascadeFirstPasses, dayInfo, lastDay } from '../lib/planner'
 import { languageStatus, type Course, type LessonState } from '../lib/languages'
 import { addDaysKey, fmtDay } from '../lib/studyPlan'
-import type { Dataset, LanguageId, NewRow, StudyPlan } from '../lib/types'
+import type { Dataset, LanguageId, NewRow } from '../lib/types'
 import { useData } from './data'
 
 export const localDay = (iso: string) => toDateKey(new Date(iso))
 
 /** Last day a Master task may go to: the end of its plan and never the exam day. */
-const lastDay = (p: StudyPlan) => (p.exam_date && p.exam_date <= p.end_date ? addDaysKey(p.exam_date, -1) : p.end_date)
 
 // ------------------------------------------------------------------ curriculum
 let coursesCache: Promise<Course[]> | null = null
@@ -184,10 +184,25 @@ export function PlannerAutopilot() {
         const stale = data.daily_blocks.filter((b) => b.source === 'language' && !b.is_done).map((b) => b.id)
         if (stale.length) await removeMany('daily_blocks', stale, { silent: true })
 
+        // A first pass left undone pushes the following ones a day (one a day), with their tests and reviews.
+        const info = dayInfo(data)
+        const everything = new Map(entries(data.study_plan_items, data.daily_blocks, '0000-01-01', '9999-12-31').flatMap((e) => (e.item ? [[e.item.id, e]] : [])))
+        const skip = new Set<string>()
+        const floor = new Map<string, string>()
+        for (const plan of data.study_plans) {
+          const cascade = cascadeFirstPasses(data.study_plan_items.filter((i) => i.plan_id === plan.id), today, lastDay(plan), info)
+          for (const [topic, day] of cascade.floor) floor.set(topic, day)
+          for (const m of cascade.moves) {
+            skip.add(m.id)
+            const e = everything.get(m.id)
+            if (e) await move(e, m.to, 'Reajustada')
+          }
+        }
+
         // Recalibrate past days (four weeks back is plenty).
         const plans = new Map(data.study_plans.map((p) => [p.id, lastDay(p)]))
         const all = entries(data.study_plan_items, data.daily_blocks, addDaysKey(monday, -28), addDaysKey(monday, 13))
-        const moves = rebalance(all, today, settings, (e) => (e.item ? (plans.get(e.item.plan_id) ?? null) : null))
+        const moves = rebalance(all, today, settings, (e) => (e.item ? (plans.get(e.item.plan_id) ?? null) : null), { skip, floor })
         for (const m of moves) await move(m.entry, m.to, 'Reajustada')
         done.current = signature
       } finally {

@@ -10,6 +10,7 @@
  * Pure: dates are YYYY-MM-DD strings.
  */
 import { MASTER_MINUTES } from './dailyPlan.ts'
+import { passStep } from './planner.ts'
 import { addDaysKey, daysBetween, nextReview } from './studyPlan.ts'
 import type { NewRow, PlanItemKind, StudyPlanPhase, StudyTopic } from './types.ts'
 
@@ -62,7 +63,7 @@ export interface RebuildInput {
    * Most first-pass and underlining sessions a day takes, across all subjects. Default: 2 and 3 on
    * long days (2 h or more), 1 and 2 otherwise. The rest of the day goes to tests and reviews.
    */
-  limits?: (day: string) => { vuelta: number; sub: number }
+  limits?: (day: string) => { vuelta: number; sub: number; later: number }
 }
 export interface RebuildResult {
   rows: Row[]
@@ -242,9 +243,10 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
       continue
     }
     const usedTopics = new Set<string>()
-    const limit = input.limits?.(day) ?? (input.dayMinutes(day) >= 120 ? { vuelta: 2, sub: 3 } : { vuelta: 1, sub: 2 })
-    const done = { vuelta: 0, sub: 0 }
-    const stepOf = (t: Task) => (t.kind !== 'study' ? null : t.title.includes('1ª vuelta') ? 'vuelta' : t.title.includes(' · subrayado') ? 'sub' : null)
+    // One first pass a day; up to two topics gone over again (reviews, final pass).
+    const limit = input.limits?.(day) ?? (input.dayMinutes(day) >= 120 ? { vuelta: 1, sub: 3, later: 2 } : { vuelta: 1, sub: 2, later: 2 })
+    const done = { vuelta: 0, sub: 0, later: 0 }
+    const stepOf = (t: Task) => passStep(t)
     const allowed = (t: Task) => {
       const step = stepOf(t)
       return !step || done[step] < limit[step]

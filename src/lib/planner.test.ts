@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { capacity, dailyLimits, overdue, parseSyllabusIndex, replan, scheduleModule, splitByPages } from './planner.ts'
+import { capacity, cascadeFirstPasses, dailyLimits, overdue, parseSyllabusIndex, passStep, replan, scheduleModule, splitByPages } from './planner.ts'
 import type { StudyPlanItem } from './types.ts'
 
 let n = 0
@@ -125,4 +125,37 @@ test('replan: overdue first passes are not piled on one day', () => {
 test('split by pages keeps the order and balances the groups', () => {
   const g = splitByPages([{ pages: 10 }, { pages: 10 }, { pages: 10 }, { pages: 30 }], 2)
   assert.deepEqual(g.map((x) => x.length), [3, 1])
+})
+
+test('limits: one first pass a day, also at the weekend; two topics gone over again', () => {
+  assert.deepEqual(dailyLimits('2026-12-19', none), { vuelta: 1, sub: 3, later: 2 }) // Saturday
+  assert.deepEqual(dailyLimits('2026-12-16', none), { vuelta: 1, sub: 2, later: 2 })
+  assert.equal(dailyLimits('2026-12-16', { classDays: new Set(['2026-12-16']) }).vuelta, 0)
+  assert.equal(passStep(item({ kind: 'review', title: 'Repaso espaciado: DL Tema 1' })), 'later')
+  assert.equal(passStep(item({ title: 'DL · vuelta final: Tema 1 – Tema 3' })), 'later')
+  assert.equal(passStep(item({ title: 'DL Tema 1 · 1ª vuelta' })), 'vuelta')
+})
+
+test('cascade: a first pass left undone pushes the next ones a day, with their tests', () => {
+  const pass = (date: string, k: number) => item({ date, title: `DL Tema ${k} · 1ª vuelta`, topic_id: `T${k}` })
+  const items = [
+    pass('2026-12-15', 1), // not done yesterday
+    pass('2026-12-16', 2), pass('2026-12-17', 3), pass('2026-12-19', 4),
+    item({ date: '2026-12-18', kind: 'test', title: 'Test T3', topic_id: 'T3' }),
+    item({ date: '2026-12-24', kind: 'review', title: 'Repaso espaciado: DL Tema 3', topic_id: 'T3' }),
+  ]
+  const moves = cascadeFirstPasses(items, '2026-12-16', '2027-01-31', none).moves
+  const to = new Map(moves.map((m) => [m.title, m.to]))
+  assert.equal(to.get('DL Tema 1 · 1ª vuelta'), '2026-12-16')
+  assert.equal(to.get('DL Tema 2 · 1ª vuelta'), '2026-12-17')
+  assert.equal(to.get('DL Tema 3 · 1ª vuelta'), '2026-12-18')
+  assert.equal(to.has('DL Tema 4 · 1ª vuelta'), false) // the 19th was free already
+  assert.equal(to.get('Test T3'), '2026-12-19')
+  assert.equal(to.get('Repaso espaciado: DL Tema 3'), '2026-12-25')
+  // One per day from today on, whatever was there.
+  const after = items.map((i) => ({ ...i, date: to.get(i.title) ?? i.date })).filter((i) => i.title.includes('1ª vuelta'))
+  assert.equal(new Set(after.map((i) => i.date)).size, after.length)
+  // replan does the same, and nothing to do with no late first pass.
+  assert.deepEqual(replan(items, '2026-12-16', '2027-01-31', none).filter((m) => m.title.includes('1ª vuelta')).map((m) => m.to), ['2026-12-16', '2026-12-17', '2026-12-18'])
+  assert.deepEqual(cascadeFirstPasses(items.slice(1), '2026-12-16', '2027-01-31', none).moves, [])
 })

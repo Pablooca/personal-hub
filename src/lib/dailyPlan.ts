@@ -8,6 +8,7 @@
  *  - rebalance: unfinished blocks of past days go to the days left this week
  *    (or next week when no day has room). No alerts: the plan just recalibrates.
  */
+import { passStep } from './planner.ts'
 import { addDaysKey, daysBetween } from './studyPlan.ts'
 import type { BlockSource, BlockTask, DailyBlock, LanguageId, PlanItemKind, PlannerSettings, StudyAssessment, StudyPlanItem } from './types.ts'
 
@@ -172,23 +173,35 @@ export interface BlockMove {
  * (the end of its plan / the day before the exam): those stay where they are
  * and the Estudios planner handles them.
  */
-export function rebalance(all: PlanEntry[], today: string, s: Pick<Settings, 'max_daily_minutes' | 'study_days'>, limit: (e: PlanEntry) => string | null): BlockMove[] {
+export function rebalance(
+  all: PlanEntry[],
+  today: string,
+  s: Pick<Settings, 'max_daily_minutes' | 'study_days'>,
+  limit: (e: PlanEntry) => string | null,
+  /** Already handled (first passes lined up again by `cascadeFirstPasses`), and the day of each topic's first pass: its other tasks go after it. */
+  handled: { skip?: ReadonlySet<string>; floor?: ReadonlyMap<string, string> } = {},
+): BlockMove[] {
   // Milestones mark a date: they are never moved.
-  const late = all.filter((e) => !e.done && e.date < today && e.item?.kind !== 'milestone')
+  const late = all.filter((e) => !e.done && e.date < today && e.item?.kind !== 'milestone' && !(e.item && handled.skip?.has(e.item.id)))
   if (!late.length) return []
   const load = loadByDay(all.filter((e) => e.date >= today))
   const monday = weekStartKey(today)
   const thisWeek = openDays(monday, today, s.study_days)
   const nextWeek = openDays(addDaysKey(monday, 7), addDaysKey(monday, 7), s.study_days)
-  // First passes per day: 1 on weekdays, 2 at the weekend (one topic studied properly is 45–90 min).
-  const isPass = (e: PlanEntry) => e.item?.kind === 'study' && e.title.includes('1ª vuelta')
-  const passLimit = (d: string) => (weekdayIndex(d) >= 5 ? 2 : 1)
-  const passes = new Map<string, number>()
-  for (const e of all) if (!e.done && e.date >= today && isPass(e)) passes.set(e.date, (passes.get(e.date) ?? 0) + 1)
+  // Topics per day: 1 first pass (one topic studied properly is 45–90 min), 2 when going over them again.
+  const stepOf = (e: PlanEntry) => (e.item ? passStep(e.item) : null)
+  const LIMIT = { vuelta: 1, later: 2 } as const
+  const counts = { vuelta: new Map<string, number>(), later: new Map<string, number>() }
+  for (const e of all) {
+    const step = stepOf(e)
+    if ((step === 'vuelta' || step === 'later') && e.date >= today && (!e.done || step === 'vuelta')) counts[step].set(e.date, (counts[step].get(e.date) ?? 0) + 1)
+  }
   const moves: BlockMove[] = []
   for (const e of [...late].sort((a, b) => a.date.localeCompare(b.date) || (a.source === 'master' ? -1 : 1))) {
     const max = limit(e)
-    const allowed = (d: string) => (!max || d <= max) && (!isPass(e) || (passes.get(d) ?? 0) < passLimit(d))
+    const step = stepOf(e)
+    const after = e.item?.topic_id ? handled.floor?.get(e.item.topic_id) : undefined
+    const allowed = (d: string) => (!max || d <= max) && (!after || d > after) && (!(step === 'vuelta' || step === 'later') || (counts[step].get(d) ?? 0) < LIMIT[step])
     const fit = (days: string[]) => days.filter((d) => allowed(d) && (load.get(d) ?? 0) + e.minutes <= s.max_daily_minutes)
     const here = fit(thisWeek)
     const later = here.length ? [] : fit(nextWeek)
@@ -196,7 +209,7 @@ export function rebalance(all: PlanEntry[], today: string, s: Pick<Settings, 'ma
     const to = pickDay(pool, load, e.minutes, Number.POSITIVE_INFINITY)
     if (!to) continue
     load.set(to, (load.get(to) ?? 0) + e.minutes)
-    if (isPass(e)) passes.set(to, (passes.get(to) ?? 0) + 1)
+    if (step === 'vuelta' || step === 'later') counts[step].set(to, (counts[step].get(to) ?? 0) + 1)
     moves.push({ entry: e, from: e.date, to })
   }
   return moves

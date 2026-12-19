@@ -4,18 +4,13 @@ import { Button, Field, Modal, cx } from '../../components/ui'
 import { loadJsPdf, readPdfStart } from '../../lib/cdn'
 import { toDateKey } from '../../lib/dates'
 import { downloadText } from '../../lib/download'
-import { WEIGHT, isFirstPass, isUnderlining, overdue, parseSyllabusIndex, replan, scheduleModule, splitByPages, type DayInfo, type Move, type SyllabusTopic } from '../../lib/planner'
-import { addDaysKey, fmtDay } from '../../lib/studyPlan'
-import type { Dataset, StudyPlan, StudyPlanItem, StudyProgram, StudySubject } from '../../lib/types'
+import { WEIGHT, dayInfo, isFirstPass, isLaterPass, isUnderlining, lastDay, localDay, overdue, parseSyllabusIndex, replan, scheduleModule, splitByPages, type Move, type SyllabusTopic } from '../../lib/planner'
+import { fmtDay } from '../../lib/studyPlan'
+import type { StudyPlan, StudyPlanItem, StudyProgram, StudySubject } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import { writePlanPdf } from './planPdf'
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const localDay = (iso: string) => {
-  const d = new Date(iso)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const store = {
   get: (k: string) => {
@@ -34,19 +29,7 @@ const store = {
   },
 }
 
-/** Class days (evening classes of the master) and public holidays, from the calendar. */
-export function dayInfo(d: Dataset): DayInfo {
-  const classDays = new Set<string>()
-  const holidays = new Set<string>()
-  for (const e of d.events) {
-    if (e.category === 'master' && !e.all_day) classDays.add(localDay(e.start_at))
-    if (e.category === 'holiday') holidays.add(localDay(e.start_at))
-  }
-  return { classDays, holidays }
-}
-
-/** Last day tasks can go to: the end of the plan, and never the exam day or after. */
-export const lastDay = (plan: StudyPlan) => (plan.exam_date && plan.exam_date <= plan.end_date ? addDaysKey(plan.exam_date, -1) : plan.end_date)
+export { dayInfo, lastDay }
 
 async function applyMoves(moves: Move[], items: StudyPlanItem[], update: ReturnType<typeof useData>['update']) {
   const byId = new Map(items.map((i) => [i.id, i]))
@@ -269,11 +252,12 @@ export function useModulePlanner(plan: StudyPlan) {
   }
   /** First passes and underlinings already on each day, outside `drop`. */
   const takenWithout = (drop: Set<string>) => {
-    const taken = { sub: new Map<string, number>(), vuelta: new Map<string, number>() }
+    const taken = { sub: new Map<string, number>(), vuelta: new Map<string, number>(), later: new Map<string, number>() }
     for (const i of items) {
       if (drop.has(i.id) || i.is_done || i.date < today) continue
       if (isFirstPass(i)) taken.vuelta.set(i.date, (taken.vuelta.get(i.date) ?? 0) + 1)
       else if (isUnderlining(i)) taken.sub.set(i.date, (taken.sub.get(i.date) ?? 0) + 1)
+      else if (isLaterPass(i)) taken.later.set(i.date, (taken.later.get(i.date) ?? 0) + 1)
     }
     return taken
   }
@@ -367,7 +351,7 @@ export function PaperCard({ plan, subjects }: { plan: StudyPlan; subjects: Study
   }
 
   async function respread() {
-    if (!window.confirm('¿Repartir de nuevo los temas de las asignaturas en papel? Se rehacen sus tareas pendientes de hoy en adelante, con 1 primera vuelta como mucho entre semana y 2 en fin de semana. Lo hecho no se toca ni se repite.')) return
+    if (!window.confirm('¿Repartir de nuevo los temas de las asignaturas en papel? Se rehacen sus tareas pendientes de hoy en adelante, con 1 primera vuelta al día como mucho (ninguna en día de clase) y 2 repasos. Lo hecho no se toca ni se repite.')) return
     setBusy('all')
     try {
       toast('success', `Planning repartido de nuevo: ${await rescheduleAll(subjects)} tareas`)
