@@ -140,7 +140,7 @@ function normalise<K extends TableName>(table: K, row: Tables[K]): Tables[K] {
   }
   if (table === 'study_subjects') {
     const s = row as Tables['study_subjects']
-    return { ...s, credits: Number(s.credits), final_grade: num(s.final_grade), target_grade: Number(s.target_grade) } as Tables[K]
+    return { ...s, credits: Number(s.credits), final_grade: num(s.final_grade), target_grade: Number(s.target_grade), on_paper: s.on_paper ?? false } as Tables[K]
   }
   if (table === 'study_assessments') {
     const a = row as Tables['study_assessments']

@@ -448,7 +448,7 @@ export function SubjectModal({
     onClose()
     if (subject) await update('study_subjects', subject.id, row)
     else {
-      const created = await create('study_subjects', { ...row, program_id: programId, status: 'in_progress', final_grade: null, target_grade: 5 })
+      const created = await create('study_subjects', { ...row, program_id: programId, status: 'in_progress', final_grade: null, target_grade: 5, on_paper: false })
       if (created) onCreated?.(created.id)
     }
   }

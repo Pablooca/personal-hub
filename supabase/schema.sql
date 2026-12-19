@@ -509,6 +509,9 @@ create table if not exists public.study_subjects (
   created_at    timestamptz not null default now()
 );
 
+-- The notes of the subject are printed: only then are its topics scheduled in the study plan.
+alter table public.study_subjects add column if not exists on_paper boolean not null default false;
+
 create table if not exists public.study_assessments (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,

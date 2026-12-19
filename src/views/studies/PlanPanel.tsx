@@ -7,7 +7,7 @@ import { PLAN_KIND_LABELS, addDaysKey, byDay, currentWeek, daysBetween, dueTopic
 import type { CalendarEvent, PlanItemKind, StudyPlan, StudyPlanItem, StudyProgram, StudySubject, StudyTest } from '../../lib/types'
 import { useData } from '../../state/data'
 import { ItemModal, PlanModal, type ItemDraft } from './PlanModals'
-import { ProgressButtons, ReplanBar, SyllabusModal } from './PlanTools'
+import { PaperCard, ProgressButtons, ReplanBar, SyllabusModal } from './PlanTools'
 import { TestChip, TestModal, TestsInventory, isStored, useOpenPdf } from './TestsPanel'
 
 const KIND_ICON: Record<PlanItemKind, typeof Target> = { goal: Target, study: BookOpen, test: ListChecks, review: RotateCcw, mock: ClipboardCheck, buffer: Coffee, rest: Sofa, milestone: Flag }
@@ -166,6 +166,8 @@ function PlanBody({ plan, program, today, onNew }: { plan: StudyPlan; program: S
           <div className="mt-1 text-xs text-muted">{status.behind ? 'muévelo al próximo colchón' : 'al día'}</div>
         </div>
       </div>
+
+      <PaperCard plan={plan} subjects={subjects} />
 
       {/* ------------------------------------------------------------ phases */}
       {plan.phases.length > 0 && (

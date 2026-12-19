@@ -165,6 +165,8 @@ export interface StudySubject {
   /** Official grade (e.g. from the acta). Overrides the calculated one. */
   final_grade: number | null
   target_grade: number
+  /** I have the notes printed: only then do its topics go into the study plan. */
+  on_paper: boolean
   created_at: string
 }
 

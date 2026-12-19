@@ -315,10 +315,10 @@ export function buildDemoDataset(today = new Date()): Dataset {
   }
   const subject = (name: string, credits: number, semester: string, color: StudySubject['color'], extra: Partial<StudySubject> = {}): StudySubject => ({
     id: uid(), program_id: program.id, name, code: '', credits, semester, professor: '', color,
-    status: 'in_progress', final_grade: null, target_grade: 5, created_at: now, ...extra,
+    status: 'in_progress', final_grade: null, target_grade: 5, on_paper: false, created_at: now, ...extra,
   })
   const study_subjects: StudySubject[] = [
-    subject('Sistemas Distribuidos', 6, '1º cuatrimestre', 'violet'),
+    subject('Sistemas Distribuidos', 6, '1º cuatrimestre', 'violet', { on_paper: true }),
     subject('Aprendizaje Automático Avanzado', 6, '1º cuatrimestre', 'emerald', { target_grade: 7 }),
     subject('Seguridad en Redes', 4.5, '1º cuatrimestre', 'rose', { status: 'passed', final_grade: 8.4 }),
     subject('Trabajo Fin de Máster', 12, '2º cuatrimestre', 'amber'),

@@ -223,13 +223,159 @@ export function ProgressButtons({ plan, subjects }: { plan: StudyPlan; subjects:
   )
 }
 
+// ------------------------------------------------------------------ notes on paper
+/** Topic as it is put in the plan: `label` names its tasks, `code` the intensive days. */
+export interface ModuleTopic {
+  id: string
+  label: string
+  code: string
+  pages: number | null
+}
+
+/**
+ * Puts a subject's topics in the plan, or takes them out. Only subjects marked "apuntes en papel"
+ * are scheduled: uploading a summary alone never changes the planning.
+ */
+export function useModulePlanner(plan: StudyPlan) {
+  const { data, createMany, update, removeMany } = useData()
+  const today = toDateKey(new Date())
+  const items = data.study_plan_items.filter((i) => i.plan_id === plan.id)
+  /** Pending tasks of the subject generated from its syllabus (or generic), from today on. */
+  const generated = (subjectId: string) => items.filter((i) => i.subject_id === subjectId && !i.is_done && i.date >= today && (i.origin === 'placeholder' || i.origin === 'module'))
+  const topicsOf = (subjectId: string): ModuleTopic[] =>
+    data.study_topics
+      .filter((t) => t.subject_id === subjectId)
+      .sort((a, b) => a.position - b.position)
+      .map((t) => ({ id: t.id, label: t.name.replace(' · ', ' ').slice(0, 80), code: t.name.split(' · ')[0], pages: t.pages }))
+
+  async function schedule(subject: StudySubject, topics: ModuleTopic[] = topicsOf(subject.id)): Promise<number> {
+    const drop = generated(subject.id)
+    const dropIds = new Set(drop.map((i) => i.id))
+    const load = new Map<string, number>()
+    for (const i of items) if (!dropIds.has(i.id) && !i.is_done && i.kind !== 'goal') load.set(i.date, (load.get(i.date) ?? 0) + WEIGHT[i.kind])
+    const key = fold(subject.name).slice(0, 24)
+    const classes = data.events.filter((e) => e.category === 'master' && !e.all_day && fold(e.title).includes(key)).map((e) => localDay(e.start_at))
+    const rows = scheduleModule({
+      planId: plan.id, subjectId: subject.id, label: subject.code || subject.name, classes, today, last: lastDay(plan), load, info: dayInfo(data),
+      topics: topics.map((t) => ({ id: t.id, name: t.label, pages: t.pages, tests: data.study_tests.filter((x) => x.topic_id === t.id).map((x) => ({ id: x.id, name: x.name, level: x.level })) })),
+    })
+    if (drop.length) await removeMany('study_plan_items', [...dropIds], { silent: true })
+    if (rows.length) await createMany('study_plan_items', rows)
+    // Intensive days of the last phase now name their topics.
+    const intensive = items.filter((i) => i.subject_id === subject.id && i.origin === 'intensive').sort((a, b) => a.date.localeCompare(b.date))
+    const groups = splitByPages(topics, intensive.length)
+    for (let g = 0; g < groups.length; g++) {
+      const first = groups[g][0].code
+      const last = groups[g].at(-1)!.code
+      await update('study_plan_items', intensive[g].id, { title: `${subject.code || subject.name} · memorización: ${first === last ? first : `${first} – ${last}`}` })
+    }
+    return rows.length
+  }
+
+  /** Takes out the pending tasks made from its syllabus; what is done stays. */
+  async function unschedule(subject: StudySubject): Promise<number> {
+    const drop = items.filter((i) => i.subject_id === subject.id && !i.is_done && i.date >= today && i.origin === 'module')
+    if (drop.length) await removeMany('study_plan_items', drop.map((i) => i.id), { silent: true })
+    return drop.length
+  }
+
+  /** Subjects not on paper that still have tasks from their syllabus in the plan. */
+  const strays = (subjects: StudySubject[]) =>
+    subjects.flatMap((s) => {
+      const n = items.filter((i) => i.subject_id === s.id && !i.is_done && i.date >= today && i.origin === 'module').length
+      return !s.on_paper && n ? [{ subject: s, tasks: n }] : []
+    })
+
+  return { schedule, unschedule, strays, topicsOf }
+}
+
+/** Which subjects are in the plan: the ones whose notes I have on paper. I mark them; nothing is assumed. */
+export function PaperCard({ plan, subjects }: { plan: StudyPlan; subjects: StudySubject[] }) {
+  const { data, update } = useData()
+  const toast = useToast()
+  const { schedule, unschedule, strays, topicsOf } = useModulePlanner(plan)
+  const [busy, setBusy] = useState<string | null>(null)
+  const stray = strays(subjects)
+
+  async function mark(s: StudySubject, on: boolean) {
+    if (!on && !window.confirm(`¿Quitar «${s.name}» del planning? Se borran sus tareas pendientes de hoy en adelante; lo hecho se queda.`)) return
+    setBusy(s.id)
+    try {
+      if (!(await update('study_subjects', s.id, { on_paper: on }))) return
+      const label = s.code || s.name
+      if (on) {
+        const topics = topicsOf(s.id)
+        if (!topics.length) toast('success', `${label}: en papel. Sube su resumen (📚) para repartir sus temas.`)
+        else toast('success', `${label}: ${await schedule({ ...s, on_paper: true }, topics)} tareas en el planning`)
+      } else toast('success', `${label}: ${await unschedule(s)} tareas quitadas del planning`)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function drop(s: StudySubject) {
+    setBusy(s.id)
+    try {
+      toast('success', `${s.code || s.name}: ${await unschedule(s)} tareas quitadas del planning`)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="card mt-3 p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 className="text-sm font-semibold">Apuntes en papel</h3>
+        <p className="text-[11px] text-muted">Solo entran en el planning las asignaturas que marques. Subir el resumen guarda los temas, pero no los planifica.</p>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {subjects.map((s) => {
+          const topics = data.study_topics.filter((t) => t.subject_id === s.id).length
+          return (
+            <button
+              key={s.id}
+              type="button"
+              disabled={busy !== null}
+              aria-pressed={s.on_paper}
+              onClick={() => void mark(s, !s.on_paper)}
+              title={s.on_paper ? 'En el planning. Pulsa para quitarla' : 'Fuera del planning. Pulsa cuando tengas los apuntes en papel'}
+              className={cx(
+                'flex min-h-9 max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1 text-left text-xs transition disabled:opacity-60',
+                s.on_paper ? 'border-emerald-600/40 bg-emerald-500/10 text-fg' : 'border-line text-muted hover:border-line-strong',
+              )}
+            >
+              {busy === s.id ? <Loader2 className="size-3.5 shrink-0 animate-spin" /> : <span aria-hidden className="shrink-0">{s.on_paper ? '🖨️' : '○'}</span>}
+              <span className="truncate">{s.name}</span>
+              <span className="num shrink-0 text-[10px] text-faint">{topics ? `${topics} temas` : 'sin temario'}</span>
+            </button>
+          )
+        })}
+      </div>
+      {stray.map(({ subject: s, tasks }) => (
+        <div key={s.id} className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
+          <AlertTriangle className="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+          <span className="min-w-0 flex-1">
+            <strong>{s.name}</strong> tiene {tasks} tareas en el planning sin estar marcada en papel.
+          </span>
+          <Button size="sm" disabled={busy !== null} onClick={() => void drop(s)}>
+            Quitar del planning
+          </Button>
+          <Button size="sm" disabled={busy !== null} onClick={() => void mark(s, true)}>
+            La tengo en papel
+          </Button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // ------------------------------------------------------------------ syllabus upload
 type EditTopic = SyllabusTopic & { key: number }
 
 export function SyllabusModal({ plan, program, onClose }: { plan: StudyPlan; program: StudyProgram; onClose: () => void }) {
   const { data, createMany, update, removeMany, uploadStudyFile } = useData()
+  const { schedule } = useModulePlanner(plan)
   const toast = useToast()
-  const today = toDateKey(new Date())
   const subjects = data.study_subjects.filter((s) => s.program_id === program.id)
   // Modules that still have no syllabus first.
   const pending = subjects.filter((s) => !data.study_topics.some((t) => t.subject_id === s.id && t.pages !== null))
@@ -238,7 +384,8 @@ export function SyllabusModal({ plan, program, onClose }: { plan: StudyPlan; pro
   const [reading, setReading] = useState(false)
   const [topics, setTopics] = useState<EditTopic[]>([])
   const [total, setTotal] = useState<number | null>(null)
-  const [replanModule, setReplanModule] = useState(true)
+  /** Mark the subject as printed now: only then are its topics scheduled. */
+  const [paper, setPaper] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const subject = subjects.find((s) => s.id === subjectId)
@@ -291,31 +438,14 @@ export function SyllabusModal({ plan, program, onClose }: { plan: StudyPlan; pro
       if (extra.length) await removeMany('study_topics', extra.map((t) => t.id), { silent: true })
       const finalTopics = [...existing.slice(0, topics.length).map((t, i) => ({ ...t, name: names[i], pages: topics[i].pages })), ...created]
 
-      if (replanModule) {
-        const items = data.study_plan_items.filter((i) => i.plan_id === plan.id)
-        const drop = items.filter((i) => i.subject_id === subject.id && !i.is_done && i.date >= today && (i.origin === 'placeholder' || i.origin === 'module'))
-        const dropIds = new Set(drop.map((i) => i.id))
-        const load = new Map<string, number>()
-        for (const i of items) if (!dropIds.has(i.id) && !i.is_done && i.kind !== 'goal') load.set(i.date, (load.get(i.date) ?? 0) + WEIGHT[i.kind])
-        const info = dayInfo(data)
-        const key = fold(subject.name).slice(0, 24)
-        const classes = data.events.filter((e) => e.category === 'master' && !e.all_day && fold(e.title).includes(key)).map((e) => localDay(e.start_at))
-        const rows = scheduleModule({
-          planId: plan.id, subjectId: subject.id, label: subject.code || subject.name, classes, today, last: lastDay(plan), load, info,
-          topics: finalTopics.map((t, i) => ({ id: t.id, name: `${topics[i].code} ${topics[i].name}`.slice(0, 80), pages: t.pages, tests: data.study_tests.filter((x) => x.topic_id === t.id).map((x) => ({ id: x.id, name: x.name, level: x.level })) })),
-        })
-        if (drop.length) await removeMany('study_plan_items', [...dropIds], { silent: true })
-        if (rows.length) await createMany('study_plan_items', rows)
-        // Intensive days of the last phase now name their topics.
-        const intensive = items.filter((i) => i.subject_id === subject.id && i.origin === 'intensive').sort((a, b) => a.date.localeCompare(b.date))
-        const groups = splitByPages(finalTopics, intensive.length)
-        for (let g = 0; g < groups.length; g++) {
-          const first = topics[finalTopics.indexOf(groups[g][0])]?.code ?? groups[g][0].name
-          const last = topics[finalTopics.indexOf(groups[g].at(-1)!)]?.code ?? groups[g].at(-1)!.name
-          await update('study_plan_items', intensive[g].id, { title: `${subject.code || subject.name} · memorización: ${first === last ? first : `${first} – ${last}`}` })
-        }
-        toast('success', `${subject.code || subject.name}: ${finalTopics.length} temas y ${rows.length} tareas nuevas en el planning`)
-      } else toast('success', `${subject.code || subject.name}: ${finalTopics.length} temas guardados`)
+      const onPaper = subject.on_paper || (paper && (await update('study_subjects', subject.id, { on_paper: true })))
+      if (onPaper) {
+        const n = await schedule(
+          { ...subject, on_paper: true },
+          finalTopics.map((t, i) => ({ id: t.id, label: `${topics[i].code} ${topics[i].name}`.slice(0, 80), code: topics[i].code, pages: t.pages })),
+        )
+        toast('success', `${subject.code || subject.name}: ${finalTopics.length} temas y ${n} tareas nuevas en el planning`)
+      } else toast('success', `${subject.code || subject.name}: ${finalTopics.length} temas guardados. Entrará en el planning cuando marques que tienes los apuntes en papel.`)
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se ha podido guardar')
@@ -392,13 +522,19 @@ export function SyllabusModal({ plan, program, onClose }: { plan: StudyPlan; pro
             </Button>
           </div>
         )}
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1" checked={replanModule} onChange={(e) => setReplanModule(e.target.checked)} />
-          <span>
-            Recalcular el día a día de este módulo
-            <span className="block text-xs text-muted">Sustituye las tareas genéricas pendientes del módulo por subrayado, 1ª vuelta, tests y repasos de cada tema, repartidos según sus clases y sus páginas. Lo ya marcado no se toca.</span>
-          </span>
-        </label>
+        {subject?.on_paper ? (
+          <p className="rounded-lg border border-line px-3 py-2 text-xs text-muted">
+            🖨️ Tienes estos apuntes en papel: se recalcula su día a día (subrayado, 1ª vuelta, tests y repasos de cada tema) según sus clases y sus páginas. Lo ya marcado no se toca.
+          </p>
+        ) : (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={paper} onChange={(e) => setPaper(e.target.checked)} />
+            <span>
+              Ya tengo estos apuntes en papel
+              <span className="block text-xs text-muted">Sin marcarlo, solo se guardan los temas y el PDF: el planning no cambia. Puedes marcarlo más tarde en «Apuntes en papel».</span>
+            </span>
+          </label>
+        )}
         <p className="text-xs text-muted">
           ¿Quieres guardarlo también en GitHub? <ExportSyllabusLink program={program} /> y añádelo al repositorio con un commit.
         </p>

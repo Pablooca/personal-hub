@@ -16,7 +16,7 @@ export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   categories: ['id', 'name', 'type', 'color', 'budget', 'created_at'],
   accounts: ['id', 'name', 'kind', 'color', 'is_primary', 'created_at'],
   study_programs: ['id', 'name', 'institution', 'academic_year', 'total_credits', 'created_at'],
-  study_subjects: ['id', 'program_id', 'name', 'code', 'credits', 'semester', 'professor', 'color', 'status', 'final_grade', 'target_grade', 'created_at'],
+  study_subjects: ['id', 'program_id', 'name', 'code', 'credits', 'semester', 'professor', 'color', 'status', 'final_grade', 'target_grade', 'on_paper', 'created_at'],
   study_assessments: ['id', 'subject_id', 'name', 'weight', 'grade', 'kind', 'due_at', 'is_done', 'created_at'],
   study_files: ['id', 'subject_id', 'name', 'topic', 'storage_path', 'size_bytes', 'created_at'],
   study_topics: ['id', 'subject_id', 'position', 'name', 'highlighted', 'studied', 'reviews', 'last_studied', 'final_pass', 'confidence', 'notes', 'pages', 'created_at'],
