@@ -45,26 +45,29 @@ export const SHEET_TITLES: Record<string, string> = {
   production: 'Production Readiness',
 }
 
-/** The technical notes of the project: everything that isn't a task, in Markdown. */
+/**
+ * The technical notes of the project, in Markdown: a few «Key: value» lines, then «## » sections in the
+ * order they are needed (the app shows the data in a card of its own and each section folded).
+ */
 export function projectNotes(p: RoadmapProject): string {
+  const start = p.template
+    ? [`gh repo create ${p.id} --public --clone --template Pablooca/${p.template}`]
+    : [`mkdir ${p.id} && cd ${p.id} && git init`, `gh repo create ${p.id} --public --source .`]
   return [
     `Lenguaje: ${p.language}`,
     `Nivel: ${p.level}`,
     `Dominio: ${p.domain}`,
     `Stack: ${p.stack.join(', ')}`,
+    `Plantilla: ${p.template ?? 'ninguna (repositorio vacío)'}`,
     `Repositorio: público en GitHub (github.com/Pablooca/${p.id})`,
     p.showcase ? 'Escaparate: SÍ, va también en la web personal y en el CV' : 'Escaparate: no, solo GitHub (no va en la web ni en el CV)',
-    ...(p.template
-      ? [`Plantilla: ${p.template}`, '', '## Empezar', `gh repo create ${p.id} --public --clone --template Pablooca/${p.template}`, ...(p.templateNote ? ['', p.templateNote] : [])]
-      : ['', '## Empezar', `mkdir ${p.id} && cd ${p.id} && git init`, `gh repo create ${p.id} --public --source .`, ...(p.templateNote ? ['', p.templateNote] : [])]),
     '',
     '## Cómo abordarlo, paso a paso',
     ...p.approach.map((step, i) => `${i + 1}. ${step}`),
     '',
-    '## Repositorio público',
-    '- Es público desde el primer commit: nunca subas .env, claves, tokens ni los datos descargados. Pon data/ y .env en .gitignore antes del primer git add.',
-    '- README cuidado desde el principio: qué hace, cómo instalarlo y ejecutarlo, y de dónde salen los datos con su licencia.',
-    ...(p.showcase ? ['- Este va en la web y en el CV: cuida además la demo, las capturas y las cifras medidas (ver «Para el CV» abajo).'] : []),
+    '## Empezar',
+    ...start,
+    ...(p.templateNote ? ['', p.templateNote] : []),
     '',
     '## Datos',
     p.data,
@@ -75,20 +78,25 @@ export function projectNotes(p: RoadmapProject): string {
     '## Arquitectura',
     p.architecture,
     '',
-    '## Glosario',
-    ...p.glossary.map(([term, meaning]) => `- ${term}: ${meaning}`),
-    '',
     '## Patrones',
     ...p.patterns.map(([name, use]) => `- ${name}: ${use}`),
     '',
-    '## Secciones del hub (Cheat Sheets)',
-    ...p.hub.map(([sheet, section]) => `- ${SHEET_TITLES[sheet]} > ${section}`),
+    '## Glosario',
+    ...p.glossary.map(([term, meaning]) => `- ${term}: ${meaning}`),
     '',
     '## Criterios de aceptación',
     ...p.done.map((d) => `- [ ] ${d}`),
+    ...(p.cv && p.showcase ? ['- [ ] Checklist «Presentación de repositorios > Listo para el CV y la web» completa'] : []),
+    '',
+    '## Repositorio público',
+    '- Es público desde el primer commit: nunca subas .env, claves, tokens ni los datos descargados. Pon data/ y .env en .gitignore antes del primer git add.',
+    '- README cuidado desde el principio: qué hace, cómo instalarlo y ejecutarlo, y de dónde salen los datos con su licencia.',
+    ...(p.showcase ? ['- Este va en la web y en el CV: cuida además la demo, las capturas y las cifras medidas (ver «Para el CV»).'] : []),
+    '',
+    '## Secciones del hub (Cheat Sheets)',
+    ...p.hub.map(([sheet, section]) => `- ${SHEET_TITLES[sheet]} > ${section}`),
     ...(p.cv && p.showcase
       ? [
-          '- [ ] Checklist «Presentación de repositorios > Listo para el CV y la web» completa',
           '',
           '## Para el CV (cambia los corchetes por tus medidas)',
           ...p.cv.map((line) => `- ${line}`),
@@ -103,6 +111,10 @@ export function projectNotes(p: RoadmapProject): string {
   ].join('\n')
 }
 
+/** Description: a line of tags, then what it is and why it is worth doing, under headings in capitals. */
+export const projectDescription = (p: RoadmapProject) =>
+  plain([[p.domain, p.language, p.level, 'Repositorio público', ...(p.showcase ? ['★ Web y CV'] : [])].join(' · '), '', 'QUÉ ES', p.summary, '', 'POR QUÉ HACERLO', p.value].join('\n'))
+
 export function projectRow(p: RoadmapProject): NewRow<'projects'> {
   return {
     title: p.title,
@@ -111,7 +123,7 @@ export function projectRow(p: RoadmapProject): NewRow<'projects'> {
     progress: 0,
     // Refreshers go first in the backlog.
     priority: p.level === REVIEW_LEVEL ? 'high' : 'medium',
-    description: plain(`${p.showcase ? '★ Web y CV · ' : ''}${p.domain} · ${p.language} · ${p.level} · Repositorio público. ${p.summary}\n\n${p.value}`),
+    description: projectDescription(p),
     start_date: null,
     deadline: null,
     repo_url: null,

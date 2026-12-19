@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { ArrowLeft, CalendarRange, Check as CheckIcon, ExternalLink, Loader2, Maximize2, Pencil, Plus, Trash2, Wand2, X } from 'lucide-react'
+import { ArrowLeft, CalendarRange, Database, Check as CheckIcon, ExternalLink, Loader2, Maximize2, Pencil, Plus, Trash2, Wand2, X } from 'lucide-react'
 import { Badge, Button, Card, Check, Field, ProgressBar, cx } from '../components/ui'
 import { daysUntil, fromDateKey, startOfDay } from '../lib/dates'
 import { fmtDate, uid } from '../lib/format'
 import { AREA_LABELS, AREA_STYLES, PRIORITY_LABELS, PRIORITY_STYLES, STATUS_STYLES, TASK_STATUS_STYLES } from '../lib/theme'
 import { TaskModal } from '../components/TaskModal'
+import { DataView, DescriptionView, NotesView, hasData } from './projects/ProjectText'
 import { PRIORITIES, PROJECT_AREAS, PROJECT_STATUSES, TASK_STATUSES, type Project, type ProjectArea, type ProjectStatus, type ProjectTask, type TaskStatus } from '../lib/types'
 import { newTask as buildTask, taskStatusPatch } from '../lib/tasks'
 import { useData } from '../state/data'
@@ -235,14 +236,37 @@ export function ProjectDetail({
         {/* ------------------------------------------------- main column */}
         <div className="space-y-4">
           <Card title="Descripción" action={<EditToggle on={editing.description} label="la descripción" onChange={(on) => setEditing((e) => ({ ...e, description: on }))} />}>
-            <textarea
-              className={cx('field min-h-28 text-sm leading-relaxed', !editing.description && 'cursor-default bg-surface-2/50 focus:ring-0')}
-              rows={5}
-              readOnly={!editing.description}
-              value={form.description}
-              onChange={(e) => set('description', e.target.value)}
-              placeholder="¿De qué trata el proyecto? Objetivo, alcance, resultado esperado…"
-            />
+            {editing.description ? (
+              <textarea
+                className="field min-h-28 text-sm leading-relaxed"
+                rows={6}
+                value={form.description}
+                onChange={(e) => set('description', e.target.value)}
+                placeholder="¿De qué trata el proyecto? Objetivo, alcance, resultado esperado… (una línea en MAYÚSCULAS hace de título)"
+              />
+            ) : (
+              <DescriptionView text={form.description} />
+            )}
+          </Card>
+
+          {!editing.notes && hasData(form.notes) && (
+            <Card title={<span className="inline-flex items-center gap-1.5"><Database className="size-4 text-accent" /> Datos</span>}>
+              <DataView notes={form.notes} />
+            </Card>
+          )}
+
+          <Card title="Notas técnicas" action={<EditToggle on={editing.notes} label="las notas" onChange={(on) => setEditing((e) => ({ ...e, notes: on }))} />}>
+            {editing.notes ? (
+              <textarea
+                className="field num min-h-80 text-xs leading-relaxed"
+                rows={20}
+                value={form.notes}
+                onChange={(e) => set('notes', e.target.value)}
+                placeholder="Decisiones de arquitectura, pendientes, enlaces… (Markdown: «Clave: valor» arriba, ## para secciones, - para listas, - [ ] para casillas)"
+              />
+            ) : (
+              <NotesView notes={form.notes} />
+            )}
           </Card>
 
           <Card
@@ -345,16 +369,6 @@ export function ProjectDetail({
             {isNew && draftTasks.length > 0 && <p className="mt-2 font-mono text-[10px] text-faint">Las subtareas se guardan al crear el proyecto.</p>}
           </Card>
 
-          <Card title="Notas técnicas" action={<EditToggle on={editing.notes} label="las notas" onChange={(on) => setEditing((e) => ({ ...e, notes: on }))} />}>
-            <textarea
-              className={cx('field num min-h-40 text-xs leading-relaxed', !editing.notes && 'cursor-default bg-surface-2/50 focus:ring-0')}
-              rows={8}
-              readOnly={!editing.notes}
-              value={form.notes}
-              onChange={(e) => set('notes', e.target.value)}
-              placeholder="Decisiones de arquitectura, pendientes, enlaces… (admite Markdown)"
-            />
-          </Card>
         </div>
 
         {/* ------------------------------------------------- side column */}
