@@ -159,3 +159,16 @@ test('cascade: a first pass left undone pushes the next ones a day, with their t
   assert.deepEqual(replan(items, '2026-12-16', '2027-01-31', none).filter((m) => m.title.includes('1ª vuelta')).map((m) => m.to), ['2026-12-16', '2026-12-17', '2026-12-18'])
   assert.deepEqual(cascadeFirstPasses(items.slice(1), '2026-12-16', '2027-01-31', none).moves, [])
 })
+
+test('module: from the second pass on, reviews are a test plus going over the mistakes', () => {
+  const topics = [{ id: 't1', name: 'Tema 1', pages: 10, tests: [] }]
+  const info = { classDays: new Set<string>() }
+  const rows = scheduleModule({ planId: 'p', subjectId: 's', label: 'DL', topics, classes: ['2026-12-14'], today: '2026-12-14', last: '2027-01-20', load: new Map(), info })
+  const first = rows.find((r) => r.title.endsWith('1ª vuelta'))!
+  assert.match(first.notes, /explica cada apartado sin mirar/)
+  const review = rows.find((r) => r.kind === 'review')!
+  assert.match(review.title, /^Test \+ repaso de fallos/)
+  assert.match(review.notes, /lista de fallos/)
+  assert.equal(passStep(review), 'later')
+  assert.match(rows.find((r) => r.kind === 'test')!.notes, /lista de fallos/)
+})

@@ -10,6 +10,7 @@
  * Pure: dates are YYYY-MM-DD strings.
  */
 import { MASTER_MINUTES } from './dailyPlan.ts'
+import { METHOD, reviewTitle } from './studyMethod.ts'
 import { passStep } from './planner.ts'
 import { addDaysKey, daysBetween, nextReview } from './studyPlan.ts'
 import type { NewRow, PlanItemKind, StudyPlanPhase, StudyTopic } from './types.ts'
@@ -122,7 +123,7 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
       for (let k = n; k < gaps.length; k++) {
         day = addDaysKey(day, gaps[k])
         if (day >= window) break
-        push({ subject: s.id, kind: 'review', title: `Repaso espaciado: ${s.label} ${topic.name}`, notes: 'Sin mirar: explica el tema y repasa lo marcado en rosa.', topic_id: topic.id, test_id: null, earliest: day, deadline: window, fresh: false })
+        push({ subject: s.id, kind: 'review', title: reviewTitle(s.label, topic.name), notes: METHOD.review, topic_id: topic.id, test_id: null, earliest: day, deadline: window, fresh: false })
       }
     }
     const topicTests = (topic: RebuildTopic) => s.tests.filter((x) => x.kind === 'topic' && x.topic_id === topic.id)
@@ -133,7 +134,7 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
         if (next && topic.reviews < (input.reviews ?? 1)) {
           const from = next < start ? start : next
           if (from < window) {
-            push({ subject: s.id, kind: 'review', title: `Repaso espaciado: ${s.label} ${topic.name}`, notes: 'Sin mirar: explica el tema y repasa lo marcado en rosa.', topic_id: topic.id, test_id: null, earliest: from, deadline: window, fresh: false })
+            push({ subject: s.id, kind: 'review', title: reviewTitle(s.label, topic.name), notes: METHOD.review, topic_id: topic.id, test_id: null, earliest: from, deadline: window, fresh: false })
           }
         }
         continue
@@ -146,18 +147,18 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
       const vueltas = parts(Math.max(1, Math.ceil(pages / 15)))
       vueltas.forEach((p, i) =>
         chain.push({
-          subject: s.id, kind: 'study', title: `${s.label} ${topic.name} · 1ª vuelta${p}`, notes: 'Estudio activo: explica el tema sin mirar y marca «1ª vuelta» en Temas.', topic_id: topic.id, test_id: null, deadline: window, fresh: true,
+          subject: s.id, kind: 'study', title: `${s.label} ${topic.name} · 1ª vuelta${p}`, notes: METHOD.firstPass, topic_id: topic.id, test_id: null, deadline: window, fresh: true,
           then:
             i === vueltas.length - 1
               ? (day) => {
                   const list = topicTests(topic)
                   const next = addDaysKey(day, 1)
-                  if (!list.length) push({ subject: s.id, kind: 'test', title: `${s.label} ${topic.name} · autotest (10 preguntas propias)`, notes: '', topic_id: topic.id, test_id: null, earliest: next, deadline: window, fresh: false })
+                  if (!list.length) push({ subject: s.id, kind: 'test', title: `${s.label} ${topic.name} · autotest (10 preguntas propias)`, notes: METHOD.test, topic_id: topic.id, test_id: null, earliest: next, deadline: window, fresh: false })
                   for (const x of list) {
                     const gap = (x.level ?? 1) >= 4 ? 28 : (x.level ?? 1) === 3 ? 14 : 1
                     const want = addDaysKey(day, gap)
                     const cap = addDaysKey(window, -1)
-                    push({ subject: s.id, kind: 'test', title: `Test ${x.name}`, notes: '', topic_id: topic.id, test_id: x.id, earliest: want < cap || cap < next ? want : cap, deadline: window, fresh: false })
+                    push({ subject: s.id, kind: 'test', title: `Test ${x.name}`, notes: METHOD.test, topic_id: topic.id, test_id: x.id, earliest: want < cap || cap < next ? want : cap, deadline: window, fresh: false })
                   }
                   review(topic, day, 0)
                 }
@@ -181,7 +182,7 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
     }
     // Final phase.
     const finals: Omit<Task, 'order'>[] = []
-    for (const x of s.tests.filter((t) => t.kind === 'global')) finals.push({ subject: s.id, kind: 'test', title: `Test global ${x.name}`, notes: '', topic_id: null, test_id: x.id, earliest: window, deadline, fresh: false })
+    for (const x of s.tests.filter((t) => t.kind === 'global')) finals.push({ subject: s.id, kind: 'test', title: `Test global ${x.name}`, notes: METHOD.test, topic_id: null, test_id: x.id, earliest: window, deadline, fresh: false })
     const mocks = s.tests.filter((t) => t.kind === 'mock')
     // Mocks: one every few days, the last ones inside the final week.
     if (mocks.length)
@@ -199,7 +200,7 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
         const code = n.match(/^(UA\s*\d+\s*·\s*T\s*\d+|Anexo\s*\S*|Tema\s+\d+)/i)
         return code ? code[1].replace(/\s+/g, '') : n.split(/\s+/).slice(0, 3).join(' ')
       }
-      finals.push({ subject: s.id, kind: 'study', title: `${s.label} · vuelta final: ${from === to ? name(from) : `${name(from)} – ${name(to)}`}`, notes: 'Solo lo subrayado en naranja y rosa; marca «Vuelta final» en Temas.', topic_id: null, test_id: null, earliest: window, deadline, fresh: false })
+      finals.push({ subject: s.id, kind: 'study', title: `${s.label} · vuelta final: ${from === to ? name(from) : `${name(from)} – ${name(to)}`}`, notes: METHOD.final, topic_id: null, test_id: null, earliest: window, deadline, fresh: false })
     }
     for (const f of finals) push(f)
   }
@@ -294,7 +295,7 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
   if (p1End >= start) phases.push({ name: 'Primera vuelta', start, end: p1End, goal: 'Subrayar y estudiar cada tema una vez, con su test al día siguiente.' })
   const p2Start = phases.length ? addDaysKey(p1End, 1) : start
   const p2End = addDaysKey(firstWindow, -1)
-  if (p2End >= p2Start) phases.push({ name: 'Repaso y tests', start: p2Start, end: p2End, goal: 'Repasos espaciados y tests de nivel alto; reforzar los temas flojos.' })
+  if (p2End >= p2Start) phases.push({ name: 'Repaso y tests', start: p2Start, end: p2End, goal: 'Cada repaso es un test del tema y repasar sus fallos; tests de nivel alto y reforzar los temas flojos.' })
   const p3Start = phases.length ? addDaysKey(phases.at(-1)!.end, 1) : start
   if (last >= p3Start) phases.push({ name: 'Simulacros y vuelta final', start: p3Start, end: last, goal: 'Tests globales, simulacros cronometrados y vuelta final antes de cada examen.' })
 

@@ -8,7 +8,7 @@ export const PLAN_KIND_LABELS: Record<PlanItemKind, string> = {
   goal: 'Objetivo semanal',
   study: 'Estudio',
   test: 'Test',
-  review: 'Repaso espaciado',
+  review: 'Repaso (test + fallos)',
   mock: 'Simulacro',
   buffer: 'Colchón',
   rest: 'Descanso',

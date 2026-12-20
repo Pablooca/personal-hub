@@ -6,6 +6,7 @@
  *  - scheduleModule: turn a module's topics and class dates into daily tasks.
  */
 import { addDaysKey, daysBetween } from './studyPlan.ts'
+import { METHOD, reviewTitle } from './studyMethod.ts'
 import type { Dataset, NewRow, PlanItemKind, StudyPlan, StudyPlanItem } from './types.ts'
 
 /** Effort of each kind of task, in "study sessions". */
@@ -317,20 +318,20 @@ export function scheduleModule(m: ModuleInput): Row[] {
     const vueltaFrom = t.highlighted ? sub : addDaysKey(sub, 1)
     const vuelta = slot(vueltaFrom > prevVuelta ? vueltaFrom : prevVuelta, 'vuelta', free)
     prevVuelta = vuelta
-    add(vuelta, 'study', `${m.label} ${t.name} · 1ª vuelta`, { topic_id: t.id, notes: 'Estudio activo: explica el tema sin mirar y marca «1ª vuelta» en Temas.' })
+    add(vuelta, 'study', `${m.label} ${t.name} · 1ª vuelta`, { topic_id: t.id, notes: METHOD.firstPass })
     lastVuelta = vuelta > lastVuelta ? vuelta : lastVuelta
     const easy = t.tests.filter((x) => (x.level ?? 1) <= 2)
     const hard = t.tests.filter((x) => (x.level ?? 1) > 2)
     const testDay = pick(addDaysKey(vuelta, 1), 2, free)
-    if (t.tests.length === 0) add(testDay, 'test', `${m.label} ${t.name} · autotest (10 preguntas propias o tests de la carpeta)`, { topic_id: t.id })
-    for (const x of easy) add(testDay, 'test', `Test ${x.name}`, { topic_id: t.id, test_id: x.id })
+    if (t.tests.length === 0) add(testDay, 'test', `${m.label} ${t.name} · autotest (10 preguntas propias o tests de la carpeta)`, { topic_id: t.id, notes: METHOD.test })
+    for (const x of easy) add(testDay, 'test', `Test ${x.name}`, { topic_id: t.id, test_id: x.id, notes: METHOD.test })
     // A day goes over at most `later` topics again: the review moves on to the next day with room.
     const weekFrom = addDaysKey(vuelta, 7)
     const weekOpts = days(weekFrom).filter((d) => (later.get(d) ?? 0) < dailyLimits(d, m.info).later)
     const week = weekOpts.length && weekOpts[0] > addDaysKey(weekFrom, 2) ? weekOpts[0] : pick(weekFrom, 3, (d) => (later.get(d) ?? 0) < dailyLimits(d, m.info).later)
     later.set(week, (later.get(week) ?? 0) + 1)
-    add(week, 'review', `Repaso espaciado (1 semana): ${m.label} ${t.name}`, { topic_id: t.id })
-    for (const x of hard) add(week, 'test', `Test ${x.name}`, { topic_id: t.id, test_id: x.id })
+    add(week, 'review', reviewTitle(m.label, t.name, ' (1 semana)'), { topic_id: t.id, notes: METHOD.review })
+    for (const x of hard) add(week, 'test', `Test ${x.name}`, { topic_id: t.id, test_id: x.id, notes: METHOD.test })
   }
   if (out.length) add(lastVuelta, 'milestone', `${m.label}: 1ª vuelta completa del módulo`)
   return out
