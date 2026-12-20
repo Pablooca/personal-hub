@@ -863,6 +863,12 @@ create index if not exists matchup_notes_user_idx on public.matchup_notes (user_
 alter table public.pokemon_matches add column if not exists cause text not null default '';
 alter table public.pokemon_matches drop constraint if exists pokemon_matches_cause_check;
 alter table public.pokemon_matches add constraint pokemon_matches_cause_check check (cause in ('', 'brick', 'mulligan', 'misplay', 'prized', 'godhand', 'outplayed'));
+-- Road to Birmingham quick log: several loss reasons (built-in keys or custom labels), one-line lesson and kind of session.
+alter table public.pokemon_matches add column if not exists reasons jsonb not null default '[]'::jsonb check (jsonb_typeof(reasons) = 'array');
+alter table public.pokemon_matches add column if not exists lesson text not null default '' check (char_length(lesson) <= 200);
+alter table public.pokemon_matches add column if not exists session text not null default '' check (session in ('', 'testing', 'local', 'online', 'tournament'));
+alter table public.tournament_rounds add column if not exists reasons jsonb not null default '[]'::jsonb check (jsonb_typeof(reasons) = 'array');
+alter table public.tournament_rounds add column if not exists lesson text not null default '' check (char_length(lesson) <= 200);
 alter table public.tcg_decks add column if not exists testing text not null default '' check (testing in ('', 'active', 'paused', 'discarded'));
 
 create table if not exists public.ptcgl_replays (

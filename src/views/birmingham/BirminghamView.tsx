@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BarChart3, BookOpen, Swords, CalendarDays, Dices, Dumbbell, Loader2, PlayCircle, Plus, Target, Trophy } from 'lucide-react'
+import { BarChart3, BookOpen, Swords, CalendarDays, Dices, Dumbbell, ListChecks, Loader2, PlayCircle, Target, Trophy, Zap } from 'lucide-react'
 import { PageHeader } from '../../components/Shell'
 import { Button, Modal, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
@@ -14,6 +14,10 @@ import { BirminghamProvider, useBirmingham } from './context'
 import { Day2Panel } from './Day2Panel'
 import { Guide } from './Guide'
 import { ImpactPanel } from './ImpactPanel'
+import { LogPanel, type OpenLog } from './LogPanel'
+import { QuickLog } from './QuickLog'
+import type { LogEntry } from '../../lib/pokemon/quickLog'
+import type { Tournament } from '../../lib/types'
 import { MetaTable } from './MetaTable'
 import { ReplayPanel } from './ReplayPanel'
 import { BIRMINGHAM_DAY1, defaultFormat } from './shared'
@@ -21,9 +25,10 @@ import { TodayPanel } from './TodayPanel'
 import { TrainingPanel } from './TrainingPanel'
 import { useMeta } from './useMeta'
 
-type Tab = 'today' | 'archetype' | 'training' | 'tournaments' | 'replays' | 'day2' | 'impact' | 'blueprints' | 'meta'
+type Tab = 'today' | 'log' | 'archetype' | 'training' | 'tournaments' | 'replays' | 'day2' | 'impact' | 'blueprints' | 'meta'
 const TABS: { id: Tab; label: string; icon: typeof Dumbbell }[] = [
   { id: 'today', label: 'Hoy', icon: CalendarDays },
+  { id: 'log', label: 'Registro', icon: ListChecks },
   { id: 'archetype', label: 'Mega Lucario', icon: Swords },
   { id: 'training', label: 'Entreno', icon: Dumbbell },
   { id: 'tournaments', label: 'Torneos', icon: Trophy },
@@ -40,10 +45,14 @@ export function BirminghamView() {
   // Always opens on today's plan.
   const [tab, setTab] = useState<Tab>('today')
   const [registering, setRegistering] = useState<number | null>(null)
+  // Quick log: `n` remounts it; edit / tournament prefill it.
+  const [quick, setQuick] = useState<{ n: number; edit?: LogEntry; tournament?: Tournament } | null>(null)
+  const openLog: OpenLog = (o) => setQuick({ n: Date.now(), ...o })
   const [calc, setCalc] = useState<CalcSeed | null>(null)
   const today = toDateKey(new Date())
   const left = daysBetween(today, BIRMINGHAM_DAY1)
-  const register = () => setRegistering(0)
+  const register = () => openLog({})
+  const fullForm = () => setRegistering(0)
   const deckPref = (() => {
     try {
       return JSON.parse(localStorage.getItem('ph-bham-deck') ?? '""') as string
@@ -61,8 +70,8 @@ export function BirminghamView() {
         actions={
           <>
             <span className="num rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-sm font-semibold text-accent">{left > 0 ? `Faltan ${left} días` : left === 0 ? '¡Hoy es el día!' : 'Terminado'}</span>
-            <Button variant="primary" onClick={register}>
-              <Plus className="size-4" /> Registrar partida
+            <Button variant="primary" onClick={register} disabled={!file}>
+              <Zap className="size-4" /> Registrar partida
             </Button>
           </>
         }
@@ -88,16 +97,33 @@ export function BirminghamView() {
       ) : (
         <BirminghamProvider file={file}>
           <TabGuide tab={tab} />
-          {tab !== 'today' && tab !== 'tournaments' && <MetaStrip />}
+          {tab !== 'today' && tab !== 'tournaments' && tab !== 'log' && <MetaStrip />}
           {tab === 'today' && <TodayPanel onRegister={register} />}
+          {tab === 'log' && <LogPanel onLog={openLog} />}
           {tab === 'archetype' && <ArchetypePanel />}
           {tab === 'training' && <TrainingPanel onRegister={register} />}
           {tab === 'tournaments' && <TournamentsTab onCalculator={setCalc} />}
-          {tab === 'replays' && <ReplayPanel onRegister={register} />}
+          {tab === 'replays' && <ReplayPanel onRegister={fullForm} />}
           {tab === 'day2' && <Day2Panel />}
           {tab === 'impact' && <ImpactPanel />}
           {tab === 'blueprints' && <BlueprintsPanel />}
           {tab === 'meta' && <MetaTable />}
+          {quick && (
+            <QuickLog
+              key={quick.n}
+              edit={quick.edit}
+              tournament={quick.tournament}
+              onClose={() => setQuick(null)}
+              onFullForm={
+                quick.tournament
+                  ? undefined
+                  : () => {
+                      setQuick(null)
+                      fullForm()
+                    }
+              }
+            />
+          )}
         </BirminghamProvider>
       )}
       {calc && (
@@ -129,6 +155,12 @@ function TabGuide({ tab }: { tab: Tab }) {
       return (
         <Guide id="today" title="Hoy: qué toca entrenar y con qué mazo vas mejor">
           <p>Tus objetivos de hoy (volumen de ladder con el pool y un bloque de habilidad), la hoja de ruta día a día hasta Birmingham y la comparativa de los mazos que estás probando para elegir el que más opciones tiene de pasar el corte ({cut}).</p>
+        </Guide>
+      )
+    case 'log':
+      return (
+        <Guide id="log" title="Registro: tus partidas, en qué fallas y tus torneos">
+          <p>Registra cada partida en segundos (resultado, rival, si empezaste y, si pierdes, por qué). Arriba, tu winrate por formato y por turno, los matchups con su motivo de derrota más repetido y en qué se te van las derrotas. Crea un torneo una vez y cada ronda es un registro rápido. Toca una partida para corregirla.</p>
         </Guide>
       )
     case 'archetype':

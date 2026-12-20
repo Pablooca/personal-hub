@@ -3,6 +3,10 @@ import type { Match } from '../../lib/pokemon/stats'
 import type { TrainGame } from '../../lib/pokemon/training'
 import type { GameCause, MatchFormat } from '../../lib/types'
 import { ARCHETYPE, META } from '../pokemon/data'
+import { causeFor } from '../../lib/pokemon/quickLog'
+
+/** The single cause the Entreno analysis reads: the saved one, or the one the quick-log reasons imply (rounds only have reasons). */
+const causeOfRow = (r: { cause?: GameCause; reasons?: string[] }): GameCause => r.cause || causeFor(r.reasons ?? [])
 
 export const BIRMINGHAM_DAY1 = '2027-01-30'
 export const DECK_LOCK = '2027-01-03'
@@ -38,7 +42,7 @@ export function trainGames(meta: MetaFile, ms: readonly Match[], deckIds: Readon
     if (m.t.game !== 'tcg' || !m.t.deck_id || !deckIds.has(m.t.deck_id) || m.t.date < from) continue
     const res = m.r.result
     if (res !== 'win' && res !== 'loss' && res !== 'tie') continue
-    out.push({ result: res, format: m.format, wentFirst: m.r.went_first, cause: ((m.r as { cause?: GameCause }).cause ?? '') as GameCause, rival: labsIdOf(meta, m.r), date: m.t.date })
+    out.push({ result: res, format: m.format, wentFirst: m.r.went_first, cause: causeOfRow(m.r as { cause?: GameCause; reasons?: string[] }), rival: labsIdOf(meta, m.r), date: m.t.date })
   }
   return out
 }

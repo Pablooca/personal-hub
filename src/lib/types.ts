@@ -784,10 +784,18 @@ export interface PokemonMatch {
   teams: { mine: ReplayMon[]; rival: ReplayMon[] } | null
   replays: ReplayGame[]
   notes: string
-  /** Road to Birmingham: what decided the game ('' = not set). */
+  /** Road to Birmingham: what decided the game ('' = not set). Legacy single tag; `reasons` supersedes it. */
   cause?: GameCause
+  /** Why it was lost: built-in keys (see LOSS_REASONS) or custom labels. */
+  reasons?: string[]
+  /** One line: what I would do differently. */
+  lesson?: string
+  /** Kind of session it was played in ('' = before it was recorded: testing). */
+  session?: MatchSession
   created_at: string
 }
+
+export type MatchSession = '' | 'testing' | 'local' | 'online' | 'tournament'
 
 export type GameCause = '' | 'brick' | 'mulligan' | 'misplay' | 'prized' | 'godhand' | 'outplayed'
 /** Road to Birmingham testing pool: '' = not in the pool. */
@@ -874,6 +882,10 @@ export interface TournamentRound {
   /** Table where it was played; null = not noted. */
   table_number: number | null
   notes: string
+  /** Why it was lost: built-in keys (see LOSS_REASONS) or custom labels. */
+  reasons?: string[]
+  /** One line: what I would do differently. */
+  lesson?: string
   created_at: string
 }
 
