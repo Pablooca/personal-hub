@@ -14,14 +14,12 @@ import { GamesEditor, RivalDeckPicker, Toggle, VgcSide, type RivalDeck } from '.
 import { Choice, FORMAT_LABEL, RESULT_STYLES, SpeciesSprite } from './parts'
 import { loadSets, savedMatch } from './replays'
 import { detectArchetype, isPtcglLog, parseLog } from '../../lib/pokemon/ptcgl'
-import { CAUSE_LABELS } from '../../lib/pokemon/training'
+import { causeFor, reasonsOf } from '../../lib/pokemon/quickLog'
+import { LossReasons } from '../birmingham/LossReasons'
 import prevo from '../../data/pokemon/prevo.json'
 import { useMeta } from '../birmingham/useMeta'
 import { rivalFields } from '../birmingham/shared'
 import { readPlayer, savePlayer } from './RoundLogs'
-import type { GameCause } from '../../lib/types'
-
-const CAUSES = Object.entries(CAUSE_LABELS) as [Exclude<GameCause, ''>, string][]
 
 type Result = RoundGame['result']
 const RESULTS: Result[] = ['win', 'loss', 'tie']
@@ -82,7 +80,8 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
   const [notes, setNotes] = useState(match?.notes ?? '')
   const [replays, setReplays] = useState(match?.replays ?? [])
   const [sheets, setSheets] = useState(match?.teams ?? null)
-  const [cause, setCause] = useState<GameCause>(match?.cause ?? '')
+  const [reasons, setReasons] = useState<string[]>(match ? reasonsOf(match) : [])
+  const [lesson, setLesson] = useState(match?.lesson ?? '')
 
   // ---- TCG Live game log (TCG only)
   const metaFile = useMeta()
@@ -255,8 +254,12 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
       teams: tcg ? null : sheets,
       replays: tcg ? [] : replays,
       notes,
-      cause: tcg ? cause : '',
+      cause: tcg && result === 'loss' ? causeFor(reasons, match?.cause ?? '') : '',
     }
+    // New fields only when they matter, so games still save before schema.sql adds them.
+    const lost = tcg && result === 'loss'
+    if ((lost && reasons.length) || match?.reasons?.length) row.reasons = lost ? reasons : []
+    if ((lost && lesson.trim()) || match?.lesson) row.lesson = lost ? lesson.trim().slice(0, 200) : ''
     onSaved(another)
     if (!tcg && teamId === NEW_TEAM && sheets) row.team_id = await teamFrom(sheets.mine)
     if (match) {
@@ -491,18 +494,7 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
                 {!withReplays && <p className="mt-1.5 text-xs text-muted">Se calcula con las partidas; cámbialo si hubo abandono.</p>}
               </div>
 
-              {tcg && (
-                <div>
-                  <span className="label">Qué decidió la partida (opcional)</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {CAUSES.map(([k, label]) => (
-                      <button key={k} type="button" aria-pressed={cause === k} onClick={() => setCause(cause === k ? '' : k)} className={cx('rounded-full border px-2.5 py-1 text-xs transition', cause === k ? (k === 'brick' || k === 'mulligan' || k === 'misplay' ? 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300' : 'border-accent/50 bg-accent/10 text-accent') : 'border-line text-muted hover:text-fg')}>
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+              {tcg && result === 'loss' && <LossReasons reasons={reasons} onReasons={setReasons} lesson={lesson} onLesson={setLesson} />}
 
               <Field label="Nombre del rival (opcional)">
                 <input className="field" value={opponent} maxLength={120} autoComplete="off" onChange={(e) => setOpponent(e.target.value)} />

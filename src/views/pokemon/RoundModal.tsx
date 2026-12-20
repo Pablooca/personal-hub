@@ -3,6 +3,8 @@ import prevo from '../../data/pokemon/prevo.json'
 import { detectArchetype } from '../../lib/pokemon/ptcgl'
 import { listPokemon } from '../../lib/pokemon/rivalList'
 import { rivalFields } from '../birmingham/shared'
+import { LossReasons } from '../birmingham/LossReasons'
+import { reasonsOf } from '../../lib/pokemon/quickLog'
 import { useMeta } from '../birmingham/useMeta'
 import { RivalListField, RoundLogsField, type PendingLog } from './RoundLogs'
 import { ClipboardPaste, Plus, Search, Trash2, X } from 'lucide-react'
@@ -144,6 +146,8 @@ export function RoundModal({
   const [mons, setMons] = useState<RivalPokemon[]>(round?.opponent_pokemon ?? [])
   const [mine, setMine] = useState<string[]>(round?.my_pokemon ?? [])
   const [notes, setNotes] = useState(round?.notes ?? '')
+  const [reasons, setReasons] = useState<string[]>(round ? reasonsOf(round) : [])
+  const [lesson, setLesson] = useState(round?.lesson ?? '')
   const [table, setTable] = useState(() => String(round ? (round.table_number ?? '') : phase === 'swiss' ? (readNextTable(t.id, number) ?? '') : ''))
   const own = useMemo(() => (team ? parseTeam(team.paste).mons.map((m) => m.species) : []), [team])
   const meta = useMeta()
@@ -220,6 +224,7 @@ export function RoundModal({
     const agreed = result === 'id'
     const free = agreed || isFreeWin(result)
     const team = mons.filter((m) => m.species)
+    const lost = tcg && result === 'loss'
     const played = tcg ? games : games.map((g) => cleanPicks(g, team))
     // The round keeps every Pokémon I brought in some game (or the old round-level choice).
     const brought = [...new Set(played.flatMap((g) => g.mine ?? []))]
@@ -240,6 +245,9 @@ export function RoundModal({
       opponent_list: free || !tcg ? '' : list.trim(),
       table_number: phase === 'swiss' && result !== 'bye' && Number(table) >= 1 ? Math.min(5000, Math.floor(Number(table))) : null,
       notes,
+      // New fields only when they matter, so rounds still save before schema.sql adds them.
+      ...((lost && reasons.length) || round?.reasons?.length ? { reasons: lost ? reasons : [] } : {}),
+      ...((lost && lesson.trim()) || round?.lesson ? { lesson: lost ? lesson.trim().slice(0, 200) : '' } : {}),
     }
     onSaved(another)
     // The rival's record is kept in its own card: never overwrite it from here.
@@ -362,6 +370,8 @@ export function RoundModal({
             />
             <p className="mt-1.5 text-xs text-muted">{tieInCut ? 'En el Top Cut no puede haber empate: añade la partida que falta.' : result === 'id' ? 'Empate intencionado: 1 punto para cada uno. No se jugó, así que no cuenta en tus estadísticas de partidas.' : result === 'no_show' ? 'El rival no se presentó: ganas la ronda, pero no cuenta en tus estadísticas de partidas.' : 'Se calcula con las partidas; cámbialo si hubo abandono. Si acordasteis empatar sin jugar, elige ID.'}</p>
           </div>
+
+          {tcg && result === 'loss' && <LossReasons reasons={reasons} onReasons={setReasons} lesson={lesson} onLesson={setLesson} />}
 
           {result !== 'bye' && (
             <Field label="Nombre del rival (opcional)">

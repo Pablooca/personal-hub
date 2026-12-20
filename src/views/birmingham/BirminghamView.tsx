@@ -153,8 +153,8 @@ function TabGuide({ tab }: { tab: Tab }) {
   switch (tab) {
     case 'today':
       return (
-        <Guide id="today" title="Hoy: qué toca entrenar y con qué mazo vas mejor">
-          <p>Tus objetivos de hoy (volumen de ladder con el pool y un bloque de habilidad), la hoja de ruta día a día hasta Birmingham y la comparativa de los mazos que estás probando para elegir el que más opciones tiene de pasar el corte ({cut}).</p>
+        <Guide id="today-v2" title="Hoy: fechas clave, lo que llevas jugado y con qué mazo vas mejor">
+          <p>Sin objetivos ni calendario: juegas cuando puedes. Aquí ves las partidas de hoy, de los últimos 7 días y desde el inicio, las fechas clave hasta Birmingham y la comparativa de los mazos que estás probando para elegir el que más opciones tiene de pasar el corte ({cut}).</p>
         </Guide>
       )
     case 'log':

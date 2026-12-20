@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, FileText, Plus, Trash2, X } from 'lucide-react'
+import { ChevronDown, FileText, Plus, Trash2 } from 'lucide-react'
 import { Button, Modal, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import {
-  BO1_SCORES, BO3_SCORES, LOSS_REASONS, SESSIONS, causeFor, cleanReason, gamesOfScore, isBuiltIn, reasonLabel, recText, resultOfScore, scoreOf, liveRecord,
+  BO1_SCORES, BO3_SCORES, SESSIONS, causeFor, gamesOfScore, reasonLabel, recText, resultOfScore, scoreOf, liveRecord,
   type LogEntry, type Score,
 } from '../../lib/pokemon/quickLog'
 import { roundFormat } from '../../lib/pokemon/stats'
@@ -12,7 +12,8 @@ import type { MatchFormat, MatchSession, NewRow, Tournament } from '../../lib/ty
 import { useData } from '../../state/data'
 import { Combobox, DeckIcons, RESULT_STYLES } from '../pokemon/parts'
 import { useBirmingham } from './context'
-import { matchEntry, readCustomReasons, roundEntry, saveCustomReasons, useLogEntries } from './logData'
+import { matchEntry, roundEntry, useLogEntries } from './logData'
+import { LossReasons } from './LossReasons'
 import { defaultFormat, rivalFields } from './shared'
 import { deckLabel } from './ui'
 
@@ -55,9 +56,6 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
   const [date, setDate] = useState(edit?.date ?? (t ? t.date : today))
   const [opponent, setOpponent] = useState(match?.opponent_name ?? round?.opponent_name ?? '')
   const [more, setMore] = useState(false)
-  const [customs, setCustoms] = useState(readCustomReasons)
-  const [editChips, setEditChips] = useState(false)
-  const [newChip, setNewChip] = useState('')
   const [saved, setSaved] = useState<LogEntry[]>([])
   const [busy, setBusy] = useState(false)
   const firstBtn = useRef<HTMLButtonElement>(null)
@@ -79,31 +77,9 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
   }, [entries, meta.decks, today])
   const options = useMemo(() => [...meta.decks].sort((a, b) => b.p1 - a.p1).map((d) => ({ value: d.id, label: d.name, icon: <DeckIcons icons={d.icons} size={20} /> })), [meta.decks])
 
-  // Custom reasons: the ones added here plus any already used in my games.
-  const chips = useMemo(() => {
-    const used = entries.flatMap((e) => e.reasons).filter((r) => !isBuiltIn(r))
-    return [...LOSS_REASONS.map(([k]) => k as string), ...new Set([...customs, ...used, ...reasons.filter((r) => !isBuiltIn(r))])]
-  }, [customs, entries, reasons])
-
   const pickRival = (r: Rival) => {
     setRival(r)
     setRivalTouched(true)
-  }
-  const toggleReason = (r: string) => setReasons((x) => (x.includes(r) ? x.filter((y) => y !== r) : [...x, r]))
-  function addChip() {
-    const c = cleanReason(newChip)
-    if (!c) return
-    const list = customs.includes(c) || isBuiltIn(c) ? customs : [...customs, c]
-    setCustoms(list)
-    saveCustomReasons(list)
-    if (!reasons.includes(c)) setReasons([...reasons, c])
-    setNewChip('')
-  }
-  function dropChip(c: string) {
-    const list = customs.filter((x) => x !== c)
-    setCustoms(list)
-    saveCustomReasons(list)
-    setReasons((x) => x.filter((y) => y !== c))
   }
 
   function rivalPatch() {
@@ -331,67 +307,7 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
           />
         </div>
 
-        {loss && (
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="label mb-0">¿Por qué perdiste?</span>
-              <button type="button" className="text-xs text-muted hover:text-fg" onClick={() => setEditChips((x) => !x)} aria-pressed={editChips}>
-                {editChips ? 'Listo' : 'Editar motivos'}
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {chips.map((c) => {
-                const on = reasons.includes(c)
-                const custom = !isBuiltIn(c)
-                return (
-                  <span key={c} className="inline-flex">
-                    <button
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => toggleReason(c)}
-                      className={cx('min-h-8 rounded-full border px-3 text-xs transition', on ? 'border-rose-500/60 bg-rose-500/20 font-semibold text-rose-800 dark:text-rose-200' : 'border-line bg-surface text-muted hover:text-fg', editChips && custom && 'rounded-r-none')}
-                    >
-                      {reasonLabel(c)}
-                    </button>
-                    {editChips && custom && customs.includes(c) && (
-                      <button type="button" aria-label={`Quitar el motivo ${c}`} onClick={() => dropChip(c)} className="grid min-h-8 place-items-center rounded-r-full border border-l-0 border-line px-1.5 text-muted hover:text-rose-600">
-                        <X className="size-3" />
-                      </button>
-                    )}
-                  </span>
-                )
-              })}
-              {editChips && (
-                <form
-                  className="inline-flex"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    addChip()
-                  }}
-                >
-                  <input className="field h-8 w-40 rounded-r-none py-0 text-xs" placeholder="Nuevo motivo…" maxLength={40} value={newChip} onChange={(e) => setNewChip(e.target.value)} aria-label="Nuevo motivo" />
-                  <button type="submit" className="grid h-8 place-items-center rounded-r-lg border border-l-0 border-line px-2 text-muted hover:text-fg" aria-label="Añadir motivo">
-                    <Plus className="size-3.5" />
-                  </button>
-                </form>
-              )}
-            </div>
-            <input
-              className="field mt-2 text-sm"
-              maxLength={200}
-              value={lesson}
-              placeholder="¿Qué haría diferente? (opcional)"
-              aria-label="¿Qué haría diferente?"
-              onChange={(e) => setLesson(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !(e.metaKey || e.ctrlKey)) {
-                  e.preventDefault()
-                  void save(!edit)
-                }
-              }}
-            />
-          </div>
-        )}
+        {loss && <LossReasons reasons={reasons} onReasons={setReasons} lesson={lesson} onLesson={setLesson} onEnter={() => void save(!edit)} />}
 
         <div>
           <button type="button" onClick={() => setMore((x) => !x)} aria-expanded={more} className="inline-flex min-h-8 items-center gap-1 text-xs text-muted hover:text-fg">
