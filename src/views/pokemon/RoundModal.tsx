@@ -3,8 +3,9 @@ import prevo from '../../data/pokemon/prevo.json'
 import { detectArchetype } from '../../lib/pokemon/ptcgl'
 import { listPokemon } from '../../lib/pokemon/rivalList'
 import { rivalFields } from '../birmingham/shared'
-import { LossReasons } from '../birmingham/LossReasons'
-import { reasonsOf } from '../../lib/pokemon/quickLog'
+import { LossReasons, RivalConcedes } from '../birmingham/LossReasons'
+import { Mulligans } from '../birmingham/Mulligans'
+import { fitReasons, reasonsOf } from '../../lib/pokemon/quickLog'
 import { useMeta } from '../birmingham/useMeta'
 import { RivalListField, RoundLogsField, type PendingLog } from './RoundLogs'
 import { ClipboardPaste, Plus, Search, Trash2, X } from 'lucide-react'
@@ -148,6 +149,8 @@ export function RoundModal({
   const [notes, setNotes] = useState(round?.notes ?? '')
   const [reasons, setReasons] = useState<string[]>(round ? reasonsOf(round) : [])
   const [lesson, setLesson] = useState(round?.lesson ?? '')
+  const [mulls, setMulls] = useState(round?.mulligans ?? 0)
+  const [oppMulls, setOppMulls] = useState(round?.opp_mulligans ?? 0)
   const [table, setTable] = useState(() => String(round ? (round.table_number ?? '') : phase === 'swiss' ? (readNextTable(t.id, number) ?? '') : ''))
   const own = useMemo(() => (team ? parseTeam(team.paste).mons.map((m) => m.species) : []), [team])
   const meta = useMeta()
@@ -225,6 +228,7 @@ export function RoundModal({
     const free = agreed || isFreeWin(result)
     const team = mons.filter((m) => m.species)
     const lost = tcg && result === 'loss'
+    const tags = tcg && (result === 'win' || result === 'loss' || result === 'tie') ? fitReasons(result, reasons) : []
     const played = tcg ? games : games.map((g) => cleanPicks(g, team))
     // The round keeps every Pokémon I brought in some game (or the old round-level choice).
     const brought = [...new Set(played.flatMap((g) => g.mine ?? []))]
@@ -246,7 +250,9 @@ export function RoundModal({
       table_number: phase === 'swiss' && result !== 'bye' && Number(table) >= 1 ? Math.min(5000, Math.floor(Number(table))) : null,
       notes,
       // New fields only when they matter, so rounds still save before schema.sql adds them.
-      ...((lost && reasons.length) || round?.reasons?.length ? { reasons: lost ? reasons : [] } : {}),
+      ...(tags.length || round?.reasons?.length ? { reasons: tags } : {}),
+      ...((tcg && !free && mulls) || round?.mulligans ? { mulligans: tcg && !free ? mulls : 0 } : {}),
+      ...((tcg && !free && oppMulls) || round?.opp_mulligans ? { opp_mulligans: tcg && !free ? oppMulls : 0 } : {}),
       ...((lost && lesson.trim()) || round?.lesson ? { lesson: lost ? lesson.trim().slice(0, 200) : '' } : {}),
     }
     onSaved(another)
@@ -371,6 +377,8 @@ export function RoundModal({
             <p className="mt-1.5 text-xs text-muted">{tieInCut ? 'En el Top Cut no puede haber empate: añade la partida que falta.' : result === 'id' ? 'Empate intencionado: 1 punto para cada uno. No se jugó, así que no cuenta en tus estadísticas de partidas.' : result === 'no_show' ? 'El rival no se presentó: ganas la ronda, pero no cuenta en tus estadísticas de partidas.' : 'Se calcula con las partidas; cámbialo si hubo abandono. Si acordasteis empatar sin jugar, elige ID.'}</p>
           </div>
 
+          {tcg && result !== 'bye' && result !== 'id' && result !== 'no_show' && result !== null && <Mulligans mine={mulls} rival={oppMulls} onMine={setMulls} onRival={setOppMulls} />}
+          {tcg && result === 'win' && <RivalConcedes reasons={reasons} onReasons={setReasons} />}
           {tcg && result === 'loss' && <LossReasons reasons={reasons} onReasons={setReasons} lesson={lesson} onLesson={setLesson} />}
 
           {result !== 'bye' && (

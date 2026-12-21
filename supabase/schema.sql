@@ -869,6 +869,11 @@ alter table public.pokemon_matches add column if not exists lesson text not null
 alter table public.pokemon_matches add column if not exists session text not null default '' check (session in ('', 'testing', 'local', 'online', 'tournament'));
 alter table public.tournament_rounds add column if not exists reasons jsonb not null default '[]'::jsonb check (jsonb_typeof(reasons) = 'array');
 alter table public.tournament_rounds add column if not exists lesson text not null default '' check (char_length(lesson) <= 200);
+-- Mulligans taken by me and by the rival (whole match or round).
+alter table public.pokemon_matches add column if not exists mulligans smallint not null default 0 check (mulligans between 0 and 30);
+alter table public.pokemon_matches add column if not exists opp_mulligans smallint not null default 0 check (opp_mulligans between 0 and 30);
+alter table public.tournament_rounds add column if not exists mulligans smallint not null default 0 check (mulligans between 0 and 30);
+alter table public.tournament_rounds add column if not exists opp_mulligans smallint not null default 0 check (opp_mulligans between 0 and 30);
 alter table public.tcg_decks add column if not exists testing text not null default '' check (testing in ('', 'active', 'paused', 'discarded'));
 
 create table if not exists public.ptcgl_replays (

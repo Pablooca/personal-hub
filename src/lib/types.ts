@@ -792,6 +792,10 @@ export interface PokemonMatch {
   lesson?: string
   /** Kind of session it was played in ('' = before it was recorded: testing). */
   session?: MatchSession
+  /** Mulligans I took (whole match). */
+  mulligans?: number
+  /** Mulligans the rival took. */
+  opp_mulligans?: number
   created_at: string
 }
 
@@ -886,6 +890,10 @@ export interface TournamentRound {
   reasons?: string[]
   /** One line: what I would do differently. */
   lesson?: string
+  /** Mulligans I took (whole match). */
+  mulligans?: number
+  /** Mulligans the rival took. */
+  opp_mulligans?: number
   created_at: string
 }
 

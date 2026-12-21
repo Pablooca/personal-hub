@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyFilters, causeFor, dashboard, gamesOfScore, liveRecord, reasonsOf, resultOfScore, scoreOf, tone, tournamentSession, type LogEntry } from './quickLog.ts'
+import { applyFilters, causeFor, dashboard, fitReasons, isBuiltIn, reasonLabel, gamesOfScore, liveRecord, reasonsOf, resultOfScore, scoreOf, tone, tournamentSession, type LogEntry } from './quickLog.ts'
 
 const e = (o: Partial<LogEntry>): LogEntry => ({
   key: Math.random().toString(36), source: 'match', id: 'x', date: '2026-12-15', created: '', deckId: 'd1', format: 'bo1', result: 'win', games: [], first: null,
-  session: 'testing', rival: 'gardevoir', rivalName: 'Gardevoir', rivalIcons: [], reasons: [], lesson: '', tournamentId: null, round: null, ...o,
+  session: 'testing', rival: 'gardevoir', rivalName: 'Gardevoir', rivalIcons: [], reasons: [], lesson: '', mulls: 0, oppMulls: 0, tournamentId: null, round: null, ...o,
 })
 
 test('scores: one tap gives the result and the games, first only for game 1', () => {
@@ -71,4 +71,13 @@ test('filters by list, session and date range; live record', () => {
   const r = liveRecord([e({ result: 'win' }), e({ result: 'loss' }), e({ result: 'win' })])
   assert.equal(`${r.w}-${r.l}-${r.t}`, '2-1-0')
   assert.equal(Math.round(r.rate!), 67)
+})
+
+test('fitReasons keeps only the tags that fit the result', () => {
+  assert.deepEqual(fitReasons('loss', ['concede', 'opp_concede', 'brick']), ['concede', 'brick'])
+  assert.deepEqual(fitReasons('win', ['brick', 'opp_concede']), ['opp_concede'])
+  assert.deepEqual(fitReasons('win', ['brick']), [])
+  assert.deepEqual(fitReasons('tie', ['opp_concede']), [])
+  assert.equal(reasonLabel('opp_concede'), 'El rival concede')
+  assert.equal(isBuiltIn('concede'), true)
 })

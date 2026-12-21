@@ -14,8 +14,9 @@ import { GamesEditor, RivalDeckPicker, Toggle, VgcSide, type RivalDeck } from '.
 import { Choice, FORMAT_LABEL, RESULT_STYLES, SpeciesSprite } from './parts'
 import { loadSets, savedMatch } from './replays'
 import { detectArchetype, isPtcglLog, parseLog } from '../../lib/pokemon/ptcgl'
-import { causeFor, reasonsOf } from '../../lib/pokemon/quickLog'
-import { LossReasons } from '../birmingham/LossReasons'
+import { causeFor, fitReasons, reasonsOf } from '../../lib/pokemon/quickLog'
+import { LossReasons, RivalConcedes } from '../birmingham/LossReasons'
+import { Mulligans } from '../birmingham/Mulligans'
 import prevo from '../../data/pokemon/prevo.json'
 import { useMeta } from '../birmingham/useMeta'
 import { rivalFields } from '../birmingham/shared'
@@ -82,6 +83,8 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
   const [sheets, setSheets] = useState(match?.teams ?? null)
   const [reasons, setReasons] = useState<string[]>(match ? reasonsOf(match) : [])
   const [lesson, setLesson] = useState(match?.lesson ?? '')
+  const [mulls, setMulls] = useState(match?.mulligans ?? 0)
+  const [oppMulls, setOppMulls] = useState(match?.opp_mulligans ?? 0)
 
   // ---- TCG Live game log (TCG only)
   const metaFile = useMeta()
@@ -258,7 +261,10 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
     }
     // New fields only when they matter, so games still save before schema.sql adds them.
     const lost = tcg && result === 'loss'
-    if ((lost && reasons.length) || match?.reasons?.length) row.reasons = lost ? reasons : []
+    const tags = tcg && result ? fitReasons(result, reasons) : []
+    if (tags.length || match?.reasons?.length) row.reasons = tags
+    if ((tcg && mulls) || match?.mulligans) row.mulligans = tcg ? mulls : 0
+    if ((tcg && oppMulls) || match?.opp_mulligans) row.opp_mulligans = tcg ? oppMulls : 0
     if ((lost && lesson.trim()) || match?.lesson) row.lesson = lost ? lesson.trim().slice(0, 200) : ''
     onSaved(another)
     if (!tcg && teamId === NEW_TEAM && sheets) row.team_id = await teamFrom(sheets.mine)
@@ -494,6 +500,8 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
                 {!withReplays && <p className="mt-1.5 text-xs text-muted">Se calcula con las partidas; cámbialo si hubo abandono.</p>}
               </div>
 
+              {tcg && <Mulligans mine={mulls} rival={oppMulls} onMine={setMulls} onRival={setOppMulls} />}
+              {tcg && result === 'win' && <RivalConcedes reasons={reasons} onReasons={setReasons} />}
               {tcg && result === 'loss' && <LossReasons reasons={reasons} onReasons={setReasons} lesson={lesson} onLesson={setLesson} />}
 
               <Field label="Nombre del rival (opcional)">

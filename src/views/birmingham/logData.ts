@@ -25,7 +25,7 @@ export function rivalOf(file: MetaFile, r: RivalRow): { rival: string; rivalName
 export function matchEntry(file: MetaFile, m: PokemonMatch): LogEntry {
   return {
     key: `m:${m.id}`, source: 'match', id: m.id, date: m.date, created: m.created_at, deckId: m.deck_id, format: m.format, result: m.result, games: m.games,
-    first: m.went_first ?? m.games[0]?.first ?? null, session: matchSession(m.session), ...rivalOf(file, m), reasons: reasonsOf(m), lesson: m.lesson ?? '', tournamentId: null, round: null,
+    first: m.went_first ?? m.games[0]?.first ?? null, session: matchSession(m.session), ...rivalOf(file, m), reasons: reasonsOf(m), lesson: m.lesson ?? '', mulls: m.mulligans ?? 0, oppMulls: m.opp_mulligans ?? 0, tournamentId: null, round: null,
   }
 }
 
@@ -33,7 +33,7 @@ export function roundEntry(file: MetaFile, t: Tournament, r: TournamentRound): L
   if (!wasPlayed(r) || (r.result !== 'win' && r.result !== 'loss' && r.result !== 'tie')) return null
   return {
     key: `r:${r.id}`, source: 'round', id: r.id, date: t.date, created: r.created_at, deckId: t.deck_id, format: roundFormat(t, r), result: r.result, games: r.games,
-    first: r.went_first ?? r.games[0]?.first ?? null, session: tournamentSession(t.category, t.mode), ...rivalOf(file, r), reasons: reasonsOf(r), lesson: r.lesson ?? '',
+    first: r.went_first ?? r.games[0]?.first ?? null, session: tournamentSession(t.category, t.mode), ...rivalOf(file, r), reasons: reasonsOf(r), lesson: r.lesson ?? '', mulls: r.mulligans ?? 0, oppMulls: r.opp_mulligans ?? 0,
     tournamentId: t.id, round: r.phase === 'swiss' ? r.number : null,
   }
 }

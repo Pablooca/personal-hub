@@ -3,7 +3,7 @@ import { ChevronDown, FileText, Plus, Trash2 } from 'lucide-react'
 import { Button, Modal, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import {
-  BO1_SCORES, BO3_SCORES, SESSIONS, causeFor, gamesOfScore, reasonLabel, recText, resultOfScore, scoreOf, liveRecord,
+  BO1_SCORES, BO3_SCORES, SESSIONS, causeFor, fitReasons, gamesOfScore, mullText, reasonLabel, recText, resultOfScore, scoreOf, liveRecord,
   type LogEntry, type Score,
 } from '../../lib/pokemon/quickLog'
 import { roundFormat } from '../../lib/pokemon/stats'
@@ -13,7 +13,8 @@ import { useData } from '../../state/data'
 import { Combobox, DeckIcons, RESULT_STYLES } from '../pokemon/parts'
 import { useBirmingham } from './context'
 import { matchEntry, roundEntry, useLogEntries } from './logData'
-import { LossReasons } from './LossReasons'
+import { LossReasons, RivalConcedes } from './LossReasons'
+import { Mulligans } from './Mulligans'
 import { defaultFormat, rivalFields } from './shared'
 import { deckLabel } from './ui'
 
@@ -53,6 +54,8 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
   const [rivalTouched, setRivalTouched] = useState(false)
   const [reasons, setReasons] = useState<string[]>(edit?.reasons ?? [])
   const [lesson, setLesson] = useState(edit?.lesson ?? '')
+  const [mulls, setMulls] = useState(edit?.mulls ?? 0)
+  const [oppMulls, setOppMulls] = useState(edit?.oppMulls ?? 0)
   const [date, setDate] = useState(edit?.date ?? (t ? t.date : today))
   const [opponent, setOpponent] = useState(match?.opponent_name ?? round?.opponent_name ?? '')
   const [more, setMore] = useState(false)
@@ -93,12 +96,14 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
     if (!ok) return
     setBusy(true)
     const r = score ? resultOfScore(score) : (edit?.result ?? 'win')
-    const keepReasons = r === 'loss' ? reasons : []
+    const keepReasons = fitReasons(r, reasons)
     const keepLesson = lesson.trim().slice(0, 200)
     // New fields are only sent when they matter, so games still save before schema.sql adds them.
     const extra = {
       ...(keepReasons.length || (edit?.reasons.length ?? 0) ? { reasons: keepReasons } : {}),
       ...(keepLesson || edit?.lesson ? { lesson: keepLesson } : {}),
+      ...(mulls || edit?.mulls ? { mulligans: mulls } : {}),
+      ...(oppMulls || edit?.oppMulls ? { opp_mulligans: oppMulls } : {}),
     }
     const scoreChanged = !edit || score !== scoreOf(edit.format, edit.result, edit.games) || first !== edit.first || format !== edit.format
     const games = score && scoreChanged ? gamesOfScore(score, first) : (edit?.games ?? [])
@@ -138,6 +143,8 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
     setRivalTouched(false)
     setReasons([])
     setLesson('')
+    setMulls(0)
+    setOppMulls(0)
     setOpponent('')
     firstBtn.current?.focus()
   }
@@ -293,6 +300,7 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
           />
         </div>
 
+        <div className="flex flex-wrap gap-x-6 gap-y-3">
         <div>
           <span className="label">Empecé</span>
           <Pills
@@ -306,7 +314,10 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
             toggle
           />
         </div>
+        <Mulligans mine={mulls} rival={oppMulls} onMine={setMulls} onRival={setOppMulls} />
+        </div>
 
+        {score !== null && resultOfScore(score) === 'win' && <RivalConcedes reasons={reasons} onReasons={setReasons} />}
         {loss && <LossReasons reasons={reasons} onReasons={setReasons} lesson={lesson} onLesson={setLesson} onEnter={() => void save(!edit)} />}
 
         <div>
@@ -340,7 +351,7 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
                   <span className={cx('num w-9 rounded border px-1 text-center font-semibold', RESULT_STYLES[e.result].cls)}>{scoreOf(e.format, e.result, e.games) ?? RESULT_STYLES[e.result].short}</span>
                   <DeckIcons icons={e.rivalIcons} size={18} />
                   <span className="min-w-0 flex-1 truncate">{e.rivalName || 'Sin identificar'}</span>
-                  {e.reasons.length > 0 && <span className="truncate text-muted">{e.reasons.map(reasonLabel).join(', ')}</span>}
+                  {(e.reasons.length > 0 || e.mulls + e.oppMulls > 0) && <span className="truncate text-muted">{[e.reasons.map(reasonLabel).join(', '), mullText(e.mulls, e.oppMulls)].filter(Boolean).join(' · ')}</span>}
                 </li>
               ))}
             </ul>

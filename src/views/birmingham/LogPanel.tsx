@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ChevronRight, Pencil, Plus, Trash2, Trophy, Zap } from 'lucide-react'
 import { Button, Card, Empty, Field, Modal, Segmented, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
-import { SESSIONS, applyFilters, dashboard, games, liveRecord, reasonLabel, recText, scoreOf, sessionLabel, tone, winRate, type Filters, type LogEntry, type Range, type Rec } from '../../lib/pokemon/quickLog'
+import { SESSIONS, applyFilters, dashboard, games, liveRecord, mullText, reasonLabel, recText, scoreOf, sessionLabel, tone, winRate, type Filters, type LogEntry, type Range, type Rec } from '../../lib/pokemon/quickLog'
 import { addDaysKey } from '../../lib/studyPlan'
 import type { MatchFormat, Tournament, TournamentCategory } from '../../lib/types'
 import { useData } from '../../state/data'
@@ -201,7 +201,7 @@ function GameList({ entries, onEdit, rounds }: { entries: LogEntry[]; onEdit: (e
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm">{e.rivalName || 'Sin identificar'}</span>
               <span className="block truncate text-[11px] text-muted">
-                {[e.first === null ? '' : e.first ? '1.º' : '2.º', !rounds && sessionLabel(e.session), e.reasons.map(reasonLabel).join(', '), e.lesson && `«${e.lesson}»`].filter(Boolean).join(' · ')}
+                {[e.first === null ? '' : e.first ? '1.º' : '2.º', !rounds && sessionLabel(e.session), e.reasons.map(reasonLabel).join(', '), mullText(e.mulls, e.oppMulls), e.lesson && `«${e.lesson}»`].filter(Boolean).join(' · ')}
               </span>
             </span>
             <Pencil className="size-3.5 shrink-0 text-faint" aria-hidden />

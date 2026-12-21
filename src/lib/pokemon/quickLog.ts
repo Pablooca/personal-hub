@@ -12,9 +12,12 @@ export const LOSS_REASONS = [
   ['time', 'Mala gestión del tiempo'],
   ['tech', 'Mala decisión de tech / build'],
   ['unknown', 'No conocía el matchup'],
+  ['concede', 'Concedo yo'],
 ] as const
 export type LossReason = (typeof LOSS_REASONS)[number][0]
-const LABEL = new Map<string, string>(LOSS_REASONS)
+/** Tag of a win: the rival conceded (stored in `reasons`, like the loss reasons). */
+export const RIVAL_CONCEDES = 'opp_concede'
+const LABEL = new Map<string, string>([...LOSS_REASONS, [RIVAL_CONCEDES, 'El rival concede']])
 /** Reasons that are on me (play or list), not on the pairing or the luck. */
 export const OWN_REASONS: ReadonlySet<string> = new Set(['misplay', 'brick', 'time', 'tech', 'unknown'])
 
@@ -43,6 +46,15 @@ export function causeFor(reasons: readonly string[], previous: GameCause = ''): 
   if (reasons.includes('brick')) return previous === 'mulligan' ? 'mulligan' : 'brick'
   return previous && reasons.includes(LEGACY[previous]) ? previous : ''
 }
+
+/** Reasons that fit the result: loss reasons on a loss, only «El rival concede» on a win, none on a tie. */
+export function fitReasons(result: RoundGame['result'], reasons: readonly string[]): string[] {
+  if (result === 'loss') return reasons.filter((r) => r !== RIVAL_CONCEDES)
+  return result === 'win' && reasons.includes(RIVAL_CONCEDES) ? [RIVAL_CONCEDES] : []
+}
+
+/** «Mulligans: yo 2 · rival 1»; '' when nobody took one. */
+export const mullText = (mine: number, rival: number) => (mine || rival ? `Mulligans: yo ${mine} · rival ${rival}` : '')
 
 /** Clean a custom reason typed by hand. */
 export const cleanReason = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 40)
@@ -106,6 +118,9 @@ export interface LogEntry {
   rivalIcons: string[]
   reasons: string[]
   lesson: string
+  /** Mulligans: mine and the rival's. */
+  mulls: number
+  oppMulls: number
   tournamentId: string | null
   round: number | null
 }

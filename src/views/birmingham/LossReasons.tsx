@@ -3,12 +3,47 @@ import { Plus, X } from "lucide-react";
 import { cx } from "../../components/ui";
 import {
   LOSS_REASONS,
+  RIVAL_CONCEDES,
   cleanReason,
   isBuiltIn,
   reasonLabel,
 } from "../../lib/pokemon/quickLog";
 import { useData } from "../../state/data";
 import { readCustomReasons, saveCustomReasons } from "./logData";
+
+/** On a win: one tap to note that the rival conceded. */
+export function RivalConcedes({
+  reasons,
+  onReasons,
+}: {
+  reasons: string[];
+  onReasons: (r: string[]) => void;
+}) {
+  const on = reasons.includes(RIVAL_CONCEDES);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        aria-pressed={on}
+        onClick={() =>
+          onReasons(
+            on
+              ? reasons.filter((r) => r !== RIVAL_CONCEDES)
+              : [...reasons, RIVAL_CONCEDES],
+          )
+        }
+        className={cx(
+          "min-h-8 rounded-full border px-3 text-xs transition",
+          on
+            ? "border-emerald-500/60 bg-emerald-500/15 font-semibold text-emerald-800 dark:text-emerald-200"
+            : "border-line bg-surface text-muted hover:text-fg",
+        )}
+      >
+        🏳️ El rival concede
+      </button>
+    </div>
+  );
+}
 
 /** Why a game was lost: one-tap chips (several at once, custom ones too) and one line of what to do differently. */
 export function LossReasons({
