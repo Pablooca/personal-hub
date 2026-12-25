@@ -23,8 +23,8 @@ export interface SimConfig {
    * (0-1 after round 1, 0-2 after round 2…).
    */
   late?: number[]
-  /** Late registrations get a bye for every round they missed (1-0, 2-0…) instead of a loss. */
-  lateBye?: boolean
+  /** Of them too, late registrations given a bye for every round they missed: `lateBye[i]` join after round i + 1 at 1-0, 2-0… */
+  lateBye?: number[]
   rounds: number
   /** Probability that a match ends in a tie (TCG BO3 ≈ 0.02; 0 for BO1 and VGC). */
   tieRate: number
@@ -168,15 +168,19 @@ export function applyDrops(counts: Float64Array, n: number, round: number, rnd: 
   }
 }
 
-/** Late registrations per round, leaving at least two players for round 1. */
-export function lateOf(cfg: Pick<SimConfig, 'late'>, players: number): number[] {
+/** Late registrations per round (with a loss, then with a bye), leaving at least two players for round 1. */
+export function lateOf(cfg: Pick<SimConfig, 'late' | 'lateBye'>, players: number): { loss: number[]; bye: number[] } {
   let room = Math.max(0, players - 2)
-  return (cfg.late ?? []).map((n) => {
-    const k = Math.max(0, Math.min(room, Math.floor(n || 0)))
-    room -= k
-    return k
-  })
+  const fit = (list: readonly number[] | undefined) =>
+    (list ?? []).map((n) => {
+      const k = Math.max(0, Math.min(room, Math.floor(n || 0)))
+      room -= k
+      return k
+    })
+  const loss = fit(cfg.late)
+  return { loss, bye: fit(cfg.lateBye) }
 }
+const sum = (l: readonly number[]) => l.reduce((a, b) => a + b, 0)
 
 /** Seats and the chance of one player tied on `points` getting one of them. */
 export function cutChance(above: number, equal: number, size: number, type: TopCutType, cap: number): number {
@@ -223,7 +227,7 @@ export function simulateSwiss(cfg: SimConfig): SimResult {
 
   for (let s = 0; s < sims; s++) {
     let counts = new Float64Array(1)
-    counts[0] = players - late.reduce((a, b) => a + b, 0)
+    counts[0] = players - sum(late.loss) - sum(late.bye)
     for (let r = 1; r <= rounds; r++) {
       counts = playRound(counts, cfg.tieRate, rnd) as Float64Array<ArrayBuffer>
       const known = cfg.drops[r - 1]
@@ -255,7 +259,8 @@ export function simulateSwiss(cfg: SimConfig): SimResult {
         }
       } else if (known) applyDrops(counts, known, r, rnd)
       // Late registrations join now with every round lost, or won by bye (after this round's drops).
-      counts[cfg.lateBye ? r * 3 : 0] += late[r - 1] ?? 0
+      counts[0] += late.loss[r - 1] ?? 0
+      counts[r * 3] += late.bye[r - 1] ?? 0
     }
     let above = 0
     const rule = cfg.topCut ? cfg.cutRule : null

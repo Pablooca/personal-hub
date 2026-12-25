@@ -103,9 +103,9 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
       return { count, owp: lists.map((l) => Float64Array.from(l).sort()) }
     }
     const gates: FieldSim['gates'] = []
-    // The last players are late registrations: `late[i]` of them join after round i + 1.
+    // The last players are late registrations: `late.loss[i]` and `late.bye[i]` of them join after round i + 1.
     const late = lateOf(cfg, n)
-    let next = n - late.reduce((a, b) => a + b, 0)
+    let next = n - [...late.loss, ...late.bye].reduce((a, b) => a + b, 0)
     let active = Array.from({ length: next }, (_, i) => i)
 
     for (let r = 1; r <= R; r++) {
@@ -183,20 +183,21 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
           lr[p] = 0
         }
       }
-      const joining = late[r - 1] ?? 0
-      if (joining) {
+      const lost = late.loss[r - 1] ?? 0
+      const byes = late.bye[r - 1] ?? 0
+      if (lost + byes) {
         // They join after this round's drops; the rounds they lost count for their Win %.
         // With byes instead: 3 points per missed round; the handbook ignores byes, Limitless counts them as wins.
-        const ids = Array.from({ length: joining }, (_, i) => next + i)
-        for (const p of ids) {
+        const ids = Array.from({ length: lost + byes }, (_, i) => next + i)
+        ids.forEach((p, i) => {
           lr[p] = r
-          if (cfg.lateBye) {
+          if (i >= lost) {
             pts[p] = r * 3
             lw[p] = r
           } else rounds[p] = r
-        }
+        })
         active = active.concat(ids)
-        next += joining
+        next += lost + byes
       }
     }
 

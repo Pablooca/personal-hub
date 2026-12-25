@@ -168,7 +168,8 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
     players: tournament?.players?.toString() ?? '',
     late: tournament?.late_players ? String(tournament.late_players) : '',
     late2: tournament?.late_players_r2 ? String(tournament.late_players_r2) : '',
-    lateBye: Boolean(tournament?.late_bye),
+    bye1: tournament?.late_byes ? String(tournament.late_byes) : '',
+    bye2: tournament?.late_byes_r2 ? String(tournament.late_byes_r2) : '',
     swiss_rounds: tournament?.swiss_rounds?.toString() ?? '',
     swiss_format: tournament?.swiss_format ?? ('bo3' as MatchFormat),
     phases: (tournament?.swiss_phases ?? []).length > 1 ? tournament!.swiss_phases.map(toDraft) : ([] as PhaseDraft[]),
@@ -192,7 +193,9 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
   const official = players && players >= MIN_PLAYERS ? structureFor(f.game, eventKind(f.category, f.mode), players) : null
   const late1 = num(f.late) ?? 0
   const late2 = num(f.late2) ?? 0
-  const late = late1 + late2
+  const bye1 = num(f.bye1) ?? 0
+  const bye2 = num(f.bye2) ?? 0
+  const late = late1 + late2 + bye1 + bye2
   const cpRange = cpForPlacement(f.category, f.bracket, num(f.placement) || null, players ? players + late : null)
   const suggestedCp = cpRange && cpRange.min === cpRange.max ? cpRange.min : null
   const needsFormat = f.has_top_cut && !f.top_cut_format
@@ -273,7 +276,8 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
       // Only sent when it matters, so tournaments still save before the column exists.
       ...(late1 || tournament?.late_players ? { late_players: late1 } : {}),
       ...(late2 || tournament?.late_players_r2 ? { late_players_r2: late2 } : {}),
-      ...((late && f.lateBye) || tournament?.late_bye ? { late_bye: Boolean(late && f.lateBye) } : {}),
+      ...(bye1 || tournament?.late_byes ? { late_byes: bye1 } : {}),
+      ...(bye2 || tournament?.late_byes_r2 ? { late_byes_r2: bye2 } : {}),
       swiss_rounds: multi ? totalRounds(phases) : num(f.swiss_rounds) || null,
       swiss_format: multi ? phases[0].format : f.swiss_format,
       // Only sent when it matters, so tournaments still save before the column exists.
@@ -422,12 +426,6 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
             <Field label="Inscritos">
               <input className="field num" inputMode="numeric" value={f.players} onChange={(e) => set('players', e.target.value)} placeholder="N" />
             </Field>
-            <Field label={`Tarde en ronda 1 (${f.lateBye ? '1-0' : '0-1'})`}>
-              <input className="field num" inputMode="numeric" value={f.late} onChange={(e) => set('late', e.target.value)} placeholder="0" aria-describedby="late-hint" />
-            </Field>
-            <Field label={`Tarde en ronda 2 (${f.lateBye ? '2-0' : '0-2'})`}>
-              <input className="field num" inputMode="numeric" value={f.late2} onChange={(e) => set('late2', e.target.value)} placeholder="0" aria-describedby="late-hint" />
-            </Field>
             <Field label="Rondas suizas">
               {multi ? (
                 <input className="field num" value={totalRounds(phases) || '—'} readOnly aria-describedby="phases-total" />
@@ -435,16 +433,21 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
                 <input className="field num" inputMode="numeric" value={f.swiss_rounds} onChange={(e) => set('swiss_rounds', e.target.value)} placeholder="—" />
               )}
             </Field>
+            <Field label="Tarde R1 sin bye (0-1)">
+              <input className="field num" inputMode="numeric" value={f.late} onChange={(e) => set('late', e.target.value)} placeholder="0" aria-describedby="late-hint" />
+            </Field>
+            <Field label="Tarde R1 con bye (1-0)">
+              <input className="field num" inputMode="numeric" value={f.bye1} onChange={(e) => set('bye1', e.target.value)} placeholder="0" aria-describedby="late-hint" />
+            </Field>
+            <Field label="Tarde R2 sin bye (0-2)">
+              <input className="field num" inputMode="numeric" value={f.late2} onChange={(e) => set('late2', e.target.value)} placeholder="0" aria-describedby="late-hint" />
+            </Field>
+            <Field label="Tarde R2 con bye (2-0)">
+              <input className="field num" inputMode="numeric" value={f.bye2} onChange={(e) => set('bye2', e.target.value)} placeholder="0" aria-describedby="late-hint" />
+            </Field>
           </div>
-          {late > 0 && (
-            <label className="-mt-1 flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-0.5" checked={f.lateBye} onChange={(e) => set('lateBye', e.target.checked)} />
-              <span>Los que entraron tarde recibieron bye (empiezan ganando) en vez de derrota</span>
-            </label>
-          )}
           <p id="late-hint" className="-mt-2 text-xs text-muted">
-            Inscritos: quienes juegan la ronda 1 (mesas × 2, más el bye normal si lo hay). No cuentes ahí a los que llegaron tarde aunque les dieran bye en la ronda 1: van en «Tarde en ronda 1».{' '}
-            {f.lateBye ? 'Con bye, los de la ronda 1 empiezan a jugar en la 2 con 1-0; los de la ronda 2, en la 3 con 2-0.' : 'Los que se inscriben tarde en la ronda 1 empiezan a jugar en la 2 con 0-1; los de la ronda 2, en la 3 con 0-2.'}
+            Inscritos: quienes juegan la ronda 1 (mesas × 2, más el bye normal si lo hay). Los que llegan tarde van aparte, aunque les den bye en la ronda 1: con «missed round» empiezan perdiendo (0-1, o 0-2 si entran en la 2) y con bye, ganando (1-0 o 2-0).
             {players && late ? ` En total, ${players + late} jugadores.` : ''}
           </p>
           {official && (

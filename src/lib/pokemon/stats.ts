@@ -47,10 +47,14 @@ export function decided(games: RoundGame[], f: MatchFormat) {
 }
 
 /** Everyone who played: registered from the start plus late registrations (null = unknown). */
-export const fieldSize = (t: Pick<Tournament, 'players' | 'late_players' | 'late_players_r2'>) => (t.players ? t.players + lateTotal(t) : null)
-export const lateTotal = (t: Pick<Tournament, 'late_players' | 'late_players_r2'>) => (t.late_players ?? 0) + (t.late_players_r2 ?? 0)
-/** Late registrations as the simulator wants them: index 0 joins after round 1, index 1 after round 2. */
-export const lateList = (t: Pick<Tournament, 'late_players' | 'late_players_r2'>) => [t.late_players ?? 0, t.late_players_r2 ?? 0]
+type Late = Pick<Tournament, 'late_players' | 'late_players_r2' | 'late_byes' | 'late_byes_r2'>
+export const fieldSize = (t: Late & Pick<Tournament, 'players'>) => (t.players ? t.players + lateTotal(t) : null)
+/** Late registrations, with a loss or with a bye. */
+export const lateTotal = (t: Late) => (t.late_players ?? 0) + (t.late_players_r2 ?? 0) + (t.late_byes ?? 0) + (t.late_byes_r2 ?? 0)
+/** Late registrations with a loss as the simulator wants them: index 0 joins after round 1, index 1 after round 2. */
+export const lateList = (t: Late) => [t.late_players ?? 0, t.late_players_r2 ?? 0]
+/** The same, given byes instead. */
+export const lateByeList = (t: Late) => [t.late_byes ?? 0, t.late_byes_r2 ?? 0]
 
 /** Drops noted per round as the simulator wants them: blanks inside count as 0, trailing blanks are unknown. */
 export function knownDrops(list: readonly (number | null)[] | undefined): number[] {

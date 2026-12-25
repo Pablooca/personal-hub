@@ -813,7 +813,17 @@ alter table public.tournaments add column if not exists placement_bracket intege
 -- Late registrations (round 1 lost) and drops noted at the end of each round.
 alter table public.tournaments add column if not exists late_players integer not null default 0 check (late_players between 0 and 100000);
 alter table public.tournaments add column if not exists late_players_r2 integer not null default 0 check (late_players_r2 between 0 and 100000);
-alter table public.tournaments add column if not exists late_bye boolean not null default false;
+-- Late registrations given byes instead of a loss for the rounds they missed (round 1 → 1-0, round 2 → 2-0).
+alter table public.tournaments add column if not exists late_byes integer not null default 0 check (late_byes between 0 and 100000);
+alter table public.tournaments add column if not exists late_byes_r2 integer not null default 0 check (late_byes_r2 between 0 and 100000);
+-- Upgrade path: the short-lived yes/no `late_bye` (all late players with a bye) becomes the counts above.
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'tournaments' and column_name = 'late_bye') then
+    execute 'update public.tournaments set late_byes = late_players, late_byes_r2 = late_players_r2, late_players = 0, late_players_r2 = 0 where late_bye';
+    execute 'alter table public.tournaments drop column late_bye';
+  end if;
+end $$;
 alter table public.tournaments add column if not exists round_drops jsonb not null default '[]'::jsonb check (jsonb_typeof(round_drops) = 'array');
 -- Multi-phase Swiss: [{ rounds, format, advance: { points, top, max } }]. Empty = one phase.
 -- Format of the final when it differs from the rest of the top cut (e.g. Top 8 at BO1, final at BO3); null = same.

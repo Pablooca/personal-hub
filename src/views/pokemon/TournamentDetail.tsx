@@ -8,7 +8,7 @@ import { capitalize, fmtDate } from '../../lib/format'
 import { asymmetricCap, CATEGORY_LABELS, bracketOf, cpForPlacement, cutRoundLabel, eventKind, placementLabel, structureFor } from '../../lib/pokemon/structure'
 import { gatesOf, type SimConfig } from '../../lib/pokemon/simulate'
 import { isMultiPhase, phaseOf, ruleText, standing, swissFormatOf, swissPhases, type PhaseSpan } from '../../lib/pokemon/phases'
-import { cutFormatOf, fieldSize, lateList, lateTotal, knownDrops, recordText, roundFormat, shownResult, swissRecord, wasPlayed } from '../../lib/pokemon/stats'
+import { cutFormatOf, fieldSize, lateByeList, lateList, lateTotal, knownDrops, recordText, roundFormat, shownResult, swissRecord, wasPlayed } from '../../lib/pokemon/stats'
 import type { MatchFormat, RoundPhase, Tournament, TournamentRound } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
@@ -34,7 +34,7 @@ export function simFor(t: Tournament): SimConfig | null {
   return {
     players,
     late: lateList(t),
-    lateBye: Boolean(t.late_bye),
+    lateBye: lateByeList(t),
     rounds: t.swiss_rounds,
     tieRate: t.game === 'tcg' && t.swiss_format === 'bo3' ? 0.02 : 0,
     owp: t.mode === 'online' ? 'limitless' : 'handbook',
@@ -338,7 +338,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
                     kind: eventKind(t.category, t.mode),
                     players: fieldSize(t)!,
                     late: lateList(t),
-                    lateBye: Boolean(t.late_bye),
+                    lateBye: lateByeList(t),
                     drops: t.round_drops ?? [],
                     rounds: t.swiss_rounds,
                     topCut: t.has_top_cut ? t.top_cut_size : 0,
