@@ -152,13 +152,19 @@ export function drawDeckStats(canvas: HTMLCanvasElement, d: DeckStatsData, icons
   text('CUÁNDO GANA', PAD, y + 30, sans(21, 700), C.muted)
   y += SECTION
   const gap = 16
-  const bw = (W - 2 * PAD - 3 * gap) / 4
+  // The die is left out when it was never noted (the quick log doesn't ask for it).
+  const dice = played(d.diceWon) + played(d.diceLost) > 0
   const boxes: [string, Tally, string][] = [
     ['Empezando 1.º', d.first, 'partidas'],
     ['Empezando 2.º', d.second, 'partidas'],
-    ['Si gana el dado', d.diceWon, 'enfrentamientos'],
-    ['Si pierde el dado', d.diceLost, 'enfrentamientos'],
+    ...(dice
+      ? ([
+          ['Si gana el dado', d.diceWon, 'enfrentamientos'],
+          ['Si pierde el dado', d.diceLost, 'enfrentamientos'],
+        ] as [string, Tally, string][])
+      : []),
   ]
+  const bw = (W - 2 * PAD - (boxes.length - 1) * gap) / boxes.length
   boxes.forEach(([label, t, unit], i) => {
     const x = PAD + i * (bw + gap)
     panel(x, y, bw, BOX)
@@ -237,8 +243,8 @@ export function drawDeckStats(canvas: HTMLCanvasElement, d: DeckStatsData, icons
     list.forEach((r, i) => {
       const cy = y + i * LINE + LINE / 2
       text(pct(r.record), x + 84, cy, sans(25, 800), tone(r.record), 'right')
-      text(r.name, x + 100, cy, sans(24, 600), C.fg, 'left', half - 100 - 90)
-      text(recordText(r.record), x + half, cy, mono(22), C.muted, 'right')
+      text(r.name, x + 100, cy, sans(24, 600), C.fg, 'left', half - 100 - 120)
+      text(recordText(r.record), x + half - 16, cy, mono(22), C.muted, 'right')
     })
   }
   column(good, PAD)

@@ -11,8 +11,11 @@ import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import { ARCHETYPE, slugName } from './data'
 
-/** Results of a deck as a PNG to pass on to a testing partner: preview, download and share. */
-export function DeckStatsExport({ deck, onClose }: { deck: TcgDeck; onClose: () => void }) {
+/**
+ * Results of a deck as a PNG to pass on to a testing partner: preview, download and share.
+ * `only`: ids of the games to count (e.g. what the Road to Birmingham filters show), with `scope` saying which.
+ */
+export function DeckStatsExport({ deck, onClose, only, scope }: { deck: TcgDeck; onClose: () => void; only?: ReadonlySet<string>; scope?: string }) {
   const toast = useToast()
   const { data } = useData()
   const [image, setImage] = useState<{ file: File; url: string } | null>(null)
@@ -21,10 +24,11 @@ export function DeckStatsExport({ deck, onClose }: { deck: TcgDeck; onClose: () 
   // Built once per opening: a sync in the background must not restart the preview.
   const input = useRef<DeckStatsData | null>(null)
   if (!input.current) {
-    const ms = matchesOf(data.tournaments, data.tournament_rounds, data.pokemon_matches).filter((m) => m.t.deck_id === deck.id && m.t.game === 'tcg')
+    const keep = <T extends { id: string }>(rows: T[]) => (only ? rows.filter((r) => only.has(r.id)) : rows)
+    const ms = matchesOf(data.tournaments, keep(data.tournament_rounds), keep(data.pokemon_matches)).filter((m) => m.t.deck_id === deck.id && m.t.game === 'tcg')
     input.current = {
       title: deck.name,
-      subtitle: [deck.format, deck.version ? versionTag(deck) : '', `a ${fmtDate(new Date(), { day: 'numeric', month: 'short', year: 'numeric' })}`].filter(Boolean).join(' · '),
+      subtitle: [deck.format, deck.version ? versionTag(deck) : '', scope ?? '', `a ${fmtDate(new Date(), { day: 'numeric', month: 'short', year: 'numeric' })}`].filter(Boolean).join(' · '),
       icons: deck.icons,
       changes: deck.version ? deck.changelog : '',
       ...deckStatsOf(ms, (r) => {

@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
-import { ChevronRight, Pencil, Plus, Trash2, Trophy, Zap } from 'lucide-react'
+import { ChevronRight, ImageDown, Pencil, Plus, Trash2, Trophy, Zap } from 'lucide-react'
 import { Button, Card, Empty, Field, Modal, Segmented, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import { SESSIONS, applyFilters, dashboard, games, liveRecord, mullText, reasonLabel, recText, scoreOf, sessionLabel, tone, winRate, type Filters, type LogEntry, type Range, type Rec } from '../../lib/pokemon/quickLog'
 import { addDaysKey } from '../../lib/studyPlan'
-import type { MatchFormat, Tournament, TournamentCategory } from '../../lib/types'
+import type { MatchFormat, TcgDeck, Tournament, TournamentCategory } from '../../lib/types'
 import { useData } from '../../state/data'
+import { useToast } from '../../state/toast'
+import { DeckStatsExport } from '../pokemon/DeckStatsExport'
 import { uid } from '../../lib/format'
 import { DeckIcons, RESULT_STYLES } from '../pokemon/parts'
 import { useBirmingham } from './context'
@@ -18,6 +20,8 @@ const RANGES: { value: Range; label: string }[] = [
   { value: 'training', label: 'Entreno' },
   { value: 'all', label: 'Todo' },
 ]
+/** Range as the picture's subtitle says it. */
+const SCOPE: Record<Range, string> = { '7': 'últimos 7 días', '30': 'últimos 30 días', training: 'entreno', all: '' }
 const TONE_CLS = {
   good: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   warn: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
@@ -31,7 +35,9 @@ export type OpenLog = (o: { edit?: LogEntry; tournament?: Tournament }) => void
 /** Preparation log: what to work on before Birmingham, the events in progress and every game, editable in one tap. */
 export function LogPanel({ onLog }: { onLog: OpenLog }) {
   const { data } = useData()
-  const { file, from } = useBirmingham()
+  const { file, from, deckId: activeDeck } = useBirmingham()
+  const toast = useToast()
+  const [exporting, setExporting] = useState<{ deck: TcgDeck; only: Set<string>; scope: string } | null>(null)
   const all = useLogEntries(file)
   const today = toDateKey(new Date())
   const [f, setF] = useState<Filters>({ deck: '', session: '', range: 'training' })
@@ -40,6 +46,17 @@ export function LogPanel({ onLog }: { onLog: OpenLog }) {
   const shown = useMemo(() => applyFilters(all, f, today, from, (d, n) => addDaysKey(d, -n)), [all, f, today, from])
   const d = useMemo(() => dashboard(shown), [shown])
   const decks = data.tcg_decks.filter((x) => all.some((e) => e.deckId === x.id))
+
+  /** Picture of one list with what the filters show: the filtered list, else the most played one. */
+  function exportStats() {
+    const count = new Map<string, number>()
+    for (const e of shown) if (e.deckId) count.set(e.deckId, (count.get(e.deckId) ?? 0) + 1)
+    const id = f.deck || (activeDeck && count.has(activeDeck) ? activeDeck : [...count].sort((a, b) => b[1] - a[1])[0]?.[0])
+    const deck = data.tcg_decks.find((x) => x.id === id)
+    if (!deck || !count.has(deck.id)) return toast('error', 'No hay partidas con una lista en estos filtros.')
+    const scope = [SCOPE[f.range], f.session ? sessionLabel(f.session) : ''].filter(Boolean).join(' · ')
+    setExporting({ deck, only: new Set(shown.filter((e) => e.deckId === deck.id).map((e) => e.id)), scope })
+  }
 
   return (
     <div className="space-y-4">
@@ -50,7 +67,11 @@ export function LogPanel({ onLog }: { onLog: OpenLog }) {
         <Button onClick={() => setCreating(true)}>
           <Trophy className="size-4" /> Nuevo torneo
         </Button>
+        <Button onClick={exportStats} title="Imagen con los resultados de la lista, según los filtros de abajo">
+          <ImageDown className="size-4" /> Exportar estadísticas
+        </Button>
       </div>
+      {exporting && <DeckStatsExport deck={exporting.deck} only={exporting.only} scope={exporting.scope} onClose={() => setExporting(null)} />}
 
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-2">
         <select className="field h-8 w-auto max-w-full min-w-0 py-0 text-xs" aria-label="Filtrar por lista" value={f.deck} onChange={(e) => setF({ ...f, deck: e.target.value })}>
