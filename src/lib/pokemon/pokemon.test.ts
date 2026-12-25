@@ -9,6 +9,7 @@ import { bracketOf, bracketRange, cpFor, cpForPlacement, cutRoundLabel, placemen
 import { cutChance, mulberry32, myChance, myFinalPoints, playRound, scenarios, simulateSwiss, type SimConfig } from './simulate.ts'
 import { AGREED_DRAW, shownResult, cutFormatOf, decided, diceTally, matchesOf, matchupMatrix, ownMons, resultFromGames, rivalKey, rivalMons, swissRecord, turnTally, winRate } from './stats.ts'
 import { runSections } from './runImage.ts'
+import { deckStatsOf } from './deckStatsImage.ts'
 import { runSummary, summaryStats } from './runSummary.ts'
 import { expectedWin } from './winRate.ts'
 import type { Tournament, TournamentRound } from '../types.ts'
@@ -345,6 +346,21 @@ test('turn and dice tallies', () => {
   assert.equal(winRate(turn.first), 100)
   assert.equal(winRate(turn.second), 0)
   assert.equal(diceTally(ms).rate, 50)
+})
+
+test('deck stats picture: per archetype, turn and die, unidentified rivals apart', () => {
+  const g = (result: 'win' | 'loss', first: boolean) => ({ result, first })
+  const drag = { opponent_archetype: 'dragapult', opponent_icons: ['dragapult'], opponent_deck_name: '' }
+  const ms = matchesOf([T({})], [
+    R({ ...drag, won_dice: true, games: [g('win', true)] }),
+    R({ ...drag, result: 'loss', won_dice: false, games: [g('loss', false)] }),
+    R({ ...drag, number: 3 }),
+    R({ number: 4, result: 'loss' }),
+  ])
+  const s = deckStatsOf(ms, () => ({ name: 'Dragapult', icons: ['dragapult'] }))
+  assert.deepEqual([s.total, s.first, s.second, s.unknown], [{ w: 2, l: 2, t: 0 }, { w: 1, l: 0, t: 0 }, { w: 0, l: 1, t: 0 }, { w: 0, l: 1, t: 0 }])
+  assert.deepEqual([s.diceWon, s.diceLost], [{ w: 1, l: 0, t: 0 }, { w: 0, l: 1, t: 0 }])
+  assert.deepEqual(s.rivals.map((r) => [r.name, r.record]), [['Dragapult', { w: 2, l: 1, t: 0 }]])
 })
 
 test('custom decks from "Otro" get their own column, whatever the icon order', () => {

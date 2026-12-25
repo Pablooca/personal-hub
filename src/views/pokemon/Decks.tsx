@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Copy, ExternalLink, FileDown, GitBranch, Layers, Pencil, Plus, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, BarChart3, CheckCircle2, Copy, ExternalLink, FileDown, GitBranch, Layers, Pencil, Plus, Trash2, XCircle } from 'lucide-react'
 import { Badge, Button, Empty, Field, Modal, Segmented, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import { DECK_SECTIONS, DECK_SIZE, formatDeck, isBasicEnergy, parseDeck, type DeckCard, type DeckSection, type ParsedDeck } from '../../lib/pokemon/deck'
@@ -11,6 +11,7 @@ import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import { useAllocation } from './Collection'
 import { DecklistExport } from './DecklistExport'
+import { DeckStatsExport } from './DeckStatsExport'
 import { MatchupNotes, Owned, Versions, useSaveVersion } from './DeckExtras'
 import { descendants, families, familyOf, nextVersion, renumber, versionTag } from '../../lib/pokemon/family'
 import { diffLists } from '../../lib/pokemon/season'
@@ -269,6 +270,9 @@ function DeckViewer({ deck, onClose, onEdit, onNewVersion }: { deck: TcgDeck; on
   const { update } = useData()
   const [mode, setMode] = useState<'cards' | 'list' | 'owned' | 'versions' | 'notes'>('cards')
   const [pdf, setPdf] = useState(false)
+  const [stats, setStats] = useState(false)
+  const { data: all } = useData()
+  const hasMatches = useMemo(() => matchesOf(all.tournaments, all.tournament_rounds, all.pokemon_matches).some((m) => m.t.deck_id === deck.id && m.t.game === 'tcg'), [all.tournaments, all.tournament_rounds, all.pokemon_matches, deck.id])
   const p = useMemo(() => parse(deck.list_text), [deck.list_text])
   const { alloc, prints } = useAllocation()
   async function copy() {
@@ -293,6 +297,9 @@ function DeckViewer({ deck, onClose, onEdit, onNewVersion }: { deck: TcgDeck; on
         <>
           <Button className="mr-auto" onClick={() => void copy()}>
             <Copy className="size-4" /> Copiar lista
+          </Button>
+          <Button onClick={() => (hasMatches ? setStats(true) : toast('error', 'Este mazo aún no tiene partidas registradas.'))}>
+            <BarChart3 className="size-4" /> Estadísticas
           </Button>
           <Button onClick={() => setPdf(true)}>
             <FileDown className="size-4" /> PDF para torneo
@@ -319,6 +326,7 @@ function DeckViewer({ deck, onClose, onEdit, onNewVersion }: { deck: TcgDeck; on
         {deck.notes && (mode === 'cards' || mode === 'list') && <p className="text-sm whitespace-pre-wrap text-muted">{deck.notes}</p>}
       </div>
       {pdf && <DecklistExport deck={deck} onClose={() => setPdf(false)} />}
+      {stats && <DeckStatsExport deck={deck} onClose={() => setStats(false)} />}
     </Modal>
   )
 }
