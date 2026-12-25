@@ -34,6 +34,7 @@ export function simFor(t: Tournament): SimConfig | null {
   return {
     players,
     late: lateList(t),
+    lateBye: Boolean(t.late_bye),
     rounds: t.swiss_rounds,
     tieRate: t.game === 'tcg' && t.swiss_format === 'bo3' ? 0.02 : 0,
     owp: t.mode === 'online' ? 'limitless' : 'handbook',
@@ -337,6 +338,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
                     kind: eventKind(t.category, t.mode),
                     players: fieldSize(t)!,
                     late: lateList(t),
+                    lateBye: Boolean(t.late_bye),
                     drops: t.round_drops ?? [],
                     rounds: t.swiss_rounds,
                     topCut: t.has_top_cut ? t.top_cut_size : 0,

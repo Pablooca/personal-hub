@@ -813,6 +813,7 @@ alter table public.tournaments add column if not exists placement_bracket intege
 -- Late registrations (round 1 lost) and drops noted at the end of each round.
 alter table public.tournaments add column if not exists late_players integer not null default 0 check (late_players between 0 and 100000);
 alter table public.tournaments add column if not exists late_players_r2 integer not null default 0 check (late_players_r2 between 0 and 100000);
+alter table public.tournaments add column if not exists late_bye boolean not null default false;
 alter table public.tournaments add column if not exists round_drops jsonb not null default '[]'::jsonb check (jsonb_typeof(round_drops) = 'array');
 -- Multi-phase Swiss: [{ rounds, format, advance: { points, top, max } }]. Empty = one phase.
 -- Format of the final when it differs from the rest of the top cut (e.g. Top 8 at BO1, final at BO3); null = same.

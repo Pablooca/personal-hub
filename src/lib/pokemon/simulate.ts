@@ -23,6 +23,8 @@ export interface SimConfig {
    * (0-1 after round 1, 0-2 after round 2…).
    */
   late?: number[]
+  /** Late registrations get a bye for every round they missed (1-0, 2-0…) instead of a loss. */
+  lateBye?: boolean
   rounds: number
   /** Probability that a match ends in a tie (TCG BO3 ≈ 0.02; 0 for BO1 and VGC). */
   tieRate: number
@@ -252,8 +254,8 @@ export function simulateSwiss(cfg: SimConfig): SimResult {
           if (lifted) counts[g.rule.points!] += lifted
         }
       } else if (known) applyDrops(counts, known, r, rnd)
-      // Late registrations join now with every round lost (after this round's drops).
-      counts[0] += late[r - 1] ?? 0
+      // Late registrations join now with every round lost, or won by bye (after this round's drops).
+      counts[cfg.lateBye ? r * 3 : 0] += late[r - 1] ?? 0
     }
     let above = 0
     const rule = cfg.topCut ? cfg.cutRule : null

@@ -186,8 +186,15 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
       const joining = late[r - 1] ?? 0
       if (joining) {
         // They join after this round's drops; the rounds they lost count for their Win %.
+        // With byes instead: 3 points per missed round; the handbook ignores byes, Limitless counts them as wins.
         const ids = Array.from({ length: joining }, (_, i) => next + i)
-        for (const p of ids) rounds[p] = lr[p] = r
+        for (const p of ids) {
+          lr[p] = r
+          if (cfg.lateBye) {
+            pts[p] = r * 3
+            lw[p] = r
+          } else rounds[p] = r
+        }
         active = active.concat(ids)
         next += joining
       }

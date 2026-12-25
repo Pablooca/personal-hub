@@ -274,6 +274,19 @@ test('late registrations in round 2 join at 0-2', () => {
   near(simulateSwiss(c).active, 116, 0.01)
 })
 
+test('late registrations with a bye join at 1-0', () => {
+  // 100 from the start, 16 late who got a bye in round 1; 3 rounds: 3-0 ≈ 100 / 8 + 16 / 4.
+  const c: SimConfig = { ...cfg, players: 116, late: [16], lateBye: true, rounds: 3, topCut: 0, drops: [] }
+  const field = simulateField(c, 60)
+  for (const s of field) assert.equal(s.count.reduce((a, b) => a + b, 0), 116)
+  const unbeaten = field.reduce((a, s) => a + s.count[9], 0) / field.length
+  near(unbeaten, 16.5, 1.2)
+  near(simulateSwiss(c).lines.find((l) => l.points === 9)!.players, 16.5, 1.2)
+  assert.ok(field.every((s) => s.owp.every((l) => l.every((x) => x >= 0.25 && x <= 1))))
+  // With a loss instead, only the 100 can be unbeaten.
+  near(simulateSwiss({ ...c, lateBye: false }).lines.find((l) => l.points === 9)!.players, 12.5, 1)
+})
+
 test('table number: the fields that fit my table are the ones used', () => {
   const c: SimConfig = { ...cfg, players: 256, rounds: 8, tieRate: 0.05, dropRate: 0.08, topCut: 32, seed: 11 }
   const f = simulateField(c, 300)

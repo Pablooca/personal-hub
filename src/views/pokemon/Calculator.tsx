@@ -24,6 +24,7 @@ export interface CalcSeed {
   winPct?: number
   /** Late registrations per round (index 0 = 0-1 after round 1, 1 = 0-2 after round 2), included in `players`. */
   late?: number[]
+  lateBye?: boolean
   /** Drops noted at the end of each round. */
   drops?: (number | null)[]
   /** The tournament's own phase cuts, if it has several Swiss phases. */
@@ -63,6 +64,7 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
   const [format, setFormat] = useState<MatchFormat>(seed?.format ?? 'bo3')
   const [drops, setDrops] = useState<string[]>(() => (seed?.drops ?? []).map((d) => (d === null ? '' : String(d))))
   const late = useMemo(() => seed?.late ?? [], [seed])
+  const lateBye = Boolean(seed?.lateBye)
   const [dropRate, setDropRate] = useState(0)
   const [me, setMe] = useState<MyState>(seed?.me ?? { wins: 0, losses: 0, ties: 0 })
   const [winPct, setWinPct] = useState(seed?.winPct ?? 50)
@@ -87,11 +89,11 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
   const cfg = useMemo<SimConfig | null>(
     () =>
       players >= MIN_PLAYERS && rounds > 0
-        ? { players, late, rounds, tieRate, drops: knownDrops, dropRate: dropRate / 100, phase, gates, cutRule, topCut: size, topCutType: type, cap: asymmetricCap(game), sims: 600 }
+        ? { players, late, lateBye, rounds, tieRate, drops: knownDrops, dropRate: dropRate / 100, phase, gates, cutRule, topCut: size, topCutType: type, cap: asymmetricCap(game), sims: 600 }
         : null,
     // `phase` is a fresh object each render; its values depend on these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [players, late, rounds, tieRate, knownDrops, dropRate, phase?.rounds, phase?.threshold, gates, cutRule, size, type, game],
+    [players, late, lateBye, rounds, tieRate, knownDrops, dropRate, phase?.rounds, phase?.threshold, gates, cutRule, size, type, game],
   )
   const deferred = useDeferredValue(cfg)
   const sim = useMemo(() => (deferred ? simulateSwiss(deferred) : null), [deferred])

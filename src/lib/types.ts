@@ -654,6 +654,8 @@ export interface Tournament {
   late_players: number
   /** Late registrations in round 2: they join in round 3 at 0-2. */
   late_players_r2: number
+  /** Late registrations got a bye for the rounds they missed (1-0, 2-0) instead of a loss. */
+  late_bye?: boolean
   /** Players that dropped at the end of each round (index 0 = after round 1); null = not noted. */
   round_drops: (number | null)[]
   swiss_rounds: number | null
