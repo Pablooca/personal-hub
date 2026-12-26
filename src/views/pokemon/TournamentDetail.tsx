@@ -6,7 +6,7 @@ import { Badge, Button, Card, Empty, Field, Modal, Stat, cx } from '../../compon
 import { fromDateKey } from '../../lib/dates'
 import { capitalize, fmtDate } from '../../lib/format'
 import { asymmetricCap, CATEGORY_LABELS, bracketOf, cpForPlacement, cutRoundLabel, eventKind, placementLabel, structureFor } from '../../lib/pokemon/structure'
-import { gatesOf, type SimConfig } from '../../lib/pokemon/simulate'
+import { gatesOf, observedDropRate, type SimConfig } from '../../lib/pokemon/simulate'
 import { isMultiPhase, phaseOf, ruleText, standing, swissFormatOf, swissPhases, type PhaseSpan } from '../../lib/pokemon/phases'
 import { cutFormatOf, fieldSize, lateByeList, lateList, lateTotal, knownDrops, recordText, roundFormat, shownResult, swissRecord, wasPlayed } from '../../lib/pokemon/stats'
 import type { MatchFormat, RoundPhase, Tournament, TournamentRound } from '../../lib/types'
@@ -31,17 +31,21 @@ export function simFor(t: Tournament): SimConfig | null {
   const phases = isMultiPhase(t) ? swissPhases(t) : null
   // The rule of the last phase says who gets into the top cut.
   const cutRule = (t.has_top_cut && phases?.at(-1)?.advance) || null
+  const late = lateList(t)
+  const lateBye = lateByeList(t)
+  const gates = phases?.slice(0, -1).flatMap((p) => (p.advance ? [{ round: p.to!, rule: p.advance, known: p.advanced }] : []))
   return {
     players,
-    late: lateList(t),
-    lateBye: lateByeList(t),
+    late,
+    lateBye,
     rounds: t.swiss_rounds,
     tieRate: t.game === 'tcg' && t.swiss_format === 'bo3' ? 0.02 : 0,
     owp: t.mode === 'online' ? 'limitless' : 'handbook',
     drops: knownDrops(t.round_drops),
-    dropRate: 0,
+    // Future rounds: the same share of players keeps leaving as in the rounds with drops noted (0 until there is one).
+    dropRate: observedDropRate({ players, late, lateBye, gates }, t.round_drops ?? []),
     phase: !phases && official?.phase && official.swiss === t.swiss_rounds ? official.phase : null,
-    gates: phases?.slice(0, -1).flatMap((p) => (p.advance ? [{ round: p.to!, rule: p.advance, known: p.advanced }] : [])),
+    gates,
     cutRule,
     topCut: t.has_top_cut ? (t.top_cut_size ?? cutRule?.top ?? cutRule?.max ?? 0) : 0,
     topCutType: t.top_cut_type,

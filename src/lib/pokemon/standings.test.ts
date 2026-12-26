@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { bracketChances, chances, placeSteps, currentOwp, estimatedRival, projectedOwp, projectedWinPct, rivalWp, recordsBefore, rivalWinPct, simulateField, tableFit, winPct, winsNeeded, type MyRound } from './standings.ts'
-import { myChance, myFinalPoints, myGates, simulateSwiss, type SimConfig } from './simulate.ts'
+import { applyDrops, dropWeight, mulberry32, myChance, myFinalPoints, myGates, observedDropRate, simulateSwiss, type SimConfig } from './simulate.ts'
 import { chancePath, turningPoints } from './runSummary.ts'
 import type { RivalRecord } from '../types.ts'
 
@@ -324,4 +324,51 @@ test('places shown follow the top cut: the cut and each round of its bracket', (
   assert.deepEqual(placeSteps(12), [12, 8, 4, 2])
   assert.deepEqual(placeSteps(0), [8, 4, 2])
   assert.deepEqual(placeSteps(null), [8, 4, 2])
+})
+
+test('drop weight: share of points lost squared, with a small residual for the undefeated', () => {
+  assert.equal(dropWeight(0, 3), 1)
+  near(dropWeight(6, 3), 1 / 9, 1e-9)
+  near(dropWeight(12, 5), 0.04, 1e-9)
+  assert.equal(dropWeight(9, 3), 0.01)
+  assert.equal(dropWeight(15, 5), 0.01)
+  assert.ok(dropWeight(3, 3) > dropWeight(6, 3) && dropWeight(6, 3) > dropWeight(9, 3))
+})
+
+test('count engine: drops are exact and can reach the undefeated', () => {
+  // Only undefeated players left: they drop too (before, nobody did).
+  const only = Float64Array.from([0, 0, 0, 0, 0, 0, 10])
+  applyDrops(only, 3, 2, mulberry32(1))
+  assert.equal(only[6], 7)
+  // The noted number always leaves, mostly from the bottom.
+  const mixed = Float64Array.from([20, 0, 0, 20, 0, 0, 20])
+  applyDrops(mixed, 15, 2, mulberry32(2))
+  assert.equal(mixed.reduce((a, b) => a + b, 0), 45)
+  assert.ok(mixed[0] < mixed[3] && mixed[3] <= mixed[6], String([...mixed]))
+})
+
+test('field engine: noted drops leave exactly, and an undefeated player drops now and then', () => {
+  // 64 players, no ties: 32 at 1-0 and 32 at 0-1 after round 1; 20 drop.
+  const c: SimConfig = { ...cfg, players: 64, rounds: 3, tieRate: 0, topCut: 0, drops: [20, 10] }
+  const f = simulateField(c, 300)
+  for (const s of f) {
+    assert.equal(s.pre[1].reduce((a, b) => a + b, 0), 44)
+    assert.equal(s.pre[2].reduce((a, b) => a + b, 0), 34)
+  }
+  assert.ok(f.some((s) => s.pre[1][3] < 32), 'some 1-0 player dropped')
+  // Most drops still come from 0-1.
+  near(f.reduce((a, s) => a + s.pre[1][3], 0) / f.length, 32, 1)
+  // Out of tries: 10 players, 8 drops (5 losers, then undefeated) still leave exactly 2.
+  for (const s of simulateField({ ...c, players: 10, drops: [8] }, 50)) assert.equal(s.pre[1].reduce((a, b) => a + b, 0), 2)
+})
+
+test('observed drop rate: drops ÷ active players over the rounds noted', () => {
+  assert.equal(observedDropRate({ players: 100 }, []), 0)
+  assert.equal(observedDropRate({ players: 100 }, [null, null]), 0)
+  // 100 active, 10 drop (10 %); then 90 + 0 late, 9 drop (10 %).
+  near(observedDropRate({ players: 100 }, [10, 9]), 0.1, 1e-9)
+  // Late registrations join the count: 90 start, 6 drop, 10 late join → 4 of 94 in round 2.
+  near(observedDropRate({ players: 100, late: [10] }, [6, 4]), (6 / 90 + 4 / 94) / 2, 1e-9)
+  // A phase end with 32 going on: 8 of them drop.
+  near(observedDropRate({ players: 100, gates: [{ round: 1, rule: { points: 3, top: null, max: null }, known: 32 }] }, [null, 8]), 0.25, 1e-9)
 })

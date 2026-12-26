@@ -4,7 +4,7 @@
  */
 import type { AdvanceRule, RivalRecord, RoundResult, TopCutType } from '../types'
 import { scored } from './stats.ts'
-import { gatesOf, lateOf, mulberry32, type Gate, type SimConfig } from './simulate.ts'
+import { dropWeight, gatesOf, lateOf, mulberry32, type Gate, type SimConfig } from './simulate.ts'
 import { placesFor } from './phases.ts'
 
 /** Handbook 5.3.3.1: wins ÷ rounds, 25 %–100 % (75 % after dropping); byes are ignored. */
@@ -157,12 +157,18 @@ export function simulateField(cfg: SimConfig, sims?: number): FieldSim[] {
       drop = Math.min(drop, Math.max(0, active.length - 2))
       for (let guard = 0; drop > 0 && guard < n * 30; guard++) {
         const p = active[Math.floor(rnd() * active.length)]
-        // Players with more losses are the ones who leave.
-        if (!gone[p] && rnd() < ((r * 3 - pts[p]) / (r * 3)) ** 2) {
+        // Players with more losses are the ones who leave; an undefeated one only rarely.
+        if (!gone[p] && rnd() < dropWeight(pts[p], r)) {
           gone[p] = 1
           drop--
         }
       }
+      // Out of tries (few low records left): the rest leave from the bottom, so the noted drops are exact.
+      if (drop > 0)
+        for (const p of active.filter((q) => !gone[q]).sort((a, b) => pts[a] - pts[b]).slice(0, drop)) {
+          gone[p] = 1
+          drop--
+        }
       active = active.filter((p) => !gone[p])
       const phaseCut = phaseCuts.find((g) => g.round === r)
       if (phaseCut) {

@@ -138,21 +138,53 @@ export function playRound(counts: Float64Array, tieRate: number, rnd: () => numb
   return next
 }
 
+/** Weight of an undefeated player: someone at X-0 still drops now and then (illness, travel, a long day). */
+export const RESIDUAL_DROP = 0.01
+
+/**
+ * How likely a player on `points` after `round` is to drop, in [RESIDUAL_DROP, 1]: the share of points lost, squared
+ * (0-3 → 1, 2-1 → 0.11, 4-1 → 0.04), never below the residual. Used as a weight by both engines.
+ */
+export function dropWeight(points: number, round: number): number {
+  const max = round * 3
+  if (max <= 0) return 1
+  const lost = Math.min(1, Math.max(0, (max - points) / max))
+  return Math.max(RESIDUAL_DROP, lost ** 2)
+}
+
+/**
+ * Drop rate seen so far: drops ÷ active players, averaged over the rounds whose drops were noted (blanks are skipped).
+ * Active players follow the event: round 1 players, minus drops, cut to those who went on at a phase end, plus late
+ * registrations. 0 when no round has its drops noted.
+ */
+export function observedDropRate(cfg: Pick<SimConfig, 'players' | 'late' | 'lateBye' | 'gates'>, drops: readonly (number | null | undefined)[]): number {
+  const late = lateOf(cfg, Math.max(2, Math.floor(cfg.players)))
+  let active = Math.max(2, Math.floor(cfg.players)) - [...late.loss, ...late.bye].reduce((a, b) => a + b, 0)
+  const rates: number[] = []
+  drops.forEach((d, i) => {
+    const round = i + 1
+    if (d !== null && d !== undefined && active > 0) rates.push(Math.min(1, Math.max(0, d) / active))
+    active = Math.max(0, active - Math.max(0, d ?? 0))
+    const known = cfg.gates?.find((g) => g.round === round)?.known
+    if (known) active = Math.min(active, known)
+    active += (late.loss[i] ?? 0) + (late.bye[i] ?? 0)
+  })
+  return rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : 0
+}
+
 /** Remove `n` players, mostly from the lowest scores (people who are out of contention). */
 export function applyDrops(counts: Float64Array, n: number, round: number, rnd: () => number): void {
   let active = 0
   for (const c of counts) active += c
   let left = Math.min(Math.round(n), Math.max(0, active - 2))
-  const max = round * 3
   while (left > 0) {
     let sum = 0
-    for (let p = 0; p < counts.length; p++) sum += counts[p] * (max - p) ** 2
-    if (sum <= 0) return // only undefeated players left: nobody drops
+    for (let p = 0; p < counts.length; p++) sum += counts[p] * dropWeight(p, round)
     let batch = 0
     const goal = left
     for (let p = 0; p < counts.length && batch < goal; p++) {
-      if (!counts[p] || p >= max) continue
-      const want = (goal * counts[p] * (max - p) ** 2) / sum
+      if (!counts[p]) continue
+      const want = (goal * counts[p] * dropWeight(p, round)) / sum
       const take = Math.min(counts[p], goal - batch, Math.floor(want) + (rnd() < want % 1 ? 1 : 0))
       counts[p] -= take
       batch += take
