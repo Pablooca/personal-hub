@@ -557,6 +557,15 @@ export function chances(
   }
 }
 
+/** Places worth showing for a top cut of `size`: the cut itself and each round of the bracket (16 → 16, 8, 4, 2). Without a cut, 8, 4, 2. */
+export function placeSteps(size: number | null | undefined): number[] {
+  const n = Math.floor(size ?? 0)
+  if (n < 2) return [8, 4, 2]
+  const out = [n]
+  for (let k = 2 ** Math.ceil(log2(n) - 1); k >= 2; k /= 2) if (k < n) out.push(k)
+  return out
+}
+
 /** Once the top cut is being played only the bracket matters. */
 export function bracketChances(size: number, results: readonly RoundResult[], winRate: number, ks: readonly number[]): Map<number, number> {
   let left = 2 ** Math.ceil(log2(Math.max(2, size)))

@@ -4,7 +4,7 @@ import { Card, cx } from '../../components/ui'
 import { isMultiPhase, owpRuleOf, ruleText, swissPhases } from '../../lib/pokemon/phases'
 import { gatesOf, type Gate, type SimConfig } from '../../lib/pokemon/simulate'
 import type { TableFit } from '../../lib/pokemon/standings'
-import { bracketChances, chances, outAtGate, phaseStart, projectedOwp, projectedWinPct, estimatedRival, recordRounds, recordsBefore, simulateField, tableFit } from '../../lib/pokemon/standings'
+import { bracketChances, chances, placeSteps, outAtGate, phaseStart, projectedOwp, projectedWinPct, estimatedRival, recordRounds, recordsBefore, simulateField, tableFit } from '../../lib/pokemon/standings'
 import { toMine } from '../../lib/pokemon/runSummary'
 import { knownDrops, recordText, scored, shownResult } from '../../lib/pokemon/stats'
 import { bracketLabel } from '../../lib/pokemon/structure'
@@ -231,7 +231,6 @@ const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 )
 
 // ------------------------------------------------------------------ chances
-const KS = [8, 4, 2] as const
 
 /** Drops noted at the end of each round played, saved with the tournament. */
 function DropsByRound({ tournament: t, played }: { tournament: Tournament; played: number }) {
@@ -279,6 +278,13 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut, win }: { tournamen
   const played = swiss.length
   const left = Math.max(0, cfg.rounds - played)
   const inBracket = t.made_top_cut || cut.length > 0
+  // Places to show: the top cut and each round of its bracket (Top 16 → 16, 8, 4, 2).
+  const ks = useMemo(() => placeSteps(cfg.topCut), [cfg.topCut])
+  // In the bracket the cut is already reached: only its rounds are left.
+  const bracketKs = useMemo(() => {
+    const steps = placeSteps(t.top_cut_size ?? 8)
+    return steps.length > 1 ? steps.slice(1) : steps
+  }, [t.top_cut_size])
 
   // Field: only depends on the event (players, late registrations, drops), not on my results.
   const deferredCfg = useDeferredValue(cfg)
@@ -303,8 +309,8 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut, win }: { tournamen
   const deferredTables = useDeferredValue(tables)
   const fit = useMemo(() => (field ? tableFit(field, deferredTables, points) : null), [field, deferredTables, points])
   const res = useMemo(
-    () => (field ? chances(deferredCfg, field, deferredMine, { winRate: deferredWin / 100, ks: KS, draws: 8000, topCutType: t.top_cut_type, weights: fit?.used.length ? fit.weights : undefined }) : null),
-    [field, deferredCfg, deferredMine, deferredWin, t.top_cut_type, fit],
+    () => (field ? chances(deferredCfg, field, deferredMine, { winRate: deferredWin / 100, ks, draws: 8000, topCutType: t.top_cut_type, weights: fit?.used.length ? fit.weights : undefined }) : null),
+    [field, deferredCfg, deferredMine, deferredWin, t.top_cut_type, fit, ks],
   )
   // What each result of the next round would leave me with.
   const next = useMemo(() => {
@@ -314,17 +320,17 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut, win }: { tournamen
     if (gatesOf(deferredCfg).some((g, i) => g.round === n && res.gates[i].pass < 1)) return null
     const gi = gatesOf(deferredCfg).findIndex((g) => n < g.round)
     const of = (result: 'win' | 'loss' | 'tie') => {
-      const c = chances(deferredCfg, field, [...deferredMine, { result, rival: null }], { winRate: deferredWin / 100, ks: KS, topCutType: t.top_cut_type, weights: fit?.used.length ? fit.weights : undefined })
-      return { pass: gi >= 0 ? c.gates[gi].pass : null, goal: c.cut ?? c.final.get(8)! }
+      const c = chances(deferredCfg, field, [...deferredMine, { result, rival: null }], { winRate: deferredWin / 100, ks, topCutType: t.top_cut_type, weights: fit?.used.length ? fit.weights : undefined })
+      return { pass: gi >= 0 ? c.gates[gi].pass : null, goal: c.cut ?? c.final.get(ks[0])! }
     }
     return { round: n + 1, phase: gi + 2, win: of('win'), id: t.game === 'tcg' ? of('tie') : null, loss: of('loss') }
-  }, [field, res, deferredCfg, deferredMine, deferredWin, t.top_cut_type, t.game, fit])
-  const bracket = useMemo(() => (inBracket ? bracketChances(t.top_cut_size ?? 8, cut.map((r) => r.result), winPct / 100, KS) : null), [inBracket, t.top_cut_size, cut, winPct])
+  }, [field, res, deferredCfg, deferredMine, deferredWin, t.top_cut_type, t.game, fit, ks])
+  const bracket = useMemo(() => (inBracket ? bracketChances(t.top_cut_size ?? 8, cut.map((r) => r.result), winPct / 100, bracketKs) : null), [inBracket, t.top_cut_size, cut, winPct, bracketKs])
 
   if (bracket) {
     return (
       <>
-        <Rows rows={KS.map((k) => ({ label: k === 2 ? 'Top 2 (final)' : `Top ${k}`, value: bracket.get(k)! }))} />
+        <Rows rows={bracketKs.map((k) => ({ label: k === 2 ? 'Top 2 (final)' : `Top ${k}`, value: bracket.get(k)! }))} />
         <WinSlider win={win} label="Probabilidad de ganar cada eliminatoria" game={t.game} />
         <p className="mt-3 text-xs text-muted">Ya estás en el Top Cut: solo cuenta el cuadro.</p>
       </>
@@ -386,13 +392,13 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut, win }: { tournamen
       {!bestCut && (
         <div className={cx(gate && 'mt-4')}>
           <div className="eyebrow mb-1">Puesto final del torneo</div>
-          <Rows rows={KS.map((k) => ({ label: k === 2 ? `Top 2 (${bracketLabel(2).toLowerCase()})` : `Top ${k}`, value: res.final.get(k)! }))} />
+          <Rows rows={ks.map((k) => ({ label: k === 2 ? `Top 2 (${bracketLabel(2).toLowerCase()})` : `Top ${k}`, value: res.final.get(k)! }))} />
         </div>
       )}
       {bestCut && !gate && (
         <div className="mt-4">
           <div className="eyebrow mb-1">Clasificación tras el suizo</div>
-          <Rows rows={KS.map((k) => ({ label: `Entre los ${k} primeros`, value: res.swiss.get(k)! }))} />
+          <Rows rows={ks.map((k) => ({ label: `Entre los ${k} primeros`, value: res.swiss.get(k)! }))} />
         </div>
       )}
       <dl className="mt-4 space-y-1.5 border-t border-line pt-3 text-sm">

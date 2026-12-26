@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bracketChances, chances, currentOwp, estimatedRival, projectedOwp, projectedWinPct, rivalWp, recordsBefore, rivalWinPct, simulateField, tableFit, winPct, winsNeeded, type MyRound } from './standings.ts'
+import { bracketChances, chances, placeSteps, currentOwp, estimatedRival, projectedOwp, projectedWinPct, rivalWp, recordsBefore, rivalWinPct, simulateField, tableFit, winPct, winsNeeded, type MyRound } from './standings.ts'
 import { myChance, myFinalPoints, myGates, simulateSwiss, type SimConfig } from './simulate.ts'
 import { chancePath, turningPoints } from './runSummary.ts'
 import type { RivalRecord } from '../types.ts'
@@ -314,4 +314,14 @@ test('table number: the fields that fit my table are the ones used', () => {
   const off = fit(5000)
   assert.ok(off.mismatch)
   assert.deepEqual(off.used, [])
+})
+
+test('places shown follow the top cut: the cut and each round of its bracket', () => {
+  assert.deepEqual(placeSteps(16), [16, 8, 4, 2])
+  assert.deepEqual(placeSteps(8), [8, 4, 2])
+  assert.deepEqual(placeSteps(32), [32, 16, 8, 4, 2])
+  assert.deepEqual(placeSteps(4), [4, 2])
+  assert.deepEqual(placeSteps(12), [12, 8, 4, 2])
+  assert.deepEqual(placeSteps(0), [8, 4, 2])
+  assert.deepEqual(placeSteps(null), [8, 4, 2])
 })
