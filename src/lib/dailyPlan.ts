@@ -9,7 +9,7 @@
  *    (or next week when no day has room). No alerts: the plan just recalibrates.
  */
 import { passStep } from './planner.ts'
-import { addDaysKey, daysBetween } from './studyPlan.ts'
+import { addDaysKey, daysBetween, withSubject } from './studyPlan.ts'
 import type { BlockSource, BlockTask, DailyBlock, LanguageId, PlanItemKind, PlannerSettings, StudyAssessment, StudyPlanItem } from './types.ts'
 
 /** Hard cap: never more than 10 h a week. */
@@ -70,7 +70,9 @@ export interface PlanEntry {
 }
 
 /** Every block between `from` and `to` (inclusive), Master first within a day. */
-export function entries(items: StudyPlanItem[], blocks: DailyBlock[], from: string, to: string): PlanEntry[] {
+/** `subjects` (id → code or name) puts the subject in front of titles that lack it, for display. */
+export function entries(items: StudyPlanItem[], blocks: DailyBlock[], from: string, to: string, subjects?: Map<string, string>): PlanEntry[] {
+  const named = (title: string, id: string | null) => (subjects && id ? withSubject(title, subjects.get(id)) : title)
   const mirror = new Map(blocks.filter((b) => b.plan_item_id).map((b) => [b.plan_item_id!, b]))
   const out: PlanEntry[] = []
   for (const i of items) {
@@ -81,7 +83,7 @@ export function entries(items: StudyPlanItem[], blocks: DailyBlock[], from: stri
       date: i.date,
       source: 'master',
       task: KIND_TASK[i.kind] ?? 'other',
-      title: i.title,
+      title: named(i.title, i.subject_id),
       detail: i.notes,
       minutes: b?.minutes ?? MASTER_MINUTES[i.kind],
       spent: b?.spent_minutes ?? 0,
@@ -96,7 +98,7 @@ export function entries(items: StudyPlanItem[], blocks: DailyBlock[], from: stri
   for (const b of blocks) {
     // Language blocks of the old unified plan are ignored: the plan is only the Master's.
     if (b.plan_item_id || b.source !== 'master' || b.date < from || b.date > to) continue
-    out.push({ key: `block-${b.id}`, date: b.date, source: b.source, task: b.task, title: b.title, detail: b.detail, minutes: b.minutes, spent: b.spent_minutes, done: b.is_done, item: null, block: b, language: b.language, lesson: b.lesson, subject_id: b.subject_id })
+    out.push({ key: `block-${b.id}`, date: b.date, source: b.source, task: b.task, title: named(b.title, b.subject_id), detail: b.detail, minutes: b.minutes, spent: b.spent_minutes, done: b.is_done, item: null, block: b, language: b.language, lesson: b.lesson, subject_id: b.subject_id })
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || (a.source === b.source ? 0 : a.source === 'master' ? -1 : 1) || (a.block?.created_at ?? a.item?.created_at ?? '').localeCompare(b.block?.created_at ?? b.item?.created_at ?? ''))
 }

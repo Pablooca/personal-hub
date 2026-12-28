@@ -48,7 +48,7 @@ export function lessonStates(d: Dataset): (lesson: string) => LessonState {
 
 export function weekOf(d: Dataset, settings: Settings, monday: string, today: string) {
   const days = weekKeys(monday)
-  const list = entries(d.study_plan_items, d.daily_blocks, days[0], days[6])
+  const list = entries(d.study_plan_items, d.daily_blocks, days[0], days[6], new Map(d.study_subjects.map((s) => [s.id, s.code || s.name])))
   const exam = examPressure(d.study_assessments, monday, localDay)
   const status = languageStatus(settings.language_phase, settings.language_status)
   // In exam weeks the subjects with an exam go first in each day.

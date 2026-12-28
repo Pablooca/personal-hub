@@ -199,6 +199,12 @@ export function fmtDay(k: string): string {
 }
 
 // ------------------------------------------------------------------ tests
+/** Puts the subject in front of a task title that lacks it ("Test UA1·T01" → "SIA · Test UA1·T01"). */
+export function withSubject(title: string, label: string | null | undefined): string {
+  const l = label?.trim()
+  return !l || title.toLowerCase().includes(l.toLowerCase()) ? title : `${l} · ${title}`
+}
+
 export const PASS_SCORE = 5
 export const LEVEL_LABELS: Record<number, string> = { 1: 'Básico', 2: 'Intermedio', 3: 'Avanzado', 4: 'Experto' }
 

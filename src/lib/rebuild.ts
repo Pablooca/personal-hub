@@ -12,7 +12,7 @@
 import { MASTER_MINUTES } from './dailyPlan.ts'
 import { METHOD, reviewTitle } from './studyMethod.ts'
 import { passStep } from './planner.ts'
-import { addDaysKey, daysBetween, nextReview } from './studyPlan.ts'
+import { addDaysKey, daysBetween, nextReview, withSubject } from './studyPlan.ts'
 import type { NewRow, PlanItemKind, StudyPlanPhase, StudyTopic } from './types.ts'
 
 type Row = NewRow<'study_plan_items'>
@@ -158,7 +158,7 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
                     const gap = (x.level ?? 1) >= 4 ? 28 : (x.level ?? 1) === 3 ? 14 : 1
                     const want = addDaysKey(day, gap)
                     const cap = addDaysKey(window, -1)
-                    push({ subject: s.id, kind: 'test', title: `Test ${x.name}`, notes: METHOD.test, topic_id: topic.id, test_id: x.id, earliest: want < cap || cap < next ? want : cap, deadline: window, fresh: false })
+                    push({ subject: s.id, kind: 'test', title: withSubject(`Test ${x.name}`, s.label), notes: METHOD.test, topic_id: topic.id, test_id: x.id, earliest: want < cap || cap < next ? want : cap, deadline: window, fresh: false })
                   }
                   review(topic, day, 0)
                 }
@@ -182,7 +182,7 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
     }
     // Final phase.
     const finals: Omit<Task, 'order'>[] = []
-    for (const x of s.tests.filter((t) => t.kind === 'global')) finals.push({ subject: s.id, kind: 'test', title: `Test global ${x.name}`, notes: METHOD.test, topic_id: null, test_id: x.id, earliest: window, deadline, fresh: false })
+    for (const x of s.tests.filter((t) => t.kind === 'global')) finals.push({ subject: s.id, kind: 'test', title: withSubject(`Test global ${x.name}`, s.label), notes: METHOD.test, topic_id: null, test_id: x.id, earliest: window, deadline, fresh: false })
     const mocks = s.tests.filter((t) => t.kind === 'mock')
     // Mocks: one every few days, the last ones inside the final week.
     if (mocks.length)

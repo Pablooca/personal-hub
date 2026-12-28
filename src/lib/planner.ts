@@ -5,7 +5,7 @@
  *  - parseSyllabusIndex: read the topics (and their pages) from the index of a summary PDF.
  *  - scheduleModule: turn a module's topics and class dates into daily tasks.
  */
-import { addDaysKey, daysBetween } from './studyPlan.ts'
+import { addDaysKey, daysBetween, withSubject } from './studyPlan.ts'
 import { METHOD, reviewTitle } from './studyMethod.ts'
 import type { Dataset, NewRow, PlanItemKind, StudyPlan, StudyPlanItem } from './types.ts'
 
@@ -324,14 +324,14 @@ export function scheduleModule(m: ModuleInput): Row[] {
     const hard = t.tests.filter((x) => (x.level ?? 1) > 2)
     const testDay = pick(addDaysKey(vuelta, 1), 2, free)
     if (t.tests.length === 0) add(testDay, 'test', `${m.label} ${t.name} · autotest (10 preguntas propias o tests de la carpeta)`, { topic_id: t.id, notes: METHOD.test })
-    for (const x of easy) add(testDay, 'test', `Test ${x.name}`, { topic_id: t.id, test_id: x.id, notes: METHOD.test })
+    for (const x of easy) add(testDay, 'test', withSubject(`Test ${x.name}`, m.label), { topic_id: t.id, test_id: x.id, notes: METHOD.test })
     // A day goes over at most `later` topics again: the review moves on to the next day with room.
     const weekFrom = addDaysKey(vuelta, 7)
     const weekOpts = days(weekFrom).filter((d) => (later.get(d) ?? 0) < dailyLimits(d, m.info).later)
     const week = weekOpts.length && weekOpts[0] > addDaysKey(weekFrom, 2) ? weekOpts[0] : pick(weekFrom, 3, (d) => (later.get(d) ?? 0) < dailyLimits(d, m.info).later)
     later.set(week, (later.get(week) ?? 0) + 1)
     add(week, 'review', reviewTitle(m.label, t.name, ' (1 semana)'), { topic_id: t.id, notes: METHOD.review })
-    for (const x of hard) add(week, 'test', `Test ${x.name}`, { topic_id: t.id, test_id: x.id, notes: METHOD.test })
+    for (const x of hard) add(week, 'test', withSubject(`Test ${x.name}`, m.label), { topic_id: t.id, test_id: x.id, notes: METHOD.test })
   }
   if (out.length) add(lastVuelta, 'milestone', `${m.label}: 1ª vuelta completa del módulo`)
   return out

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addDaysKey, byDay, currentWeek, fmtDay, recordScore, testState, testStats, daysBetween, dueTopics, fmtRange, markReviewed, nextReview, phaseOf, planStatus, planWeeks, topicProgress, topicStage } from './studyPlan.ts'
+import { addDaysKey, byDay, currentWeek, fmtDay, recordScore, testState, testStats, withSubject, daysBetween, dueTopics, fmtRange, markReviewed, nextReview, phaseOf, planStatus, planWeeks, topicProgress, topicStage } from './studyPlan.ts'
 import type { StudyPlanItem, StudyTopic } from './types.ts'
 
 const topic = (p: Partial<StudyTopic> = {}): StudyTopic => ({
@@ -118,4 +118,10 @@ test('tests: record a grade, states and stats', () => {
   assert.equal(testState({ score: 5, attempts: 1 }), 'passed')
   assert.equal(testState({ score: 9, attempts: 1 }), 'mastered')
   assert.deepEqual(testStats([{ score: 4, attempts: 1 }, { score: 9, attempts: 2 }, { score: null, attempts: 0 }]), { total: 3, done: 2, passed: 1, failed: 1, average: 6.5 })
+})
+
+test('withSubject pone la asignatura delante solo si falta', () => {
+  assert.equal(withSubject('Test UA1·T01 · Nivel 1', 'SIA'), 'SIA · Test UA1·T01 · Nivel 1')
+  assert.equal(withSubject('SIA T01 · 1ª vuelta', 'SIA'), 'SIA T01 · 1ª vuelta')
+  assert.equal(withSubject('Descanso', null), 'Descanso')
 })

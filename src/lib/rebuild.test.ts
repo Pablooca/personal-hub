@@ -24,7 +24,7 @@ test('rebuild: nothing before the start, nothing on days off, order inside each 
     assert.ok(sub < first && first < testDay, `${id}: ${sub} ${first} ${testDay}`)
   }
   // Subject a's final week: its global test and mock land between 25 Jan and 31 Jan.
-  const finals = r.rows.filter((x) => x.subject_id === 'a' && (x.kind === 'mock' || x.title.startsWith('Test global')))
+  const finals = r.rows.filter((x) => x.subject_id === 'a' && (x.kind === 'mock' || x.title.includes('Test global')))
   assert.equal(finals.length, 2)
   assert.ok(finals.every((x) => x.date >= '2027-01-25' && x.date <= '2027-01-31'))
   // Daily minutes respected (study 45, review/test 25, mock 75).
