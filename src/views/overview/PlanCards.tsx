@@ -5,6 +5,7 @@ import { fmtMinutes, totals } from '../../lib/dailyPlan'
 import { usePlanner, usePlannerActions } from '../../state/usePlanner'
 import { SourceBadge } from '../daily/parts'
 import { SubjectLegend } from '../studies/SubjectLegend'
+import { OpenTestButton } from '../studies/TestsPanel'
 
 /** Today's Master blocks with a quick checkbox and the minutes left. */
 export function TodayPlanCard({ onNavigate }: { onNavigate: (v: ViewId) => void }) {
@@ -45,6 +46,7 @@ export function TodayPlanCard({ onNavigate }: { onNavigate: (v: ViewId) => void 
                   <span className="num text-[11px] text-muted">{fmtMinutes(e.minutes)}</span>
                 </span>
               </button>
+              {e.item?.test_id && !e.done && <OpenTestButton testId={e.item.test_id} />}
             </li>
           ))}
         </ul>

@@ -19,6 +19,7 @@ import { useData } from '../../state/data'
 import { useNav } from '../../state/nav'
 import { usePlanner, usePlannerActions, weekOf } from '../../state/usePlanner'
 import { SourceBadge } from './parts'
+import { OpenTestButton } from '../studies/TestsPanel'
 import { SubjectLegend } from '../studies/SubjectLegend'
 
 const TASK_LABELS: Record<BlockTask, string> = { study: 'Estudio', review: 'Repaso', test: 'Test', mock: 'Simulacro', grammar: 'Gramática', vocab: 'Vocabulario', writing: 'Redacción', other: 'Otro' }
@@ -233,6 +234,7 @@ function EntryRow({ e, days, today, examSubjects, onEdit }: { e: PlanEntry; days
             ))}
           <option value={nextMonday}>Semana siguiente</option>
         </select>
+        {e.item?.test_id && <OpenTestButton testId={e.item.test_id} />}
         {e.item && (
           <Button size="sm" variant="ghost" onClick={() => open({ kind: 'plan', id: e.item!.plan_id })}>
             <GraduationCap className="size-3.5" /> Plan

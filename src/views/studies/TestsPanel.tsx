@@ -399,3 +399,26 @@ export function SubjectTestsCard({ subject }: { subject: StudySubject }) {
     </>
   )
 }
+
+/** "Hacer test" for a plan task tied to a test: straight into the web test when it has questions, else its grade dialog. */
+export function OpenTestButton({ testId, className }: { testId: string; className?: string }) {
+  const { data } = useData()
+  const [open, setOpen] = useState(false)
+  const test = data.study_tests.find((t) => t.id === testId)
+  if (!test) return null
+  const interactive = data.study_questions.some((q) => q.test_id === testId)
+  const inProgress = data.study_attempts.some((a) => a.test_id === testId && !a.finished_at)
+  return (
+    <>
+      <Button size="sm" variant={interactive ? 'primary' : 'ghost'} className={className} onClick={() => setOpen(true)}>
+        {interactive ? <MousePointerClick className="size-3.5" /> : <ClipboardList className="size-3.5" />} {interactive ? (inProgress ? 'Seguir test' : 'Hacer test') : 'Nota del test'}
+      </Button>
+      {open &&
+        (interactive ? (
+          <TestRunner test={test} onClose={() => setOpen(false)} />
+        ) : (
+          <TestModal test={test} subject={data.study_subjects.find((x) => x.id === test.subject_id)} topics={data.study_topics.filter((t) => t.subject_id === test.subject_id).sort((a, b) => a.position - b.position)} onClose={() => setOpen(false)} />
+        ))}
+    </>
+  )
+}
