@@ -230,6 +230,45 @@ export const TEST_KINDS = ['topic', 'global', 'mock'] as const
 export type TestKind = (typeof TEST_KINDS)[number]
 
 /** A practice test or mock exam (from the subject folder). */
+/** A question of a test, read from its PDF. */
+export interface StudyQuestion {
+  id: string
+  user_id?: string
+  test_id: string
+  position: number
+  /** "1"…"35", or "B1" for an open question. */
+  label: string
+  /** choice = one right option · open = written answer, graded by hand with the solution. */
+  kind: 'choice' | 'open'
+  prompt: string
+  options: string[]
+  /** Index of the right option. */
+  correct: number | null
+  explanation: string
+  /** Points of an open question. */
+  points: number | null
+  created_at: string
+}
+
+/** One go at a test in the web: answers saved as they are given. */
+export interface StudyAttempt {
+  id: string
+  user_id?: string
+  test_id: string
+  started_at: string
+  /** null while it is in progress. */
+  finished_at: string | null
+  /** question id → chosen option. */
+  answers: Record<string, number>
+  /** question id → written answer and the points given with the solution. */
+  open_answers: Record<string, { text: string; points: number | null }>
+  correct: number | null
+  total: number | null
+  /** Out of 10, choice questions only. */
+  score: number | null
+  created_at: string
+}
+
 export interface StudyTest {
   id: string
   user_id?: string
@@ -1024,6 +1063,8 @@ export interface Tables {
   study_files: StudyFile
   study_topics: StudyTopic
   study_tests: StudyTest
+  study_questions: StudyQuestion
+  study_attempts: StudyAttempt
   study_plans: StudyPlan
   study_plan_items: StudyPlanItem
   tcg_decks: TcgDeck

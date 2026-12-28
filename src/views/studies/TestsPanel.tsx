@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { BookOpenCheck, ClipboardList, ExternalLink, FileText, Plus, Trash2 } from 'lucide-react'
+import { BookOpenCheck, ClipboardList, ExternalLink, FileText, FileUp, MousePointerClick, Plus, Trash2 } from 'lucide-react'
 import { Button, Card, Empty, Field, Modal, cx } from '../../components/ui'
 import { COLOR_BG } from '../../lib/categories'
 import { toDateKey } from '../../lib/dates'
@@ -7,6 +7,8 @@ import { LEVEL_LABELS, fmtDay, recordScore, testState, testStats, topicStage, ST
 import { fmtGrade } from '../../lib/studies'
 import { TEST_KINDS, type StudySubject, type StudyTest, type StudyTopic, type TestKind } from '../../lib/types'
 import { useData } from '../../state/data'
+import { TestImportModal } from './TestImport'
+import { TestRunner } from './TestRunner'
 
 /** Opens a private PDF (path may end in "#page=N"). The tab is opened inside the click so iOS doesn't block it. */
 export function useOpenPdf() {
@@ -74,6 +76,10 @@ export function TestModal({ test, subject, topics, onClose }: { test: Partial<St
   const n = Number(score.replace(',', '.'))
   const scoreOk = score.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 10
   const int = (v: string) => (v.trim() && Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null)
+  const [run, setRun] = useState(false)
+  const stored = test.id ? data.study_tests.find((t) => t.id === test.id) : undefined
+  const interactive = test.id ? data.study_questions.filter((q) => q.test_id === test.id).length : 0
+  const inProgress = test.id ? data.study_attempts.some((a) => a.test_id === test.id && !a.finished_at) : false
 
   async function saveScore() {
     if (!test.id || !scoreOk) return
@@ -88,6 +94,7 @@ export function TestModal({ test, subject, topics, onClose }: { test: Partial<St
     else await create('study_tests', { ...row, subject_id: test.subject_id, position: test.position ?? 0, score: null, best: null, attempts: 0, last_done: null })
   }
 
+  if (run && stored) return <TestRunner test={stored} onClose={onClose} />
   return (
     <Modal
       open
@@ -150,6 +157,11 @@ export function TestModal({ test, subject, topics, onClose }: { test: Partial<St
               .filter(Boolean)
               .join(' · ')}
           </p>
+          {interactive > 0 && (
+            <Button variant="primary" className="w-full" onClick={() => setRun(true)}>
+              <MousePointerClick className="size-4" /> {inProgress ? 'Seguir con el test' : 'Hacer el test aquí'} · {interactive} preguntas
+            </Button>
+          )}
           {test.path && isStored(test.path) ? (
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" onClick={() => void openPdf(test.path!)}>
@@ -272,7 +284,7 @@ export function TestsInventory({ subjects }: { subjects: StudySubject[] }) {
             {STATE_LABELS[k]}
           </span>
         ))}
-        <span>Toca un test para apuntar la nota de hoy.</span>
+        <span>Toca un test para hacerlo aquí (si tiene preguntas importadas) o apuntar la nota de hoy.</span>
       </p>
       {open && (
         <TestModal
@@ -288,6 +300,7 @@ export function TestsInventory({ subjects }: { subjects: StudySubject[] }) {
 
 export function SubjectTests({ subject, tests, onOpen, onNew }: { subject: StudySubject; tests: StudyTest[]; onOpen: (t: StudyTest) => void; onNew: () => void }) {
   const { data } = useData()
+  const [importing, setImporting] = useState(false)
   const topics = data.study_topics.filter((t) => t.subject_id === subject.id).sort((a, b) => a.position - b.position)
   const st = testStats(tests)
   const byTopic = new Map<string, StudyTest[]>()
@@ -310,6 +323,9 @@ export function SubjectTests({ subject, tests, onOpen, onNew }: { subject: Study
               {st.passed}/{st.total} aprobados
             </span>
           )}
+          <Button size="sm" variant="ghost" onClick={() => setImporting(true)} aria-label={`Importar PDFs de tests de ${subject.name}`}>
+            <FileUp className="size-3.5" /> <span className="max-sm:sr-only">Importar PDFs</span>
+          </Button>
           <Button size="icon" variant="ghost" onClick={onNew} aria-label={`Añadir test a ${subject.name}`}>
             <Plus className="size-3.5" />
           </Button>
@@ -317,9 +333,10 @@ export function SubjectTests({ subject, tests, onOpen, onNew }: { subject: Study
       }
       bodyClass="p-0"
     >
+      {importing && <TestImportModal subject={subject} onClose={() => setImporting(false)} />}
       {tests.length === 0 ? (
         <div className="p-4">
-          <Empty icon={<ClipboardList className="size-5" />}>Aún no hay tests en la carpeta de esta asignatura. Cuando los tengas, añádelos con el «+».</Empty>
+          <Empty icon={<ClipboardList className="size-5" />}>Aún no hay tests en esta asignatura. Sube sus PDF con «Importar PDFs» o añádelos a mano con el «+».</Empty>
         </div>
       ) : (
         <>

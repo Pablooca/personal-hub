@@ -2,7 +2,7 @@ import type { Dataset, TableName } from '../lib/types'
 
 export const TABLES: TableName[] = [
   'events', 'projects', 'project_tasks', 'transactions', 'categories', 'accounts',
-  'study_programs', 'study_subjects', 'study_assessments', 'study_files', 'study_topics', 'study_tests', 'study_plans', 'study_plan_items',
+  'study_programs', 'study_subjects', 'study_assessments', 'study_files', 'study_topics', 'study_tests', 'study_questions', 'study_attempts', 'study_plans', 'study_plan_items',
   'tcg_decks', 'vgc_teams', 'deck_versions', 'matchup_notes', 'tournaments', 'tournament_rounds', 'pokemon_matches', 'owned_cards', 'collection_snapshots',
   'shoes', 'race_goals', 'run_plan', 'runs', 'run_workouts',
   'category_rules', 'bills',
@@ -24,6 +24,8 @@ export const emptyDataset = (): Dataset => ({
   study_files: [],
   study_topics: [],
   study_tests: [],
+  study_questions: [],
+  study_attempts: [],
   study_plans: [],
   study_plan_items: [],
   tcg_decks: [],
@@ -87,6 +89,10 @@ export function cascadeRemove(d: Dataset, table: TableName, ids: Set<string>): D
     next.study_tests = next.study_tests.map((t) => (t.topic_id && ids.has(t.topic_id) ? { ...t, topic_id: null } : t))
     next.study_plan_items = next.study_plan_items.map((i) => (i.topic_id && ids.has(i.topic_id) ? { ...i, topic_id: null } : i))
   }
+  if (table === 'study_tests') {
+    next.study_questions = next.study_questions.filter((q) => !ids.has(q.test_id))
+    next.study_attempts = next.study_attempts.filter((a) => !ids.has(a.test_id))
+  }
   if (table === 'study_tests') next.study_plan_items = next.study_plan_items.map((i) => (i.test_id && ids.has(i.test_id) ? { ...i, test_id: null } : i))
   if (table === 'study_plan_items') next.daily_blocks = next.daily_blocks.filter((b) => !b.plan_item_id || !ids.has(b.plan_item_id))
   if (table === 'study_subjects') next.daily_blocks = next.daily_blocks.map((b) => (b.subject_id && ids.has(b.subject_id) ? { ...b, subject_id: null } : b))
@@ -102,6 +108,8 @@ export function cascadeRemove(d: Dataset, table: TableName, ids: Set<string>): D
     const tests = new Set(next.study_tests.filter((t) => ids.has(t.subject_id)).map((t) => t.id))
     next.study_topics = next.study_topics.filter((t) => !ids.has(t.subject_id))
     next.study_tests = next.study_tests.filter((t) => !ids.has(t.subject_id))
+    next.study_questions = next.study_questions.filter((q) => !tests.has(q.test_id))
+    next.study_attempts = next.study_attempts.filter((a) => !tests.has(a.test_id))
     next.study_plan_items = next.study_plan_items.map((i) => (i.topic_id && topics.has(i.topic_id)) || (i.test_id && tests.has(i.test_id)) ? { ...i, topic_id: i.topic_id && topics.has(i.topic_id) ? null : i.topic_id, test_id: i.test_id && tests.has(i.test_id) ? null : i.test_id } : i)
     next.study_plan_items = next.study_plan_items.map((i) => (i.subject_id && ids.has(i.subject_id) ? { ...i, subject_id: null } : i))
   }

@@ -42,6 +42,8 @@ const TABLES: Record<string, string> = {
   study_files: 'StudyFile',
   study_topics: 'StudyTopic',
   study_tests: 'StudyTest',
+  study_questions: 'StudyQuestion',
+  study_attempts: 'StudyAttempt',
   study_plans: 'StudyPlan',
   study_plan_items: 'StudyPlanItem',
   tcg_decks: 'TcgDeck',

@@ -1,7 +1,7 @@
 import { addDays, combineDateTime, startOfWeek, toDateKey } from '../lib/dates'
 import { holidayMap } from '../lib/holidays'
 import { uid } from '../lib/format'
-import type { Account, CalendarEvent, Category, Dataset, Project, ProjectTask, StudyAssessment, StudyFile, StudyPlan, StudyPlanItem, StudyProgram, StudySubject, StudyTest, StudyTopic, Transaction } from '../lib/types'
+import type { Account, CalendarEvent, Category, Dataset, Project, ProjectTask, StudyAssessment, StudyFile, StudyPlan, StudyPlanItem, StudyProgram, StudySubject, StudyQuestion, StudyTest, StudyTopic, Transaction } from '../lib/types'
 import { buildDemoPokemon } from './demoPokemon'
 import { buildDemoRunning } from './demoRunning'
 import { buildDemoHealth } from './demoHealth'
@@ -409,6 +409,17 @@ export function buildDemoDataset(today = new Date()): Dataset {
       questions: 28, minutes: 60, path: '', score: n === 1 ? 6.8 : null, best: n === 1 ? 6.8 : null, attempts: n === 1 ? 1 : 0, last_done: n === 1 ? day(-1) : null, notes: '', created_at: now,
     })),
   ]
+  // An interactive test: its questions (as if read from the PDF), nothing answered yet.
+  const demoQ: [string, string[], number, string][] = [
+    ['¿Qué garantiza el teorema CAP que no se puede tener a la vez?', ['Consistencia, disponibilidad y tolerancia a particiones', 'Cifrado, autenticación y permisos', 'Latencia, ancho de banda y caché', 'Réplicas, índices y transacciones'], 0, '(Pág. 12) Solo dos de las tres ante una partición de red.'],
+    ['¿Qué hace un reloj lógico de Lamport?', ['Sincroniza la hora física con un servidor NTP', 'Ordena eventos según la relación «ocurre antes»', 'Mide la latencia de cada mensaje', 'Elige el líder del clúster'], 1, '(Pág. 18) No da la hora real, solo un orden causal.'],
+    ['¿Cuántos nodos caídos tolera Raft con 5 servidores?', ['Ninguno', 'Uno', 'Dos', 'Cuatro'], 2, '(Pág. 25) Necesita mayoría: 3 de 5.'],
+    ['¿Qué es la consistencia eventual?', ['Todas las réplicas responden siempre lo mismo', 'Las réplicas convergen si dejan de llegar escrituras', 'Las escrituras se rechazan durante una partición', 'Solo hay una réplica'], 1, '(Pág. 14) Típica de sistemas AP.'],
+  ]
+  const study_questions: StudyQuestion[] = demoQ.map(([prompt, options, correct, explanation], i) => ({
+    id: uid(), test_id: study_tests[9].id, position: i + 1, label: String(i + 1), kind: 'choice', prompt, options, correct, explanation, points: null, created_at: now,
+  }))
+
   // A few day-by-day tasks around today.
   study_plan_items.push(
     pi('study', day(0), 'Sistemas Distribuidos · Tema 4: subrayado y 1ª vuelta', 0),
@@ -434,6 +445,8 @@ export function buildDemoDataset(today = new Date()): Dataset {
     study_files,
     study_topics,
     study_tests,
+    study_questions,
+    study_attempts: [],
     study_plans: [studyPlan],
     study_plan_items,
     category_rules: [{ id: uid(), pattern: 'mercado', type: 'expense', category: 'groceries', created_at: now }],

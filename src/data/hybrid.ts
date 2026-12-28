@@ -88,7 +88,7 @@ export function createHybridRepository(remote: Repository, userId: string): Repo
   const persist = () => {
     if (closed || !memory) return
     try {
-      localStorage.setItem(cacheKey(userId), JSON.stringify({ ...memory, pokemon_matches: memory.pokemon_matches.map(withoutLog) }))
+      localStorage.setItem(cacheKey(userId), JSON.stringify({ ...memory, study_questions: [], pokemon_matches: memory.pokemon_matches.map(withoutLog) }))
     } catch {
       // Quota exceeded: better no copy than a half-written one.
       clearLocalCopy(userId)

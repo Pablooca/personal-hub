@@ -8,10 +8,12 @@ const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.
 interface PdfTextItem {
   str: string
   hasEOL?: boolean
+  transform?: number[]
+  width?: number
 }
 interface PdfDoc {
   numPages: number
-  getPage(n: number): Promise<{ getTextContent(): Promise<{ items: PdfTextItem[] }> }>
+  getPage(n: number): Promise<{ getTextContent(): Promise<{ items: PdfTextItem[] }>; getViewport(o: { scale: number }): { width: number } }>
 }
 interface PdfJs {
   GlobalWorkerOptions: { workerSrc: string }
@@ -36,6 +38,22 @@ export async function readPdfStart(file: File, pages = 8): Promise<{ numPages: n
     text += '\n'
   }
   return { numPages: doc.numPages, text }
+}
+
+/** Every page with its text pieces and where they sit (to read two-column tests in order). */
+export async function readPdfPages(file: File): Promise<{ width: number; items: { str: string; x: number; y: number; w: number }[] }[]> {
+  const lib = await loadPdfJs()
+  const doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise
+  const pages = []
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p)
+    const content = await page.getTextContent()
+    pages.push({
+      width: page.getViewport({ scale: 1 }).width,
+      items: content.items.filter((i) => typeof i.str === 'string' && i.transform).map((i) => ({ str: i.str, x: i.transform![4], y: i.transform![5], w: i.width ?? 0 })),
+    })
+  }
+  return pages
 }
 
 /** The subset of jsPDF used to write the plan. */

@@ -70,6 +70,8 @@ const ORDER: Record<TableName, { column: string; ascending: boolean }> = {
   study_files: { column: 'created_at', ascending: false },
   study_topics: { column: 'position', ascending: true },
   study_tests: { column: 'position', ascending: true },
+  study_questions: { column: 'position', ascending: true },
+  study_attempts: { column: 'started_at', ascending: true },
   study_plans: { column: 'start_date', ascending: true },
   study_plan_items: { column: 'date', ascending: true },
   tcg_decks: { column: 'created_at', ascending: true },
@@ -153,6 +155,14 @@ function normalise<K extends TableName>(table: K, row: Tables[K]): Tables[K] {
   if (table === 'study_tests') {
     const t = row as Tables['study_tests']
     return { ...t, position: Number(t.position), level: num(t.level), questions: num(t.questions), minutes: num(t.minutes), score: num(t.score), best: num(t.best), attempts: Number(t.attempts) } as Tables[K]
+  }
+  if (table === 'study_questions') {
+    const q = row as Tables['study_questions']
+    return { ...q, position: Number(q.position), correct: num(q.correct), points: num(q.points), options: Array.isArray(q.options) ? q.options : [] } as Tables[K]
+  }
+  if (table === 'study_attempts') {
+    const a = row as Tables['study_attempts']
+    return { ...a, answers: a.answers ?? {}, open_answers: a.open_answers ?? {}, correct: num(a.correct), total: num(a.total), score: num(a.score) } as Tables[K]
   }
   if (table === 'study_plan_items') {
     const i = row as Tables['study_plan_items']

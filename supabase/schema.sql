@@ -706,6 +706,39 @@ alter table public.study_tests      enable row level security;
 alter table public.study_plans      enable row level security;
 alter table public.study_plan_items enable row level security;
 
+-- Questions read from a test PDF, and the attempts made in the web (answers saved as given).
+create table if not exists public.study_questions (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  test_id     uuid not null references public.study_tests (id) on delete cascade,
+  position    integer not null default 0,
+  label       text not null default '' check (char_length(label) <= 10),
+  kind        text not null default 'choice' check (kind in ('choice', 'open')),
+  prompt      text not null check (char_length(prompt) between 1 and 4000),
+  options     jsonb not null default '[]'::jsonb,
+  correct     integer check (correct is null or correct between 0 and 9),
+  explanation text not null default '' check (char_length(explanation) <= 8000),
+  points      numeric(4, 2) check (points is null or points between 0 and 10),
+  created_at  timestamptz not null default now()
+);
+create table if not exists public.study_attempts (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  test_id      uuid not null references public.study_tests (id) on delete cascade,
+  started_at   timestamptz not null default now(),
+  finished_at  timestamptz,
+  answers      jsonb not null default '{}'::jsonb,
+  open_answers jsonb not null default '{}'::jsonb,
+  correct      integer check (correct is null or correct between 0 and 999),
+  total        integer check (total is null or total between 0 and 999),
+  score        numeric(4, 2) check (score is null or score between 0 and 10),
+  created_at   timestamptz not null default now()
+);
+create index if not exists study_questions_test_idx on public.study_questions (test_id, position);
+create index if not exists study_attempts_test_idx on public.study_attempts (test_id, started_at);
+alter table public.study_questions enable row level security;
+alter table public.study_attempts  enable row level security;
+
 -- Own rows only; the parent (and the optional subject) must be yours too.
 do $$
 declare
@@ -721,7 +754,9 @@ begin
       ('study_plan_items', 'exists (select 1 from public.study_plans p where p.id = plan_id and p.user_id = (select auth.uid()))'
                            ' and (subject_id is null or exists (select 1 from public.study_subjects s where s.id = subject_id and s.user_id = (select auth.uid())))'
                            ' and (topic_id is null or exists (select 1 from public.study_topics t where t.id = topic_id and t.user_id = (select auth.uid())))'
-                           ' and (test_id is null or exists (select 1 from public.study_tests x where x.id = test_id and x.user_id = (select auth.uid())))')
+                           ' and (test_id is null or exists (select 1 from public.study_tests x where x.id = test_id and x.user_id = (select auth.uid())))'),
+      ('study_questions',  'exists (select 1 from public.study_tests x where x.id = test_id and x.user_id = (select auth.uid()))'),
+      ('study_attempts',   'exists (select 1 from public.study_tests x where x.id = test_id and x.user_id = (select auth.uid()))')
     ) as v(tbl, extra)
   loop
     guard := '(select auth.uid()) = user_id and ' || spec.extra;
@@ -1390,7 +1425,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['events', 'projects', 'project_tasks', 'transactions', 'categories', 'accounts', 'work_logs', 'study_programs', 'study_subjects', 'study_assessments', 'study_files', 'study_topics', 'study_tests', 'study_plans', 'study_plan_items', 'tcg_decks', 'vgc_teams', 'tournaments', 'tournament_rounds', 'pokemon_matches', 'race_goals', 'run_plan', 'runs', 'run_workouts', 'category_rules', 'bills', 'shoes', 'deck_versions', 'matchup_notes', 'owned_cards', 'collection_snapshots', 'planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams', 'health_profile', 'weight_logs', 'sleep_logs', 'step_logs', 'ptcgl_replays', 'matchup_blueprints'] loop
+  foreach t in array array['events', 'projects', 'project_tasks', 'transactions', 'categories', 'accounts', 'work_logs', 'study_programs', 'study_subjects', 'study_assessments', 'study_files', 'study_topics', 'study_tests', 'study_questions', 'study_attempts', 'study_plans', 'study_plan_items', 'tcg_decks', 'vgc_teams', 'tournaments', 'tournament_rounds', 'pokemon_matches', 'race_goals', 'run_plan', 'runs', 'run_workouts', 'category_rules', 'bills', 'shoes', 'deck_versions', 'matchup_notes', 'owned_cards', 'collection_snapshots', 'planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams', 'health_profile', 'weight_logs', 'sleep_logs', 'step_logs', 'ptcgl_replays', 'matchup_blueprints'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
