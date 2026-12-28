@@ -9,7 +9,7 @@ export const METHOD = {
   test:
     'Por cada fallo o acierto dudoso, apunta en tu lista de fallos por qué la buena es correcta y por qué las otras no lo son (cifras, plazos, excepciones, «siempre» frente a «normalmente»).',
   review:
-    'Haz un test del tema (de la carpeta o 10 preguntas propias) sin mirar. Corrige y apunta cada fallo o acierto dudoso en tu lista de fallos con el porqué. Después repasa la lista de fallos del tema, las tablas de diferencias y lo marcado en rosa.',
+    'Rehaz sin mirar un test de este tema de la pestaña Tests (si no tiene, salta al repaso). Corrige y apunta cada fallo o acierto dudoso en tu lista de fallos con el porqué. Después repasa la lista de fallos del tema, las tablas de diferencias y lo marcado en rosa.',
   final:
     'Primero tu lista de fallos y las tablas de diferencias; luego un test de estos temas y repasa lo que falles; por último, solo lo subrayado en naranja y rosa. Marca «Vuelta final» en Temas.',
 } as const

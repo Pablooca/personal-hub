@@ -183,6 +183,13 @@ export function PlannerAutopilot() {
       try {
         const stale = data.daily_blocks.filter((b) => b.source === 'language' && !b.is_done).map((b) => b.id)
         if (stale.length) await removeMany('daily_blocks', stale, { silent: true })
+        // Topics without tests no longer get an "autotest (10 preguntas propias)": the pending ones go.
+        const autotests = new Set(data.study_plan_items.filter((i) => i.kind === 'test' && !i.test_id && !i.is_done && (i.origin === 'module' || i.origin === 'rebuild') && /autotest/i.test(i.title)).map((i) => i.id))
+        if (autotests.size) {
+          const mirrors = data.daily_blocks.filter((b) => b.plan_item_id && autotests.has(b.plan_item_id)).map((b) => b.id)
+          if (mirrors.length) await removeMany('daily_blocks', mirrors, { silent: true })
+          await removeMany('study_plan_items', [...autotests], { silent: true })
+        }
 
         // A first pass left undone pushes the following ones a day (one a day), with their tests and reviews.
         const info = dayInfo(data)

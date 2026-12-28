@@ -323,7 +323,6 @@ export function scheduleModule(m: ModuleInput): Row[] {
     const easy = t.tests.filter((x) => (x.level ?? 1) <= 2)
     const hard = t.tests.filter((x) => (x.level ?? 1) > 2)
     const testDay = pick(addDaysKey(vuelta, 1), 2, free)
-    if (t.tests.length === 0) add(testDay, 'test', `${m.label} ${t.name} · autotest (10 preguntas propias o tests de la carpeta)`, { topic_id: t.id, notes: METHOD.test })
     for (const x of easy) add(testDay, 'test', withSubject(`Test ${x.name}`, m.label), { topic_id: t.id, test_id: x.id, notes: METHOD.test })
     // A day goes over at most `later` topics again: the review moves on to the next day with room.
     const weekFrom = addDaysKey(vuelta, 7)

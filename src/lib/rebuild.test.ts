@@ -6,7 +6,10 @@ const topic = (id: string, extra = {}) => ({ id, name: `Tema ${id}`, pages: 10, 
 const subject = (id: string, exam: string | null, n: number): RebuildSubject => ({
   id, label: id.toUpperCase(), exam, carry: [],
   topics: Array.from({ length: n }, (_, i) => topic(`${id}${i + 1}`)),
-  tests: [{ id: `${id}-g`, name: 'global', topic_id: null, kind: 'global', level: null }],
+  tests: [
+    { id: `${id}-g`, name: 'global', topic_id: null, kind: 'global', level: null },
+    ...Array.from({ length: n }, (_, i) => ({ id: `${id}${i + 1}-t`, name: `T${i + 1} N1`, topic_id: `${id}${i + 1}`, kind: 'topic', level: 1 })),
+  ],
 })
 const off = new Map([['2026-12-24', 'Nochebuena'], ['2026-12-25', 'Navidad']])
 const minutes = (d: string) => (off.has(d) ? 0 : d < '2027-01-07' ? 120 : 60)

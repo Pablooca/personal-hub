@@ -161,7 +161,7 @@ test('cascade: a first pass left undone pushes the next ones a day, with their t
 })
 
 test('module: from the second pass on, reviews are a test plus going over the mistakes', () => {
-  const topics = [{ id: 't1', name: 'Tema 1', pages: 10, tests: [] }]
+  const topics = [{ id: 't1', name: 'Tema 1', pages: 10, tests: [{ id: 'x1', name: 'UA1·T01 · Nivel 1', level: 1 }] }]
   const info = { classDays: new Set<string>() }
   const rows = scheduleModule({ planId: 'p', subjectId: 's', label: 'DL', topics, classes: ['2026-12-14'], today: '2026-12-14', last: '2027-01-20', load: new Map(), info })
   const first = rows.find((r) => r.title.endsWith('1ª vuelta'))!
@@ -171,4 +171,11 @@ test('module: from the second pass on, reviews are a test plus going over the mi
   assert.match(review.notes, /lista de fallos/)
   assert.equal(passStep(review), 'later')
   assert.match(rows.find((r) => r.kind === 'test')!.notes, /lista de fallos/)
+  assert.equal(rows.find((r) => r.kind === 'test')!.title, 'DL · Test UA1·T01 · Nivel 1')
+})
+
+test('module: a topic without tests gets no made-up autotest', () => {
+  const topics = [{ id: 't1', name: 'Tema 1', pages: 10, tests: [] }]
+  const rows = scheduleModule({ planId: 'p', subjectId: 's', label: 'DL', topics, classes: ['2026-12-14'], today: '2026-12-14', last: '2027-01-20', load: new Map(), info: { classDays: new Set<string>() } })
+  assert.equal(rows.filter((r) => r.kind === 'test').length, 0)
 })

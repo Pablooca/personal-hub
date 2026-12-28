@@ -153,7 +153,6 @@ export function rebuildPlan(input: RebuildInput): RebuildResult {
               ? (day) => {
                   const list = topicTests(topic)
                   const next = addDaysKey(day, 1)
-                  if (!list.length) push({ subject: s.id, kind: 'test', title: `${s.label} ${topic.name} · autotest (10 preguntas propias)`, notes: METHOD.test, topic_id: topic.id, test_id: null, earliest: next, deadline: window, fresh: false })
                   for (const x of list) {
                     const gap = (x.level ?? 1) >= 4 ? 28 : (x.level ?? 1) === 3 ? 14 : 1
                     const want = addDaysKey(day, gap)

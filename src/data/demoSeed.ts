@@ -417,7 +417,7 @@ export function buildDemoDataset(today = new Date()): Dataset {
     { ...pi('mock', day(2), 'Simulacro 2 cronometrado (60 min)', 1), test_id: study_tests.at(-2)!.id },
     pi('rest', day(2), 'Tarde de descanso', null),
    pi('study', day(-2), 'Sistemas Distribuidos · Tema 3: 1ª vuelta (atrasada)', 0),
-    pi('test', day(-1), 'Aprendizaje Automático · autotest del Tema 3', 1),
+    pi('test', day(-1), 'Aprendizaje Automático · Test Tema 3 · Nivel 1', 1),
     pi('buffer', day(3), 'Colchón', null),
   )
 
