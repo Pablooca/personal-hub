@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { BookOpen, CalendarRange, ExternalLink, ChevronDown, ClipboardCheck, Coffee, Flag, GraduationCap, ListChecks, Pencil, Plus, RotateCcw, Sofa, Target } from 'lucide-react'
 import { Button, Card, Check, Empty, ProgressBar, Segmented, cx } from '../../components/ui'
 import { COLOR_BG } from '../../lib/categories'
+import { SubjectLegend } from './SubjectLegend'
 import { toDateKey } from '../../lib/dates'
 import { PLAN_KIND_LABELS, addDaysKey, byDay, currentWeek, daysBetween, dueTopics, fmtDay, fmtRange, markReviewed, phaseOf, planStatus, planWeeks, topicProgress, type PlanWeek } from '../../lib/studyPlan'
 import type { CalendarEvent, PlanItemKind, StudyPlan, StudyPlanItem, StudyProgram, StudySubject, StudyTest } from '../../lib/types'
@@ -166,6 +167,8 @@ function PlanBody({ plan, program, today, onNew }: { plan: StudyPlan; program: S
           <div className="mt-1 text-xs text-muted">{status.behind ? 'muévelo al próximo colchón' : 'al día'}</div>
         </div>
       </div>
+
+      <SubjectLegend className="mt-3" subjects={subjects} />
 
       <PaperCard plan={plan} subjects={subjects} />
 

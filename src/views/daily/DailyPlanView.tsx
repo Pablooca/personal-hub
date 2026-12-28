@@ -19,6 +19,7 @@ import { useData } from '../../state/data'
 import { useNav } from '../../state/nav'
 import { usePlanner, usePlannerActions, weekOf } from '../../state/usePlanner'
 import { SourceBadge } from './parts'
+import { SubjectLegend } from '../studies/SubjectLegend'
 
 const TASK_LABELS: Record<BlockTask, string> = { study: 'Estudio', review: 'Repaso', test: 'Test', mock: 'Simulacro', grammar: 'Gramática', vocab: 'Vocabulario', writing: 'Redacción', other: 'Otro' }
 
@@ -123,6 +124,7 @@ export function DailyPlanView() {
       ) : (
         <WeekGrid week={week} today={today} max={settings.max_daily_minutes} onEdit={setEditing} onAdd={(d) => { setDay(d); setEditing('new') }} />
       )}
+      <SubjectLegend className="mt-3" ids={(mode === 'day' ? dayList : week.list).map((e) => e.subject_id)} />
 
       {editing && <BlockModal entry={editing === 'new' ? null : editing} defaultDay={shownDay} days={week.days} onClose={() => setEditing(null)} />}
       {showSettings && <SettingsModal settings={settings} onClose={() => setShowSettings(false)} />}

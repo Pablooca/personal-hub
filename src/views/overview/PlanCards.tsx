@@ -4,6 +4,7 @@ import { Button, Card, Check, Empty, ProgressBar, cx } from '../../components/ui
 import { fmtMinutes, totals } from '../../lib/dailyPlan'
 import { usePlanner, usePlannerActions } from '../../state/usePlanner'
 import { SourceBadge } from '../daily/parts'
+import { SubjectLegend } from '../studies/SubjectLegend'
 
 /** Today's Master blocks with a quick checkbox and the minutes left. */
 export function TodayPlanCard({ onNavigate }: { onNavigate: (v: ViewId) => void }) {
@@ -48,6 +49,7 @@ export function TodayPlanCard({ onNavigate }: { onNavigate: (v: ViewId) => void 
           ))}
         </ul>
       )}
+      <SubjectLegend className="mt-2" ids={list.map((e) => e.subject_id)} />
     </Card>
   )
 }
