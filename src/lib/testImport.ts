@@ -371,3 +371,20 @@ export function withOpenPart(score: number, questions: Gradable[], open: Record<
   const got = list.reduce((a, q) => a + Math.min(q.points ?? 0, open[q.label]!.points!), 0)
   return Math.round((score * ((10 - max) / 10) + got) * 100) / 100
 }
+
+// ------------------------------------------------------------------ plan tasks
+
+/**
+ * The test of a plan task: the one it is linked to or, for a test task without
+ * the link, the subject's test whose name (or unit, topic and level) matches its title.
+ */
+export function testOfItem<T extends { id: string; name: string; subject_id: string }>(item: { test_id: string | null; kind: string; title: string; subject_id: string | null }, tests: T[]): T | undefined {
+  if (item.test_id) return tests.find((t) => t.id === item.test_id)
+  if (item.kind !== 'test' && item.kind !== 'mock') return undefined
+  const mine = tests.filter((t) => !item.subject_id || t.subject_id === item.subject_id)
+  const title = item.title.toLowerCase()
+  const byName = mine.filter((t) => title.includes(t.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length)[0]
+  if (byName) return byName
+  const k = nameKey(item.title)
+  return k.code || k.global || k.mock !== null ? mine.find((t) => sameTest(k, nameKey(t.name))) : undefined
+}

@@ -46,7 +46,7 @@ export function TodayPlanCard({ onNavigate }: { onNavigate: (v: ViewId) => void 
                   <span className="num text-[11px] text-muted">{fmtMinutes(e.minutes)}</span>
                 </span>
               </button>
-              {e.item?.test_id && !e.done && <OpenTestButton testId={e.item.test_id} />}
+              {e.item && !e.done && <OpenTestButton item={e.item} />}
             </li>
           ))}
         </ul>

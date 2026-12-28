@@ -5,7 +5,8 @@ import { COLOR_BG } from '../../lib/categories'
 import { toDateKey } from '../../lib/dates'
 import { LEVEL_LABELS, fmtDay, recordScore, testState, testStats, topicStage, STAGE_LABELS, type TestState } from '../../lib/studyPlan'
 import { fmtGrade } from '../../lib/studies'
-import { TEST_KINDS, type StudySubject, type StudyTest, type StudyTopic, type TestKind } from '../../lib/types'
+import { TEST_KINDS, type StudyPlanItem, type StudySubject, type StudyTest, type StudyTopic, type TestKind } from '../../lib/types'
+import { testOfItem } from '../../lib/testImport'
 import { useData } from '../../state/data'
 import { TestImportModal } from './TestImport'
 import { TestRunner } from './TestRunner'
@@ -401,11 +402,12 @@ export function SubjectTestsCard({ subject }: { subject: StudySubject }) {
 }
 
 /** "Hacer test" for a plan task tied to a test: straight into the web test when it has questions, else its grade dialog. */
-export function OpenTestButton({ testId, className }: { testId: string; className?: string }) {
+export function OpenTestButton({ item, className }: { item: Pick<StudyPlanItem, 'test_id' | 'kind' | 'title' | 'subject_id'>; className?: string }) {
   const { data } = useData()
   const [open, setOpen] = useState(false)
-  const test = data.study_tests.find((t) => t.id === testId)
+  const test = testOfItem(item, data.study_tests)
   if (!test) return null
+  const testId = test.id
   const interactive = data.study_questions.some((q) => q.test_id === testId)
   const inProgress = data.study_attempts.some((a) => a.test_id === testId && !a.finished_at)
   return (

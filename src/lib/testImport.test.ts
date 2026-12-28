@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fileKey, mergeSolutions, nameKey, parseTest, pdfLines, planImport, sameTest, scoreAnswers, withOpenPart, type PdfItem, type PdfPage } from './testImport.ts'
+import { fileKey, testOfItem, mergeSolutions, nameKey, parseTest, pdfLines, planImport, sameTest, scoreAnswers, withOpenPart, type PdfItem, type PdfPage } from './testImport.ts'
 
 /** A page from [x, text] rows, top to bottom (14 pt apart); a row may hold several [x, text] pieces. */
 function page(rows: ([number, string] | [number, string][])[], width = 595): PdfPage {
@@ -138,4 +138,18 @@ test('grading: blank counts as wrong, no penalty; the open part adds its points 
   assert.equal(withOpenPart(r.score, qs, { B1: { points: 2 } }), null)
   assert.equal(withOpenPart(r.score, qs, { B1: { points: 2 }, B2: { points: 0.5 } }), 5.5)
   assert.equal(withOpenPart(r.score, qs.slice(0, 4), {}), null)
+})
+
+test('test of a plan task: the link, else the name or unit, topic and level in its title', () => {
+  const tests = [
+    { id: 'a', name: 'UA1·T01 · Nivel 1 (Básico)', subject_id: 's' },
+    { id: 'b', name: 'UA1·T01 · Nivel 2 (Intermedio)', subject_id: 's' },
+    { id: 'c', name: 'Simulacro 3', subject_id: 'm' },
+  ]
+  const item = (title: string, extra = {}) => ({ test_id: null, kind: 'test', title, subject_id: 's', ...extra })
+  assert.equal(testOfItem(item('x', { test_id: 'c' }), tests)?.id, 'c')
+  assert.equal(testOfItem(item('IDS · Test UA1·T01 · Nivel 2 (Intermedio)'), tests)?.id, 'b')
+  assert.equal(testOfItem(item('Test UA1 T01 Nivel 1'), tests)?.id, 'a')
+  assert.equal(testOfItem(item('ML · Simulacro 3 · cronometrado', { kind: 'mock', subject_id: 'm' }), tests)?.id, 'c')
+  assert.equal(testOfItem(item('IDS UA1·T01 · 1ª vuelta', { kind: 'study' }), tests), undefined)
 })

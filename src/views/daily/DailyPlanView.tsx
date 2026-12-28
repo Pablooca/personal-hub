@@ -234,7 +234,7 @@ function EntryRow({ e, days, today, examSubjects, onEdit }: { e: PlanEntry; days
             ))}
           <option value={nextMonday}>Semana siguiente</option>
         </select>
-        {e.item?.test_id && <OpenTestButton testId={e.item.test_id} />}
+        {e.item && <OpenTestButton item={e.item} />}
         {e.item && (
           <Button size="sm" variant="ghost" onClick={() => open({ kind: 'plan', id: e.item!.plan_id })}>
             <GraduationCap className="size-3.5" /> Plan
@@ -363,6 +363,7 @@ function BlockModal({ entry, defaultDay, days, onClose }: { entry: PlanEntry | n
               <Trash2 className="size-4" /> Quitar
             </Button>
           )}
+          {entry?.item && <OpenTestButton item={entry.item} className="mr-auto" />}
           {entry && (
             <Button onClick={() => { void toggle(entry, !entry.done); onClose() }}>{entry.done ? 'Marcar pendiente' : 'Completar'}</Button>
           )}

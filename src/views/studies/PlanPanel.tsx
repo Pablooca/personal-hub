@@ -9,7 +9,7 @@ import type { CalendarEvent, PlanItemKind, StudyPlan, StudyPlanItem, StudyProgra
 import { useData } from '../../state/data'
 import { ItemModal, PlanModal, type ItemDraft } from './PlanModals'
 import { PaperCard, ProgressButtons, ReplanBar, SyllabusModal } from './PlanTools'
-import { TestChip, TestModal, TestsInventory, isStored, useOpenPdf } from './TestsPanel'
+import { OpenTestButton, TestChip, TestModal, TestsInventory, isStored, useOpenPdf } from './TestsPanel'
 
 const KIND_ICON: Record<PlanItemKind, typeof Target> = { goal: Target, study: BookOpen, test: ListChecks, review: RotateCcw, mock: ClipboardCheck, buffer: Coffee, rest: Sofa, milestone: Flag }
 const KIND_TONE: Record<PlanItemKind, string> = {
@@ -492,7 +492,7 @@ function ItemList({ items, ctx, showDate }: { items: StudyPlanItem[]; ctx: Ctx; 
                 <ExternalLink className="size-3.5" />
               </Button>
             )}
-            {test && <TestChip t={test} onOpen={ctx.onTest} label={test.score !== null ? undefined : 'Nota'} />}
+            {test ? <TestChip t={test} onOpen={ctx.onTest} label={test.score !== null ? undefined : 'Nota'} /> : !i.is_done && <OpenTestButton item={i} />}
           </li>
         )
       })}
