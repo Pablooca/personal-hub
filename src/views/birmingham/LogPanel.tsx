@@ -55,7 +55,9 @@ export function LogPanel({ onLog }: { onLog: OpenLog }) {
     const deck = data.tcg_decks.find((x) => x.id === id)
     if (!deck || !count.has(deck.id)) return toast('error', 'No hay partidas con una lista en estos filtros.')
     const scope = [SCOPE[f.range], f.session ? sessionLabel(f.session) : ''].filter(Boolean).join(' · ')
-    setExporting({ deck, only: new Set(shown.filter((e) => e.deckId === deck.id).map((e) => e.id)), scope })
+    // Every list's games within the period and session, so another list can be picked in the picture.
+    const pool = applyFilters(all, { ...f, deck: '' }, today, from, (d, n) => addDaysKey(d, -n))
+    setExporting({ deck, only: new Set(pool.map((e) => e.id)), scope })
   }
 
   return (
