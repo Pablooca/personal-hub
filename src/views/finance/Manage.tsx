@@ -1,19 +1,30 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Plus, Star, Trash2 } from 'lucide-react'
 import { Button, Empty, Field, Modal, Segmented, cx } from '../../components/ui'
+import { positiveAmount } from '../../lib/amount'
 import { foldText, matchRule } from '../../lib/budget'
 import { COLOR_BG, UNCATEGORIZED, categoryLabel, categoryNames, defaultCategories, normaliseCategory } from '../../lib/categories'
 import { ACCOUNT_KIND_LABELS, TX_STYLES } from '../../lib/theme'
 import { ACCOUNT_KINDS, CATEGORY_COLORS, TX_TYPES, type AccountKind, type Category, type CategoryColor, type CategoryRule, type TxType } from '../../lib/types'
+import { savedAll, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
-import { parseAmount } from './TxForms'
 
 export type ManageTab = 'accounts' | 'categories' | 'rules'
 
+/** Everything in the lists is saved as you change it: only a half-written new row can be lost. */
+function usePendingText(text: string, onDirty: (d: boolean) => void) {
+  const typed = text.trim() !== ''
+  useEffect(() => {
+    onDirty(typed)
+    return () => onDirty(false)
+  }, [typed, onDirty])
+}
+
 export function ManageModal({ tab, onTab, onClose }: { tab: ManageTab | null; onTab: (t: ManageTab) => void; onClose: () => void }) {
+  const [dirty, setDirty] = useState(false)
   return (
-    <Modal open={tab !== null} onClose={onClose} title="Cuentas, categorías y reglas" wide>
+    <Modal open={tab !== null} onClose={onClose} dirty={dirty} title="Cuentas, categorías y reglas" wide>
       <Segmented
         className="mb-4"
         value={tab ?? 'accounts'}
@@ -24,7 +35,7 @@ export function ManageModal({ tab, onTab, onClose }: { tab: ManageTab | null; on
           { value: 'rules', label: 'Reglas' },
         ]}
       />
-      {tab === 'accounts' ? <AccountsManager /> : tab === 'rules' ? <RulesManager /> : <CategoriesManager />}
+      {tab === 'accounts' ? <AccountsManager onDirty={setDirty} /> : tab === 'rules' ? <RulesManager onDirty={setDirty} /> : <CategoriesManager onDirty={setDirty} />}
     </Modal>
   )
 }
@@ -37,7 +48,7 @@ function ColorPicker({ value, onChange }: { value: CategoryColor; onChange: (c: 
           key={c}
           type="button"
           onClick={() => onChange(c)}
-          className={cx('size-6 rounded-md transition', COLOR_BG[c], value === c ? 'ring-2 ring-fg ring-offset-2 ring-offset-surface' : 'opacity-70 hover:opacity-100')}
+          className={cx('size-6 rounded-md transition pointer-coarse:size-11', COLOR_BG[c], value === c ? 'ring-2 ring-fg ring-offset-2 ring-offset-surface' : 'opacity-70 hover:opacity-100')}
           aria-label={c}
           aria-pressed={value === c}
         />
@@ -47,10 +58,12 @@ function ColorPicker({ value, onChange }: { value: CategoryColor; onChange: (c: 
 }
 
 // ---------------------------------------------------------------- accounts
-function AccountsManager() {
-  const { data, create, update, remove, setPrimaryAccount } = useData()
+function AccountsManager({ onDirty }: { onDirty: (d: boolean) => void }) {
+  const { data, create, update, remove, setPrimaryAccount, savedMessage } = useData()
   const toast = useToast()
+  const { busy, run } = useSubmit()
   const [name, setName] = useState('')
+  usePendingText(name, onDirty)
   const [kind, setKind] = useState<AccountKind>('checking')
   const [color, setColor] = useState<CategoryColor>('sky')
   const [confirmId, setConfirmId] = useState<string | null>(null)
@@ -58,13 +71,12 @@ function AccountsManager() {
   const usage = (n: string) => data.transactions.filter((t) => t.account === n).length
   const taken = data.accounts.some((a) => a.name.toLowerCase() === name.trim().toLowerCase())
 
-  async function add(e: FormEvent) {
-    e.preventDefault()
+  async function add() {
     const n = name.trim()
     if (!n || taken) return
     const ok = await create('accounts', { name: n, kind, color, is_primary: data.accounts.length === 0 })
     if (ok) {
-      toast('success', `Cuenta «${n}» añadida`)
+      toast('success', savedMessage(ok.id, `Cuenta «${n}» añadida`))
       setName('')
     }
   }
@@ -89,7 +101,7 @@ function AccountsManager() {
                 </div>
                 <div className="font-mono text-[11px] text-faint">{usage(a.name)} movimientos</div>
               </div>
-              <select className="field h-8 w-auto text-xs" value={a.kind} onChange={(e) => update('accounts', a.id, { kind: e.target.value as AccountKind })} aria-label="Tipo de cuenta">
+              <select className="field h-8 w-auto text-xs pointer-coarse:h-11" value={a.kind} onChange={(e) => update('accounts', a.id, { kind: e.target.value as AccountKind })} aria-label="Tipo de cuenta">
                 {ACCOUNT_KINDS.map((k) => (
                   <option key={k} value={k}>
                     {ACCOUNT_KIND_LABELS[k]}
@@ -130,7 +142,7 @@ function AccountsManager() {
         <p className="text-xs text-amber-700 dark:text-amber-400">Los movimientos existentes conservan el nombre de la cuenta y aparecerán como cuenta no registrada.</p>
       )}
 
-      <form onSubmit={add} className="space-y-3 rounded-lg border border-dashed border-line p-3">
+      <form onSubmit={(e) => (e.preventDefault(), void run(add))} className="space-y-3 rounded-lg border border-dashed border-line p-3">
         <div className="eyebrow">Nueva cuenta</div>
         <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
           <Field label="Nombre">
@@ -148,7 +160,7 @@ function AccountsManager() {
         </div>
         <ColorPicker value={color} onChange={setColor} />
         {taken && <p className="text-xs text-rose-500">Ya existe una cuenta con ese nombre.</p>}
-        <Button type="submit" variant="primary" disabled={!name.trim() || taken}>
+        <Button type="submit" variant="primary" disabled={busy || !name.trim() || taken}>
           <Plus className="size-4" /> Añadir cuenta
         </Button>
       </form>
@@ -162,19 +174,20 @@ function AccountsManager() {
 function BudgetInput({ category }: { category: Category }) {
   const { update } = useData()
   const [v, setV] = useState(category.budget ? String(category.budget).replace('.', ',') : '')
-  const value = v.trim() ? parseAmount(v) : null
+  const value = v.trim() ? positiveAmount(v) : null
   const bad = v.trim() !== '' && value === null
   return (
     <span className="relative shrink-0">
       <input
-        className={cx('field num h-8 w-24 pr-6 text-right text-xs', bad && 'border-rose-500')}
+        className={cx('field num h-8 w-24 pr-6 text-right text-xs pointer-coarse:h-11', bad && 'border-rose-500')}
         inputMode="decimal"
         aria-label={`Presupuesto mensual de ${categoryLabel(category.name)}`}
         placeholder="Límite"
         value={v}
         onChange={(e) => setV(e.target.value)}
         onBlur={() => !bad && value !== category.budget && void update('categories', category.id, { budget: value })}
-        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        // Esc closes the window without leaving the field: save first.
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && e.currentTarget.blur()}
       />
       <span className="pointer-events-none absolute inset-y-0 right-2 grid place-items-center text-xs text-faint">€</span>
     </span>
@@ -182,11 +195,13 @@ function BudgetInput({ category }: { category: Category }) {
 }
 
 // --------------------------------------------------------------------- rules
-function RulesManager() {
-  const { data, create, update, remove } = useData()
+function RulesManager({ onDirty }: { onDirty: (d: boolean) => void }) {
+  const { data, create, update, remove, savedMessage } = useData()
   const toast = useToast()
+  const { busy, run } = useSubmit()
   const [type, setType] = useState<TxType>('expense')
   const [pattern, setPattern] = useState('')
+  usePendingText(pattern, onDirty)
   const [category, setCategory] = useState('')
   const names = categoryNames(data, type)
   const list = data.category_rules.filter((r) => r.type === type).sort((a, b) => a.pattern.localeCompare(b.pattern))
@@ -196,14 +211,16 @@ function RulesManager() {
   const pending = data.transactions.filter((t) => t.category === UNCATEGORIZED).map((t) => ({ t, rule: matchRule(data.category_rules, t.concept, t.type) })).filter((x) => x.rule)
   const uses = (r: CategoryRule) => data.transactions.filter((t) => t.type === r.type && foldText(t.concept).includes(foldText(r.pattern))).length
 
-  async function add(e: FormEvent) {
-    e.preventDefault()
+  async function add() {
     if (p.length < 2 || taken || !chosen) return
-    if (await create('category_rules', { pattern: p, type, category: chosen })) setPattern('')
+    const saved = await create('category_rules', { pattern: p, type, category: chosen })
+    if (!saved) return
+    toast('success', savedMessage(saved.id, 'Regla añadida'))
+    setPattern('')
   }
   async function applyPending() {
-    for (const { t, rule } of pending) await update('transactions', t.id, { category: rule!.category })
-    toast('success', `${pending.length} movimientos categorizados`)
+    for (const { t, rule } of pending) if (!(await update('transactions', t.id, { category: rule!.category }))) return
+    toast('success', savedAll(savedMessage, pending.map((x) => x.t.id), `${pending.length} movimientos categorizados`))
   }
 
   return (
@@ -213,12 +230,12 @@ function RulesManager() {
       {pending.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm">
           <span className="flex-1">{pending.length} movimientos sin categorizar coinciden con tus reglas.</span>
-          <Button size="sm" onClick={() => void applyPending()}>
+          <Button size="sm" disabled={busy} onClick={() => void run(applyPending)}>
             Aplicar
           </Button>
         </div>
       )}
-      <form onSubmit={add} className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_180px_auto] sm:items-end">
+      <form onSubmit={(e) => (e.preventDefault(), void run(add))} className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_180px_auto] sm:items-end">
         <Field label="El concepto contiene">
           <input className={cx('field', taken && 'border-rose-500')} value={pattern} maxLength={120} onChange={(e) => setPattern(e.target.value)} placeholder="p. ej. Ryanair" />
         </Field>
@@ -231,7 +248,7 @@ function RulesManager() {
             ))}
           </select>
         </Field>
-        <Button type="submit" variant="primary" disabled={p.length < 2 || taken}>
+        <Button type="submit" variant="primary" disabled={busy || p.length < 2 || taken}>
           <Plus className="size-4" /> Añadir
         </Button>
       </form>
@@ -245,14 +262,14 @@ function RulesManager() {
               <span className="num text-[11px] text-faint" title="Movimientos que coinciden">
                 {uses(r)}
               </span>
-              <select className="field h-9 w-40 shrink-0" aria-label={`Categoría de ${r.pattern}`} value={r.category} onChange={(e) => void update('category_rules', r.id, { category: e.target.value })}>
+              <select className="field h-9 w-40 shrink-0 pointer-coarse:h-11" aria-label={`Categoría de ${r.pattern}`} value={r.category} onChange={(e) => void update('category_rules', r.id, { category: e.target.value })}>
                 {[...new Set([r.category, ...names])].map((c) => (
                   <option key={c} value={c}>
                     {categoryLabel(c)}
                   </option>
                 ))}
               </select>
-              <button type="button" onClick={() => void remove('category_rules', r.id)} aria-label={`Eliminar la regla ${r.pattern}`} className="grid size-9 place-items-center rounded-lg text-faint hover:text-rose-600">
+              <button type="button" onClick={() => void remove('category_rules', r.id)} aria-label={`Eliminar la regla ${r.pattern}`} className="grid size-9 place-items-center rounded-lg text-faint hover:text-rose-600 pointer-coarse:size-11">
                 <Trash2 className="size-4" />
               </button>
             </li>
@@ -264,11 +281,13 @@ function RulesManager() {
 }
 
 // ---------------------------------------------------------------- categories
-function CategoriesManager() {
-  const { data, create, createMany, update, remove } = useData()
+function CategoriesManager({ onDirty }: { onDirty: (d: boolean) => void }) {
+  const { data, create, createMany, update, remove, savedMessage } = useData()
   const toast = useToast()
+  const { busy, run } = useSubmit()
   const [type, setType] = useState<TxType>('expense')
   const [name, setName] = useState('')
+  usePendingText(name, onDirty)
   const [color, setColor] = useState<CategoryColor>('slate')
 
   const list = data.categories.filter((c) => c.type === type).sort((a, b) => a.name.localeCompare(b.name))
@@ -276,13 +295,12 @@ function CategoriesManager() {
   const n = normaliseCategory(name)
   const taken = list.some((c) => c.name === n) || n === UNCATEGORIZED
 
-  async function add(e: FormEvent) {
-    e.preventDefault()
+  async function add() {
     if (!n || taken) return
-    if (await create('categories', { name: n, type, color, budget: null })) {
-      toast('success', `Categoría «${categoryLabel(n)}» añadida`)
-      setName('')
-    }
+    const saved = await create('categories', { name: n, type, color, budget: null })
+    if (!saved) return
+    toast('success', savedMessage(saved.id, `Categoría «${categoryLabel(n)}» añadida`))
+    setName('')
   }
 
   async function addDefaults() {
@@ -300,7 +318,7 @@ function CategoriesManager() {
       {list.length === 0 ? (
         <Empty>
           Aún no hay categorías de {TX_STYLES[type].label.toLowerCase()}.
-          <Button size="sm" onClick={addDefaults}>
+          <Button size="sm" disabled={busy} onClick={() => void run(addDefaults)}>
             Añadir categorías sugeridas
           </Button>
         </Empty>
@@ -309,7 +327,7 @@ function CategoriesManager() {
           {list.map((c) => (
             <li key={c.id} className="group flex items-center gap-2.5 rounded-lg border border-line px-3 py-2">
               <select
-                className={cx('size-4 shrink-0 cursor-pointer appearance-none rounded text-transparent', COLOR_BG[c.color])}
+                className={cx('size-4 shrink-0 cursor-pointer appearance-none rounded text-transparent max-sm:text-base pointer-coarse:size-11', COLOR_BG[c.color])}
                 value={c.color}
                 onChange={(e) => update('categories', c.id, { color: e.target.value as CategoryColor })}
                 aria-label="Color"
@@ -326,7 +344,7 @@ function CategoriesManager() {
               <span className="font-mono text-[10px] text-faint">{usage(c.name)}</span>
               <button
                 onClick={() => remove('categories', c.id)}
-                className="text-faint opacity-0 group-hover:opacity-100 hover:text-rose-500 focus:opacity-100 max-md:opacity-100"
+                className="grid shrink-0 place-items-center text-faint opacity-0 pointer-coarse:size-11 pointer-coarse:opacity-100 group-hover:opacity-100 hover:text-rose-500 focus:opacity-100 max-md:opacity-100"
                 aria-label={`Eliminar ${c.name}`}
               >
                 <Trash2 className="size-3.5" />
@@ -336,11 +354,11 @@ function CategoriesManager() {
         </ul>
       )}
 
-      <form onSubmit={add} className="space-y-3 rounded-lg border border-dashed border-line p-3">
+      <form onSubmit={(e) => (e.preventDefault(), void run(add))} className="space-y-3 rounded-lg border border-dashed border-line p-3">
         <div className="eyebrow">Nueva categoría de {TX_STYLES[type].label.toLowerCase()}</div>
         <input className={cx('field', taken && 'border-rose-500')} placeholder="p. ej. Gimnasio, Libros, Viajes" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
         <ColorPicker value={color} onChange={setColor} />
-        <Button type="submit" variant="primary" disabled={!n || taken}>
+        <Button type="submit" variant="primary" disabled={busy || !n || taken}>
           <Plus className="size-4" /> Añadir categoría
         </Button>
       </form>

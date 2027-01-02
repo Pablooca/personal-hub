@@ -9,7 +9,9 @@ import {
 import { roundFormat } from '../../lib/pokemon/stats'
 import { addDaysKey } from '../../lib/studyPlan'
 import type { MatchFormat, MatchSession, NewRow, Tournament } from '../../lib/types'
+import { useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
+import { useToast } from '../../state/toast'
 import { Combobox, DeckIcons, RESULT_STYLES } from '../pokemon/parts'
 import { useBirmingham } from './context'
 import { matchEntry, roundEntry, useLogEntries } from './logData'
@@ -29,7 +31,9 @@ const SCORE_LABEL: Record<Score, string> = { W: 'W', L: 'L', T: 'T', '2-0': '2-0
  * «Guardar y otra» keeps the deck, format, session and tournament for the next one.
  */
 export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: LogEntry | null; tournament?: Tournament | null; onClose: () => void; onFullForm?: () => void }) {
-  const { data, create, update, remove } = useData()
+  const { data, create, update, remove, savedMessage } = useData()
+  const toast = useToast()
+  const { busy, run, open: stillOpen } = useSubmit()
   const { file, meta, deckId: activeDeck } = useBirmingham()
   const entries = useLogEntries(file)
   const today = toDateKey(new Date())
@@ -58,10 +62,14 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
   const [oppMulls, setOppMulls] = useState(edit?.oppMulls ?? 0)
   const [date, setDate] = useState(edit?.date ?? (t ? t.date : today))
   const [opponent, setOpponent] = useState(match?.opponent_name ?? round?.opponent_name ?? '')
-  const [more, setMore] = useState(false)
+  const [more, setMore] = useState(Boolean(edit && edit.result !== 'loss' && edit.lesson))
   const [saved, setSaved] = useState<LogEntry[]>([])
-  const [busy, setBusy] = useState(false)
   const firstBtn = useRef<HTMLButtonElement>(null)
+
+  // What would be lost by closing: one game's answers (the context above them is kept between games anyway).
+  const now = JSON.stringify([score, first, rival.id, rival.custom.trim(), reasons, lesson.trim(), mulls, oppMulls, opponent.trim(), ...(edit ? [deck, format, session, date] : [])])
+  const [blank, setBlank] = useState(now)
+  const dirty = now !== blank
 
   const loss = score !== null && resultOfScore(score) === 'loss'
   const scores = format === 'bo1' ? BO1_SCORES : BO3_SCORES
@@ -92,9 +100,9 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
     return { opponent_archetype: '', opponent_icons: [] as string[], opponent_deck_name: '' }
   }
 
-  async function save(another: boolean) {
+  const save = (another: boolean) => run(() => write(another))
+  async function write(another: boolean) {
     if (!ok) return
-    setBusy(true)
     const r = score ? resultOfScore(score) : (edit?.result ?? 'win')
     const keepReasons = fitReasons(r, reasons)
     const keepLesson = lesson.trim().slice(0, 200)
@@ -105,18 +113,23 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
       ...(mulls || edit?.mulls ? { mulligans: mulls } : {}),
       ...(oppMulls || edit?.oppMulls ? { opp_mulligans: oppMulls } : {}),
     }
-    const scoreChanged = !edit || score !== scoreOf(edit.format, edit.result, edit.games) || first !== edit.first || format !== edit.format
-    const games = score && scoreChanged ? gamesOfScore(score, first) : (edit?.games ?? [])
+    const scoreChanged = !edit || score !== scoreOf(edit.format, edit.result, edit.games) || format !== edit.format
+    // Only who went first changed: the rest of what each game says stays.
+    const kept = edit?.games ?? []
+    const games = score && scoreChanged ? gamesOfScore(score, first) : edit && first !== edit.first ? kept.map((g, i) => (i === 0 ? { ...g, went_first: first } : g)) : kept
     const rivalSet = !edit || rivalTouched ? rivalPatch() : {}
     let entry: LogEntry | null = null
+    let id = edit?.id ?? ''
     if (t) {
       const base = { result: r, games, went_first: first, opponent_name: opponent.trim().slice(0, 120), ...rivalSet, ...extra }
       if (round) {
-        await update('tournament_rounds', round.id, base)
+        if (!(await update('tournament_rounds', round.id, base))) return
       } else {
         const row = { tournament_id: t.id, phase: 'swiss' as const, number: nextRound, won_dice: null, opponent_archetype: '', opponent_icons: [], opponent_deck_name: '', opponent_pokemon: [], opponent_record: null, my_pokemon: [], opponent_list: '', table_number: null, notes: '', ...base }
         const savedRow = await create('tournament_rounds', row)
-        if (savedRow) entry = roundEntry(file, t, savedRow)
+        if (!savedRow) return
+        id = savedRow.id
+        entry = roundEntry(file, t, savedRow)
       }
     } else {
       const patch = {
@@ -124,16 +137,23 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
         cause: causeFor(keepReasons, match?.cause ?? ''), ...extra,
         ...(session !== 'testing' || match?.session ? { session } : {}),
       }
-      if (match) await update('pokemon_matches', match.id, patch)
-      else {
+      if (match) {
+        if (!(await update('pokemon_matches', match.id, patch))) return
+      } else {
         const row: NewRow<'pokemon_matches'> = {
           game: 'tcg', won_dice: null, team_id: null, venue: '', opponent_archetype: '', opponent_icons: [], opponent_deck_name: '', opponent_pokemon: [], my_pokemon: [], teams: null, replays: [], notes: '', ...patch,
         }
         const savedRow = await create('pokemon_matches', row)
-        if (savedRow) entry = matchEntry(file, savedRow)
+        if (!savedRow) return
+        id = savedRow.id
+        entry = matchEntry(file, savedRow)
       }
     }
-    setBusy(false)
+    const done = t ? 'Ronda guardada' : 'Partida guardada'
+    const message = savedMessage(id, done)
+    // Between games the list below is the confirmation: only speak up if it has not reached the server.
+    if (!another || edit || message !== done) toast('success', message)
+    if (!stillOpen()) return
     if (!another || edit) return onClose()
     if (entry) setSaved((s) => [...s, entry!])
     // Next game of the session: same deck, format, session and tournament.
@@ -146,6 +166,7 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
     setMulls(0)
     setOppMulls(0)
     setOpponent('')
+    setBlank(JSON.stringify([null, null, '', '', [], '', 0, 0, '']))
     firstBtn.current?.focus()
   }
 
@@ -195,6 +216,7 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
       open
       wide
       onClose={onClose}
+      dirty={dirty}
       title={
         <span className="flex flex-wrap items-center gap-x-2">
           {edit ? 'Editar partida' : t ? `${t.name} · Ronda ${nextRound}` : 'Registro rápido'}
@@ -209,7 +231,7 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
             </Button>
           ) : (
             onFullForm && (
-              <button type="button" onClick={onFullForm} className="mr-auto inline-flex min-h-9 items-center gap-1 text-xs text-muted hover:text-fg" title="Para pegar el Game Log de TCG Live">
+              <button type="button" onClick={onFullForm} className="mr-auto inline-flex min-h-9 items-center gap-1 text-xs text-muted hover:text-fg pointer-coarse:min-h-11" title="Para pegar el Game Log de TCG Live">
                 <FileText className="size-3.5" /> <span className="max-sm:hidden">Formulario completo</span>
                 <span className="sm:hidden">Completo</span>
               </button>
@@ -236,7 +258,7 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
         {/* Context: set once, kept between games. */}
         <div className="flex flex-wrap items-center gap-2">
           {!t ? (
-            <select className="field h-9 w-auto max-w-full min-w-0 flex-1 py-1 text-sm" aria-label="Mi lista" value={deck} onChange={(e) => setDeck(e.target.value)}>
+            <select className="field h-9 w-auto max-w-full min-w-0 flex-1 py-1 text-sm pointer-coarse:h-11" aria-label="Mi lista" value={deck} onChange={(e) => setDeck(e.target.value)}>
               <option value="">Sin lista</option>
               {decks.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -321,7 +343,7 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
         {loss && <LossReasons reasons={reasons} onReasons={setReasons} lesson={lesson} onLesson={setLesson} onEnter={() => void save(!edit)} />}
 
         <div>
-          <button type="button" onClick={() => setMore((x) => !x)} aria-expanded={more} className="inline-flex min-h-8 items-center gap-1 text-xs text-muted hover:text-fg">
+          <button type="button" onClick={() => setMore((x) => !x)} aria-expanded={more} className="inline-flex min-h-8 items-center gap-1 text-xs text-muted hover:text-fg pointer-coarse:min-h-11">
             <ChevronDown className={cx('size-3.5 transition', more && 'rotate-180')} /> Más: {!t && 'fecha, '}nombre del rival{!loss && ' y nota'}
           </button>
           {more && (
@@ -374,7 +396,7 @@ function Pills<T extends string>({ label, value, options, onChange, full, toggle
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           title={toggle && value === o.value ? 'Pulsa otra vez para quitarlo' : undefined}
-          className={cx('h-9 min-w-0 rounded-md px-3 text-sm font-medium whitespace-nowrap transition', full && 'flex-1 px-1', value === o.value ? 'bg-surface text-fg shadow-sm ring-1 ring-line' : 'text-muted hover:text-fg')}
+          className={cx('h-9 min-w-0 rounded-md px-3 text-sm font-medium whitespace-nowrap transition pointer-coarse:h-11', full && 'flex-1 px-1', value === o.value ? 'bg-surface text-fg shadow-sm ring-1 ring-line' : 'text-muted hover:text-fg')}
         >
           {o.label}
         </button>

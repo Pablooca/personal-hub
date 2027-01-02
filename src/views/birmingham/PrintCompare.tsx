@@ -10,7 +10,7 @@ const limitlessCard = (p: Pick<PrintRow, 'set' | 'number'>) => `https://limitles
 /** "MEG 76 · 87 %": the exact print, so a list can be built card by card. */
 export function PrintChips({ row, onOpen }: { row: CardRow; onOpen: () => void }) {
   return (
-    <button type="button" onClick={onOpen} className="mt-0.5 flex flex-wrap gap-1 text-left" title="Comparar versiones">
+    <button type="button" onClick={onOpen} className="mt-0.5 flex flex-wrap items-center gap-1 text-left pointer-coarse:min-h-11" title="Comparar versiones">
       {row.prints.slice(0, 3).map((p) => (
         <span key={`${p.set}${p.number}`} className={cx('num rounded border px-1 text-[10px] leading-4', row.prints.length > 1 ? 'border-accent/40 text-fg' : 'border-line text-muted')}>
           {p.set} {p.number}
@@ -50,7 +50,7 @@ export function PrintCompare({ row, best, onClose }: { row: CardRow; best: CardR
   const top = best ? [...best.prints].sort((a, b) => b.share - a.share)[0] : null
 
   return (
-    <Modal open onClose={onClose} title={`${row.name} · ${row.prints.length === 1 ? 'versión jugada' : `${row.prints.length} versiones`}`}>
+    <Modal open dirty={false} onClose={onClose} title={`${row.name} · ${row.prints.length === 1 ? 'versión jugada' : `${row.prints.length} versiones`}`}>
       <div className="space-y-4">
         {row.prints.length > 1 && (
           <p className={cx('rounded-lg border p-3 text-sm', !done ? 'border-line text-muted' : same ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-amber-500/40 bg-amber-500/5')}>
@@ -76,7 +76,7 @@ export function PrintCompare({ row, best, onClose }: { row: CardRow; best: CardR
                 <span className="num font-semibold">
                   {p.set} {p.number}
                 </span>
-                <a href={limitlessCard(p)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg">
+                <a href={limitlessCard(p)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg pointer-coarse:min-h-11">
                   Limitless <ExternalLink className="size-3" />
                 </a>
               </div>

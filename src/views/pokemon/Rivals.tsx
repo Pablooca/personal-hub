@@ -3,6 +3,8 @@ import { Check, RotateCcw, UserMinus } from 'lucide-react'
 import { Card, cx } from '../../components/ui'
 import { isMultiPhase, owpRuleOf, ruleText, swissPhases } from '../../lib/pokemon/phases'
 import { gatesOf, type Gate, type SimConfig } from '../../lib/pokemon/simulate'
+import { TieNote } from './TieNote'
+import type { Ties } from '../birmingham/useMeta'
 import type { TableFit } from '../../lib/pokemon/standings'
 import { bracketChances, chances, placeSteps, outAtGate, phaseStart, projectedOwp, projectedWinPct, estimatedRival, recordRounds, recordsBefore, simulateField, tableFit } from '../../lib/pokemon/standings'
 import { toMine } from '../../lib/pokemon/runSummary'
@@ -183,7 +185,7 @@ function RivalRow({ t, round: r, estimate, played, max, gates, limitless, phase 
                 Tuvo bye
               </Chip>
             )}
-            <button type="button" aria-label={`Borrar el récord del rival de la ${label}`} title="Volver a estimar" onClick={() => change(null)} className="grid size-9 place-items-center rounded-lg text-faint hover:bg-surface-2 hover:text-fg">
+            <button type="button" aria-label={`Borrar el récord del rival de la ${label}`} title="Volver a estimar" onClick={() => change(null)} className="grid size-9 place-items-center rounded-lg text-faint hover:bg-surface-2 hover:text-fg pointer-coarse:size-11">
               <RotateCcw className="size-3.5" />
             </button>
           </>
@@ -210,14 +212,14 @@ function RivalRow({ t, round: r, estimate, played, max, gates, limitless, phase 
 function Stepper({ label, short, value, faint, onStep }: { label: string; short: string; value: number; faint: boolean; onStep: (d: 1 | -1) => void }) {
   return (
     <div className="flex items-center rounded-lg border border-line bg-surface-2" role="group" aria-label={label}>
-      <button type="button" aria-label={`Quitar: ${label}`} disabled={value <= 0} onClick={() => onStep(-1)} className="grid h-9 w-8 place-items-center rounded-l-lg sm:w-9 hover:bg-line disabled:opacity-30">
+      <button type="button" aria-label={`Quitar: ${label}`} disabled={value <= 0} onClick={() => onStep(-1)} className="grid h-9 w-8 place-items-center rounded-l-lg sm:w-9 hover:bg-line disabled:opacity-30 pointer-coarse:h-11">
         −
       </button>
       <span className={cx('num min-w-7 text-center sm:min-w-9 text-sm', faint ? 'text-muted' : 'font-semibold')} aria-live="polite">
         {value}
         {short}
       </span>
-      <button type="button" aria-label={`Añadir: ${label}`} onClick={() => onStep(1)} className="grid h-9 w-8 place-items-center rounded-r-lg sm:w-9 hover:bg-line">
+      <button type="button" aria-label={`Añadir: ${label}`} onClick={() => onStep(1)} className="grid h-9 w-8 place-items-center rounded-r-lg sm:w-9 hover:bg-line pointer-coarse:h-11">
         +
       </button>
     </div>
@@ -225,7 +227,7 @@ function Stepper({ label, short, value, faint, onStep }: { label: string; short:
 }
 
 const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) => (
-  <button type="button" aria-pressed={on} onClick={onClick} className={cx('inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium', on ? 'border-accent bg-accent/10' : 'border-line text-muted hover:text-fg')}>
+  <button type="button" aria-pressed={on} onClick={onClick} className={cx('inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium pointer-coarse:min-h-11', on ? 'border-accent bg-accent/10' : 'border-line text-muted hover:text-fg')}>
     {children}
   </button>
 )
@@ -252,7 +254,7 @@ function DropsByRound({ tournament: t, played }: { tournament: Tournament; playe
           <label key={i} className="block">
             <span className="block text-[11px] text-muted">R{i + 1}</span>
             <input
-              className="field num h-9 px-2"
+              className="field num h-9 px-2 pointer-coarse:h-11"
               inputMode="numeric"
               value={text[i] ?? ''}
               placeholder="—"
@@ -273,7 +275,7 @@ function DropsByRound({ tournament: t, played }: { tournament: Tournament; playe
   )
 }
 
-export function ChancesCard({ tournament: t, cfg, swiss, cut, win }: { tournament: Tournament; cfg: SimConfig; swiss: TournamentRound[]; cut: TournamentRound[]; win: WinRate }) {
+export function ChancesCard({ tournament: t, cfg, swiss, cut, win, ties }: { tournament: Tournament; cfg: SimConfig; swiss: TournamentRound[]; cut: TournamentRound[]; win: WinRate; ties: Ties }) {
   const winPct = win.pct
   const played = swiss.length
   const left = Math.max(0, cfg.rounds - played)
@@ -426,13 +428,14 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut, win }: { tournamen
           <dd className="num font-medium">{stage.left}</dd>
         </div>
       </dl>
-      {next && <NextRound {...next} goal={cutName} winRate={deferredWin / 100} />}
-      <WinSlider win={win} label="Probabilidad de ganar cada ronda" game={t.game} />
+      {next && <NextRound {...next} goal={cutName} winRate={deferredWin / 100} tieRate={deferredCfg.tieRate} />}
+      <WinSlider win={win} label={`Probabilidad de ganar cada ronda${cfg.tieRate ? ' (si no hay empate)' : ''}`} game={t.game} />
+      {ties.source && <TieNote ties={ties} className="mt-1 text-xs text-muted" />}
       {left > 0 && (
         <label className="mt-4 flex items-center gap-3">
           <span className="label mb-0 shrink-0">Mesa en la ronda {played + 1}</span>
           <input
-            className="field num h-9 w-24 px-2"
+            className="field num h-9 w-24 px-2 pointer-coarse:h-11"
             inputMode="numeric"
             value={nextTable}
             placeholder="—"
@@ -501,7 +504,7 @@ function WinSlider({ win, label, game }: { win: WinRate; label: string; game: To
         {win.custom && win.pct !== auto.pct && (
           <>
             {' '}
-            <button type="button" className="font-medium text-accent hover:underline" onClick={() => win.set(null)}>
+            <button type="button" className="font-medium text-accent hover:underline pointer-coarse:min-h-11" onClick={() => win.set(null)}>
               Volver al {auto.pct} %
             </button>
           </>
@@ -516,9 +519,10 @@ interface Outcome {
   goal: number
 }
 /** Win, intentional draw or loss in the next round: what each one leaves me with. */
-function NextRound({ round, phase, win, id, loss, goal, winRate }: { round: number; phase: number; win: Outcome; id: Outcome | null; loss: Outcome; goal: string; winRate: number }) {
+function NextRound({ round, phase, win, id, loss, goal, winRate, tieRate }: { round: number; phase: number; win: Outcome; id: Outcome | null; loss: Outcome; goal: string; winRate: number; tieRate: number }) {
   const rows: [string, Outcome][] = [['Si gano', win], ...(id ? [['Si hacemos ID', id] as [string, Outcome]] : []), ['Si pierdo', loss]]
-  const play = (k: (o: Outcome) => number) => winRate * k(win) + (1 - winRate) * k(loss)
+  // Playing it out can end in a tie too, which leaves the same as an ID.
+  const play = (k: (o: Outcome) => number) => (id ? tieRate * k(id) : 0) + (1 - (id ? tieRate : 0)) * (winRate * k(win) + (1 - winRate) * k(loss))
   const top = play((o) => o.goal)
   /** Within two points the simulation cannot tell them apart. */
   const better = (a: number, b: number) => (Math.abs(a - b) < 0.02 ? 0 : Math.sign(a - b))
@@ -581,7 +585,7 @@ function WentOn({ tournament: t, round, next }: { tournament: Tournament; round:
       <label className="flex items-center gap-3">
         <span className="label mb-0">Jugadores en la Fase {next}</span>
         <input
-          className="field num h-9 w-24 shrink-0 px-2"
+          className="field num h-9 w-24 shrink-0 px-2 pointer-coarse:h-11"
           inputMode="numeric"
           value={text}
           placeholder="—"

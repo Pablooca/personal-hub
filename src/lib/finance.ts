@@ -1,3 +1,4 @@
+import { roundCents } from './amount.ts'
 import type { Account, Transaction } from './types'
 
 /**
@@ -46,12 +47,15 @@ export function summarise(txs: Transaction[]): MonthSummary {
     else if (t.type === 'expense') expense += t.amount
     else investment += t.amount
   }
+  // Adding decimals leaves crumbs (0.3 - 0.1 - 0.2 is not 0): every total goes out to the cent.
+  income = roundCents(income)
+  expense = roundCents(expense)
   return {
     income,
     expense,
-    investment,
-    withdrawn,
-    net: income - expense,
+    investment: roundCents(investment),
+    withdrawn: roundCents(withdrawn),
+    net: roundCents(income - expense),
     savingsRate: income > 0 ? ((income - expense) / income) * 100 : 0,
   }
 }
@@ -70,7 +74,7 @@ export const yearToDate = (txs: Transaction[], ym: string) => {
 export function byCategory(txs: Transaction[], type: Transaction['type']) {
   const map = new Map<string, number>()
   for (const t of txs) if (t.type === type && t.category !== SAVINGS_WITHDRAWAL && t.category !== OPENING_BALANCE) map.set(t.category, (map.get(t.category) ?? 0) + t.amount)
-  return [...map.entries()].map(([category, total]) => ({ category, total })).sort((a, b) => b.total - a.total)
+  return [...map.entries()].map(([category, total]) => ({ category, total: roundCents(total) })).sort((a, b) => b.total - a.total)
 }
 
 const csvCell = (v: string) => {
@@ -136,6 +140,6 @@ export function accountBalances(txs: Transaction[], accounts: Account[], ym?: st
   const known = new Map(accounts.map((a) => [a.name, a]))
   const order = (a: Account | null) => (a ? (a.is_primary ? -1 : accounts.indexOf(a)) : Number.MAX_SAFE_INTEGER)
   return [...bal.entries()]
-    .map(([name, v]) => ({ name, account: known.get(name) ?? null, ...v }))
+    .map(([name, v]) => ({ name, account: known.get(name) ?? null, count: v.count, balance: roundCents(v.balance) }))
     .sort((a, b) => order(a.account) - order(b.account) || a.name.localeCompare(b.name))
 }

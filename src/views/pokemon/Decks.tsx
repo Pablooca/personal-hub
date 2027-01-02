@@ -7,6 +7,7 @@ import { EXAMPLE_DECK } from '../../lib/pokemon/examples'
 import { cardImage, cardSlug, cardUrl } from '../../lib/pokemon/sprites'
 import { emptyTally, matchesOf, played, recordText, tally, winRate } from '../../lib/pokemon/stats'
 import type { TcgDeck } from '../../lib/types'
+import { savedAll, useChanged, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import { useAllocation } from './Collection'
@@ -288,6 +289,7 @@ function DeckViewer({ deck, onClose, onEdit, onNewVersion }: { deck: TcgDeck; on
       open
       full
       onClose={onClose}
+      dirty={false}
       title={
         <span className="flex min-w-0 items-center gap-2">
           <DeckIcons icons={deck.icons} size={30} label={deck.name} /> <span className="truncate">{deck.name}</span>
@@ -318,7 +320,7 @@ function DeckViewer({ deck, onClose, onEdit, onNewVersion }: { deck: TcgDeck; on
           <Counters deck={p} />
           <Segmented value={mode} onChange={setMode} options={[{ value: 'cards', label: 'Cartas' }, { value: 'list', label: 'Lista' }, { value: 'owned', label: 'Tengo' }, { value: 'versions', label: 'Versiones' }, { value: 'notes', label: 'Rivales' }]} />
         </div>
-        <label className="flex min-h-9 items-center gap-2 text-sm">
+        <label className="flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11">
           <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={deck.is_built !== false} onChange={(e) => void update('tcg_decks', deck.id, { is_built: e.target.checked })} /> Montado: sus cartas no están disponibles para otros mazos
         </label>
         {(!p.valid || p.warnings.length > 0) && <DeckProblems deck={p} />}
@@ -343,7 +345,8 @@ function DeckEditor({ deck, versionOf = null, onClose, onDeleted }: { deck: TcgD
   const { data: d0 } = useData()
   // "Nueva versión" from a deck: starts as a copy of it, ready to change the cards.
   const seed = deck ?? (versionOf ? { ...versionOf, name: `${versionOf.name.replace(/\s*·?\s*v\d+$/i, '')} v${nextVersion(d0.tcg_decks, versionOf.id)}`, notes: '' } : null)
-  const { data, create, update, remove } = useData()
+  const { data, create, update, remove, savedMessage } = useData()
+  const { busy, run, open: stillOpen } = useSubmit()
   const meta = useMeta()
   const [archetype, setArchetype] = useState(seed?.archetype ?? '')
   /** Is it a version of another of my decks? null = not answered yet (new decks only). */
@@ -389,27 +392,35 @@ function DeckEditor({ deck, versionOf = null, onClose, onDeleted }: { deck: TcgD
   // Version it will get: the one it has when the parent does not change, else the next free one.
   const newVersion = parent ? (deck && deck.parent_id === parent.id && deck.version ? deck.version : nextVersion(others, parent.id)) : null
 
-  async function save() {
+  const dirty = useChanged(name, format, text, notes, icons, archetype, isVersion, parentId, changelog, change)
+  const save = () => run(write)
+  async function write() {
     if (!name.trim()) return toast('error', 'Ponle un nombre al mazo.')
     if (!p.cards.length) return toast('error', 'Pega la lista del mazo.')
     if (!deck && isVersion === null) return toast('error', 'Responde si es una nueva versión de otro mazo.')
     if (isVersion === 'yes' && !parent) return toast('error', 'Elige de qué mazo es versión.')
     const row = { name: name.trim(), format: format.trim(), list_text: text.trim(), notes, icons: shownIcons, archetype }
-    onClose()
+    let id = deck?.id ?? ''
     // The parent becomes v1 of the family when it was not versioned yet.
-    if (isVersion === 'yes' && parent && !parent.version) await update('tcg_decks', parent.id, { version: 1 })
+    if (isVersion === 'yes' && parent && !parent.version && !(await update('tcg_decks', parent.id, { version: 1 }))) return
     if (deck) {
-      await saveVersion(deck, row.list_text, change.trim(), toDateKey(new Date()))
+      if (!(await saveVersion(deck, row.list_text, change.trim(), toDateKey(new Date())))) return
       const hasChildren = data.tcg_decks.some((d) => d.parent_id === deck.id)
       const tree =
         isVersion === 'yes' && parent
           ? { parent_id: parent.id, version: newVersion, changelog: (changelog.trim() || autoChange).slice(0, 2000) }
           : { parent_id: null, version: hasChildren ? 1 : null, changelog: '' }
-      await update('tcg_decks', deck.id, { ...row, ...tree })
-    } else if (isVersion === 'yes' && parent) {
-      await create('tcg_decks', { ...row, is_built: true, parent_id: parent.id, version: newVersion, changelog: (changelog.trim() || autoChange).slice(0, 2000) })
-    } else await create('tcg_decks', { ...row, is_built: true, parent_id: null, version: null, changelog: '' })
-    if (!p.valid) toast('error', `Guardado, pero la lista no es legal: ${p.errors[0]}`)
+      if (!(await update('tcg_decks', deck.id, { ...row, ...tree }))) return
+    } else {
+      const version = isVersion === 'yes' && parent ? { parent_id: parent.id, version: newVersion, changelog: (changelog.trim() || autoChange).slice(0, 2000) } : { parent_id: null, version: null, changelog: '' }
+      const saved = await create('tcg_decks', { ...row, is_built: true, ...version })
+      if (!saved) return
+      id = saved.id
+    }
+    const message = savedMessage(id, 'Mazo guardado')
+    if (p.valid) toast('success', message)
+    else toast('error', `${message}. Ojo, la lista no es legal: ${p.errors[0]}`)
+    if (stillOpen()) onClose()
   }
 
   return (
@@ -417,6 +428,7 @@ function DeckEditor({ deck, versionOf = null, onClose, onDeleted }: { deck: TcgD
       open
       full
       onClose={onClose}
+      dirty={dirty}
       title={deck ? 'Editar mazo' : versionOf ? `Nueva versión de ${versionOf.name}` : 'Nuevo mazo'}
       footer={
         <>
@@ -428,8 +440,8 @@ function DeckEditor({ deck, versionOf = null, onClose, onDeleted }: { deck: TcgD
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
-            Guardar
+          <Button variant="primary" disabled={busy} onClick={() => void save()}>
+            {busy ? 'Guardando…' : 'Guardar'}
           </Button>
         </>
       }
@@ -524,10 +536,10 @@ function DeckEditor({ deck, versionOf = null, onClose, onDeleted }: { deck: TcgD
           ) : (
             <Empty>
               La vista previa aparecerá aquí.
-              <button type="button" className={cx('inline-flex items-center gap-1 text-accent hover:underline')} onClick={() => setText(EXAMPLE_DECK.list_text)}>
+              <button type="button" className={cx('inline-flex items-center gap-1 text-accent hover:underline pointer-coarse:min-h-11')} onClick={() => setText(EXAMPLE_DECK.list_text)}>
                 Pegar el mazo de ejemplo
               </button>
-              <a className="inline-flex items-center gap-1 text-xs text-muted hover:underline" href="https://limitlesstcg.com/decks" target="_blank" rel="noreferrer noopener">
+              <a className="inline-flex items-center gap-1 text-xs text-muted hover:underline pointer-coarse:min-h-11" href="https://limitlesstcg.com/decks" target="_blank" rel="noreferrer noopener">
                 Ver listas en Limitless <ExternalLink className="size-3" />
               </a>
             </Empty>
@@ -541,10 +553,12 @@ function DeckEditor({ deck, versionOf = null, onClose, onDeleted }: { deck: TcgD
 // -------------------------------------------------------------------- versions
 /** Say which of my existing decks is a version of which. Version numbers are recalculated per family. */
 function VersionOrganizer({ onClose }: { onClose: () => void }) {
-  const { data, update } = useData()
+  const { data, update, savedMessage } = useData()
   const toast = useToast()
+  const { busy, run, open: stillOpen } = useSubmit()
   const decks = useMemo(() => [...data.tcg_decks].sort((a, b) => a.created_at.localeCompare(b.created_at)), [data.tcg_decks])
   const [parentOf, setParentOf] = useState<Map<string, string | null>>(() => new Map(decks.map((d) => [d.id, d.parent_id])))
+  const dirty = useChanged([...parentOf])
   const tree = useMemo(() => renumber(decks, parentOf), [decks, parentOf])
   const preview = useMemo(() => families(decks.map((d) => ({ ...d, ...tree.get(d.id)! }))), [decks, tree])
   const set = (id: string, parent: string) => setParentOf((m) => new Map(m).set(id, parent || null))
@@ -553,20 +567,21 @@ function VersionOrganizer({ onClose }: { onClose: () => void }) {
       const t = tree.get(d.id)!
       return t.parent_id !== d.parent_id || t.version !== d.version
     })
-    onClose()
-    for (const d of changed) await update('tcg_decks', d.id, tree.get(d.id)!)
-    toast('success', changed.length ? `Versiones guardadas (${changed.length} ${changed.length === 1 ? 'mazo' : 'mazos'})` : 'Sin cambios')
+    for (const d of changed) if (!(await update('tcg_decks', d.id, tree.get(d.id)!))) return
+    toast('success', changed.length ? savedAll(savedMessage, changed.map((d) => d.id), `Versiones guardadas (${changed.length} ${changed.length === 1 ? 'mazo' : 'mazos'})`) : 'Sin cambios')
+    if (stillOpen()) onClose()
   }
   return (
     <Modal
       open
       onClose={onClose}
+      dirty={dirty}
       title="Organizar versiones"
       footer={
         <>
           <Button onClick={onClose}>Cancelar</Button>
-          <Button variant="primary" onClick={() => void save()}>
-            Guardar
+          <Button variant="primary" disabled={busy} onClick={() => void run(save)}>
+            {busy ? 'Guardando…' : 'Guardar'}
           </Button>
         </>
       }

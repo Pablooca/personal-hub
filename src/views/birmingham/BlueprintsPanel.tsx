@@ -3,6 +3,7 @@ import { Search } from 'lucide-react'
 import { Button, Field, Modal, cx } from '../../components/ui'
 import type { MetaDeck } from '../../lib/pokemon/meta'
 import type { MatchupBlueprint, NewRow } from '../../lib/types'
+import { useChanged, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import { DeckIcons } from '../pokemon/parts'
@@ -70,20 +71,24 @@ export function BlueprintsPanel() {
 }
 
 function BlueprintModal({ deck, current, onClose }: { deck: MetaDeck; current: MatchupBlueprint | null; onClose: () => void }) {
-  const { create, update, remove } = useData()
+  const { create, update, remove, savedMessage } = useData()
   const toast = useToast()
+  const { busy, run, open: stillOpen } = useSubmit()
   const [f, setF] = useState<NewRow<'matchup_blueprints'>>(current ?? { archetype: deck.id, dice: '', turn1: '', turn2: '', prize_route: '', play_around: '', notes: '' })
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }))
+  const dirty = useChanged(f)
   async function save() {
     const row = { ...f, archetype: deck.id }
-    onClose()
-    if (current) await update('matchup_blueprints', current.id, row)
-    else if (await create('matchup_blueprints', row)) toast('success', `Ficha de ${deck.name} guardada`)
+    const id = current ? ((await update('matchup_blueprints', current.id, row)) ? current.id : null) : ((await create('matchup_blueprints', row))?.id ?? null)
+    if (!id) return
+    toast('success', savedMessage(id, `Ficha de ${deck.name} guardada`))
+    if (stillOpen()) onClose()
   }
   return (
     <Modal
       open
       onClose={onClose}
+      dirty={dirty}
       title={
         <span className="flex items-center gap-2">
           <DeckIcons icons={deck.icons} size={26} /> Contra {deck.name}
@@ -97,8 +102,8 @@ function BlueprintModal({ deck, current, onClose }: { deck: MetaDeck; current: M
             </Button>
           )}
           <Button onClick={onClose}>Cancelar</Button>
-          <Button variant="primary" onClick={() => void save()}>
-            Guardar
+          <Button variant="primary" disabled={busy} onClick={() => void run(save)}>
+            {busy ? 'Guardando…' : 'Guardar'}
           </Button>
         </>
       }

@@ -3,6 +3,7 @@ import { AlertCircle, ChevronLeft, ChevronRight, FileUp, Landmark, PiggyBank, Pl
 import { PageHeader } from '../../components/Shell'
 import { Button, Card, Empty, Stat, cx } from '../../components/ui'
 import { COLOR_BG, categoryColor, categoryLabel, defaultCategories } from '../../lib/categories'
+import { roundCents } from '../../lib/amount'
 import { addMonths, monthKey, startOfMonth, toDateKey } from '../../lib/dates'
 import { accountBalances, byCategory, inMonth, summarise, yearToDate } from '../../lib/finance'
 import { capitalize, fmtDate, fmtMoney, fmtMonth, fmtPct } from '../../lib/format'
@@ -19,7 +20,7 @@ const FALLBACK: CategoryColor[] = ['rose', 'amber', 'sky', 'violet', 'emerald', 
 const SEED_FLAG = 'ph-categories-seeded'
 
 export function FinanceView() {
-  const { data, source, createMany } = useData()
+  const { data, source, createMany, savedMessage } = useData()
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
   const [editing, setEditing] = useState<Transaction | null>(null)
   const [manage, setManage] = useState<ManageTab | null>(null)
@@ -34,13 +35,20 @@ export function FinanceView() {
     if (source !== 'supabase' || data.categories.length > 0 || seeding.current) return
     try {
       if (localStorage.getItem(SEED_FLAG)) return
-      localStorage.setItem(SEED_FLAG, '1')
     } catch {
       /* ignore */
     }
     seeding.current = true
-    void createMany('categories', defaultCategories())
-  }, [source, data.categories.length, createMany])
+    // Noted as done only once the server has them: if it fails, the next visit tries again.
+    void createMany('categories', defaultCategories()).then((rows) => {
+      if (!rows?.length || rows.some((r) => savedMessage(r.id, 'ok') !== 'ok')) return
+      try {
+        localStorage.setItem(SEED_FLAG, '1')
+      } catch {
+        /* ignore */
+      }
+    })
+  }, [source, data.categories.length, createMany, savedMessage])
 
   const monthTxs = useMemo(() => inMonth(data.transactions, ym), [data.transactions, ym])
   const s = useMemo(() => summarise(monthTxs), [monthTxs])
@@ -48,7 +56,8 @@ export function FinanceView() {
   const ytd = useMemo(() => summarise(yearToDate(data.transactions, ym)), [data.transactions, ym])
   const categories = useMemo(() => byCategory(monthTxs, 'expense'), [monthTxs])
   const balances = useMemo(() => accountBalances(data.transactions, data.accounts, ym), [data.transactions, data.accounts, ym])
-  const totalBalance = balances.reduce((a, b) => a + b.balance, 0)
+  const ytdSaved = roundCents(ytd.investment - ytd.withdrawn)
+  const totalBalance = roundCents(balances.reduce((a, b) => a + b.balance, 0))
   const reviewCount = useMemo(() => data.transactions.filter(needsReview).length, [data.transactions])
 
   const trend = useMemo(
@@ -94,7 +103,7 @@ export function FinanceView() {
               <button
                 onClick={() => setMonth(startOfMonth(new Date()))}
                 disabled={isCurrentMonth}
-                className="h-8 px-2 text-xs font-medium text-muted hover:text-fg disabled:opacity-50"
+                className="h-8 px-2 text-xs font-medium text-muted hover:text-fg disabled:opacity-50 pointer-coarse:h-11"
               >
                 Este mes
               </button>
@@ -262,8 +271,8 @@ export function FinanceView() {
             {/* Year to date: net savings (deposits − withdrawals), so no maths needed. */}
             <Row
               label={ytd.withdrawn > 0 ? 'Ahorrado (neto)' : 'Ahorrado'}
-              value={fmtMoney(ytd.investment - ytd.withdrawn)}
-              tone={ytd.investment - ytd.withdrawn >= 0 ? TX_STYLES.investment.text : 'text-rose-700 dark:text-rose-400'}
+              value={fmtMoney(ytdSaved)}
+              tone={ytdSaved >= 0 ? TX_STYLES.investment.text : 'text-rose-700 dark:text-rose-400'}
             />
             {ytd.withdrawn > 0 && (
               <div className="-mt-1.5 text-right font-mono text-[11px] text-muted">

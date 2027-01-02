@@ -96,6 +96,7 @@ export function RunExport({ tournament: t, rounds, gates, deck, team, onClose }:
       open
       wide
       onClose={onClose}
+      dirty={false}
       title="Run en imagen"
       footer={
         <>

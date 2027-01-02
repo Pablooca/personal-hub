@@ -2,9 +2,10 @@ import { useMemo } from 'react'
 import { Card } from '../../components/ui'
 import { chancePath, owpText, runSummary, summaryStats, toMine, turningPoints } from '../../lib/pokemon/runSummary'
 import { owpRuleOf } from '../../lib/pokemon/phases'
-import { gatesOf, type SimConfig } from '../../lib/pokemon/simulate'
+import type { Gate, SimConfig } from '../../lib/pokemon/simulate'
 import { chances, simulateField } from '../../lib/pokemon/standings'
 import { scored, shownResult } from '../../lib/pokemon/stats'
+import { tiePct } from '../../lib/pokemon/tieRate'
 import type { Tournament, TournamentRound } from '../../lib/types'
 import { ARCHETYPE } from './data'
 import { RESULT_STYLES } from './parts'
@@ -12,11 +13,11 @@ import { RESULT_STYLES } from './parts'
 const pct = (v: number) => `${Math.round(v * 100)} %`
 
 /** Once the tournament is over: how the run went and which rounds decided it. */
-export function SummaryCard({ tournament: t, rounds, cfg, winPct }: { tournament: Tournament; rounds: TournamentRound[]; cfg: SimConfig | null; winPct: number }) {
+export function SummaryCard({ tournament: t, rounds, cfg, gates, winPct }: { tournament: Tournament; rounds: TournamentRound[]; cfg: SimConfig | null; gates: Gate[]; winPct: number }) {
   const swiss = useMemo(() => rounds.filter((r) => r.phase === 'swiss'), [rounds])
   const field = useMemo(() => (cfg ? simulateField(cfg, 150) : null), [cfg])
   const stats = useMemo(() => {
-    const s = runSummary(rounds, cfg ? gatesOf(cfg) : [], owpRuleOf(t))
+    const s = runSummary(rounds, gates, owpRuleOf(t))
     const list = summaryStats(s, t.game === 'tcg')
     // Records not noted: what those opponents most likely ended with.
     if (s.approx && cfg && field) {
@@ -24,7 +25,7 @@ export function SummaryCard({ tournament: t, rounds, cfg, winPct }: { tournament
       if (owp !== null) list.push({ label: 'Op Win %', value: `≈ ${owpText(owp)}` })
     }
     return list
-  }, [rounds, swiss, t.game, cfg, field, winPct])
+  }, [rounds, swiss, t.game, cfg, gates, field, winPct])
   const keys = useMemo(() => {
     // Only with every round noted in order: a gap would shift the rest.
     if (!cfg || !field || !swiss.length || swiss.some((r, i) => r.number !== i + 1)) return null
@@ -66,7 +67,7 @@ export function SummaryCard({ tournament: t, rounds, cfg, winPct }: { tournament
               )
             })}
           </ul>
-          <p className="mt-2 text-xs text-muted">Probabilidad estimada de {goal} antes y después de cada ronda, ganando el {winPct} % de las rondas.</p>
+          <p className="mt-2 text-xs text-muted">Probabilidad estimada de {goal} antes y después de cada ronda, ganando el {winPct} % de las rondas{cfg?.tieRate ? ` que no acaban en empate (${tiePct(cfg.tieRate)})` : ''}.</p>
         </div>
       )}
     </Card>

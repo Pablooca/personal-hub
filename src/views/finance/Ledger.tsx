@@ -74,7 +74,7 @@ export function Ledger({
         <button
           onClick={() => setReviewOnly(!reviewOnly)}
           className={cx(
-            'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition',
+            'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition pointer-coarse:h-11',
             reviewOnly
               ? 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300'
               : reviewCount
@@ -105,9 +105,9 @@ export function Ledger({
       <div className="flex flex-wrap gap-2 border-b border-line bg-surface-2 px-4 py-2.5">
         <div className="relative min-w-0 flex-1 basis-48">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-faint" />
-          <input className="field h-8 pl-8 text-xs" placeholder="Buscar concepto, categoría, cuenta…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="field h-8 pl-8 text-xs pointer-coarse:h-11" placeholder="Buscar concepto, categoría, cuenta…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
-        <select className="field h-8 w-auto text-xs" value={type} onChange={(e) => setType(e.target.value as TxType | 'all')} aria-label="Filtrar por tipo">
+        <select className="field h-8 w-auto text-xs pointer-coarse:h-11" value={type} onChange={(e) => setType(e.target.value as TxType | 'all')} aria-label="Filtrar por tipo">
           <option value="all">Todos los tipos</option>
           {TX_TYPES.map((t) => (
             <option key={t} value={t}>
@@ -115,7 +115,7 @@ export function Ledger({
             </option>
           ))}
         </select>
-        <select className="field h-8 w-auto text-xs" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filtrar por categoría">
+        <select className="field h-8 w-auto text-xs pointer-coarse:h-11" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filtrar por categoría">
           <option value="all">Todas las categorías</option>
           {allCategories.map((c) => (
             <option key={c} value={c}>
@@ -123,7 +123,7 @@ export function Ledger({
             </option>
           ))}
         </select>
-        <select className="field h-8 w-auto text-xs" value={account} onChange={(e) => setAccount(e.target.value)} aria-label="Filtrar por cuenta">
+        <select className="field h-8 w-auto text-xs pointer-coarse:h-11" value={account} onChange={(e) => setAccount(e.target.value)} aria-label="Filtrar por cuenta">
           <option value="all">Todas las cuentas</option>
           {allAccounts.map((a) => (
             <option key={a} value={a}>
@@ -142,17 +142,17 @@ export function Ledger({
           <div className="scrollbar-thin max-h-[560px] overflow-auto">
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10 bg-surface text-left shadow-[0_1px_0_var(--line)]">
-                <tr className="[&>th]:px-4 [&>th]:py-2.5 [&>th]:text-[11px] [&>th]:font-semibold [&>th]:tracking-wider [&>th]:text-muted [&>th]:uppercase">
+                <tr className="[&>th]:px-4 max-sm:[&>th]:px-2 [&>th]:py-2.5 [&>th]:text-[11px] [&>th]:font-semibold [&>th]:tracking-wider [&>th]:text-muted [&>th]:uppercase">
                   <th>
-                    <button className="inline-flex items-center gap-1 uppercase hover:text-fg" onClick={() => toggleSort('date')}>
+                    <button className="inline-flex items-center gap-1 uppercase hover:text-fg pointer-coarse:min-h-11" onClick={() => toggleSort('date')}>
                       Fecha <ArrowDownUp className={cx('size-3', sort.key === 'date' ? 'text-accent' : 'opacity-40')} />
                     </button>
                   </th>
-                  <th>Concepto</th>
+                  <th className="w-full sm:w-auto">Concepto</th>
                   <th className="hidden sm:table-cell">Categoría</th>
                   <th className="hidden md:table-cell">Cuenta</th>
                   <th className="text-right">
-                    <button className="inline-flex items-center gap-1 uppercase hover:text-fg" onClick={() => toggleSort('amount')}>
+                    <button className="inline-flex items-center gap-1 uppercase hover:text-fg pointer-coarse:min-h-11" onClick={() => toggleSort('amount')}>
                       Importe <ArrowDownUp className={cx('size-3', sort.key === 'amount' ? 'text-accent' : 'opacity-40')} />
                     </button>
                   </th>
@@ -164,13 +164,13 @@ export function Ledger({
                   const review = needsReview(t)
                   const quickCategory = review && (
                     <select
-                      className="h-7 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 text-xs font-medium text-amber-800 outline-none focus:ring-2 focus:ring-[var(--ring)] dark:text-amber-300"
+                      className="h-7 max-w-full rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 text-xs max-sm:text-base font-medium text-amber-800 outline-none focus:ring-2 focus:ring-[var(--ring)] dark:text-amber-300 pointer-coarse:h-11"
                       value=""
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => e.target.value && update('transactions', t.id, { category: e.target.value })}
                       aria-label={`Categorizar ${t.concept}`}
                     >
-                      <option value="">⚠ Por revisar · elegir…</option>
+                      <option value="">⚠ Elegir categoría…</option>
                       {(t.type === 'expense' ? expenseCategories : categoryNames(data, t.type)).map((c) => (
                         <option key={c} value={c}>
                           {categoryLabel(c)}
@@ -180,16 +180,16 @@ export function Ledger({
                   )
                   return (
                     <tr key={t.id} className={cx('group cursor-pointer hover:bg-surface-2', review && 'bg-amber-500/[0.04]')} onClick={() => onEdit(t)} title="Editar">
-                      <td className="num px-4 py-2.5 text-xs whitespace-nowrap text-muted">
+                      <td className="num px-4 py-2.5 text-xs whitespace-nowrap max-sm:px-2 text-muted">
                         {fmtDate(fromDateKey(t.date), { day: '2-digit', month: 'short', year: scope === 'all' || reviewOnly ? '2-digit' : undefined })}
                       </td>
-                      <td className="max-w-0 px-4 py-2.5">
+                      <td className="max-w-0 px-4 py-2.5 max-sm:px-2">
                         <div className="truncate">{t.concept || <span className="text-faint">—</span>}</div>
                         <div className="mt-0.5 truncate text-[11px] text-muted sm:hidden">{review ? quickCategory : categoryLabel(t.category)}</div>
                       </td>
                       <td className="hidden px-4 py-2.5 text-muted sm:table-cell">{review ? quickCategory : categoryLabel(t.category)}</td>
                       <td className="hidden px-4 py-2.5 text-xs text-muted md:table-cell">{t.account}</td>
-                      <td className={cx('num px-4 py-2.5 text-right font-medium whitespace-nowrap', TX_STYLES[t.type].text)}>
+                      <td className={cx('num px-4 py-2.5 text-right font-medium whitespace-nowrap max-sm:px-2', TX_STYLES[t.type].text)}>
                         {TX_STYLES[t.type].sign} {fmtMoney(t.amount)}
                       </td>
                       <td className="px-2 py-2.5" onClick={(e) => e.stopPropagation()}>

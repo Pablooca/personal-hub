@@ -4,23 +4,7 @@ import { matchSession, reasonsOf, tournamentSession, type LogEntry } from '../..
 import { roundFormat, wasPlayed } from '../../lib/pokemon/stats'
 import type { PokemonMatch, Tournament, TournamentRound } from '../../lib/types'
 import { useData } from '../../state/data'
-import { ARCHETYPE } from '../pokemon/data'
-import { labsIdOf } from './shared'
-
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
-
-type RivalRow = Pick<PokemonMatch, 'opponent_archetype' | 'opponent_icons' | 'opponent_deck_name'>
-
-/** Who the rival was: Labs archetype when known, else the app archetype or the custom name. */
-export function rivalOf(file: MetaFile, r: RivalRow): { rival: string; rivalName: string; rivalIcons: string[] } {
-  const labs = labsIdOf(file, r)
-  const deck = labs ? file.decks.find((d) => d.id === labs) : undefined
-  if (deck) return { rival: deck.id, rivalName: deck.name, rivalIcons: deck.icons }
-  if (r.opponent_archetype === 'other' && r.opponent_deck_name.trim()) return { rival: `custom:${fold(r.opponent_deck_name)}`, rivalName: r.opponent_deck_name.trim(), rivalIcons: r.opponent_icons }
-  const app = r.opponent_archetype ? ARCHETYPE.get(r.opponent_archetype) : undefined
-  if (app) return { rival: `app:${app.id}`, rivalName: app.name, rivalIcons: app.icons }
-  return { rival: '', rivalName: '', rivalIcons: [] }
-}
+import { rivalOf } from './shared'
 
 export function matchEntry(file: MetaFile, m: PokemonMatch): LogEntry {
   return {

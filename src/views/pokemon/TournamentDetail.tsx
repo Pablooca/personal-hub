@@ -10,6 +10,7 @@ import { gatesOf, observedDropRate, type SimConfig } from '../../lib/pokemon/sim
 import { isMultiPhase, phaseOf, ruleText, standing, swissFormatOf, swissPhases, type PhaseSpan } from '../../lib/pokemon/phases'
 import { cutFormatOf, fieldSize, lateByeList, lateList, lateTotal, knownDrops, recordText, roundFormat, shownResult, swissRecord, wasPlayed } from '../../lib/pokemon/stats'
 import type { MatchFormat, RoundPhase, Tournament, TournamentRound } from '../../lib/types'
+import { useChanged, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import type { CalcSeed } from './Calculator'
@@ -17,14 +18,19 @@ import { ChancesCard, RivalsCard } from './Rivals'
 import { RoundModal } from './RoundModal'
 import { RunExport } from './RunExport'
 import { RoundTimer } from './RoundTimer'
+import { TieNote } from './TieNote'
+import { useTies } from '../birmingham/useMeta'
 import { SummaryCard } from './SummaryCard'
 import { useWinRate } from './useWinRate'
 import { CUT_SIZES, PlacementFields, TopCutFormatQuestion, TournamentForm } from './TournamentForm'
 import { OwnIcons, STATUS_LABELS } from './Tournaments'
 import { DeckIcons, FORMAT_LABEL, RESULT_STYLES, SpeciesSprite } from './parts'
 
-/** Simulator settings that match a tournament. */
-export function simFor(t: Tournament): SimConfig | null {
+/** TCG at BO3: the only matches that can end in a tie. */
+const canTie = (t: Tournament) => t.game === 'tcg' && t.swiss_format === 'bo3'
+
+/** Simulator settings that match a tournament. `tieRate`: real share of ties of a BO3 (see useTies). */
+export function simFor(t: Tournament, tieRate: number): SimConfig | null {
   const players = fieldSize(t)
   if (!players || !t.swiss_rounds) return null
   const official = structureFor(t.game, eventKind(t.category, t.mode), t.players ?? players)
@@ -39,7 +45,7 @@ export function simFor(t: Tournament): SimConfig | null {
     late,
     lateBye,
     rounds: t.swiss_rounds,
-    tieRate: t.game === 'tcg' && t.swiss_format === 'bo3' ? 0.02 : 0,
+    tieRate: canTie(t) ? tieRate : 0,
     owp: t.mode === 'online' ? 'limitless' : 'handbook',
     drops: knownDrops(t.round_drops),
     // Future rounds: the same share of players keeps leaving as in the rounds with drops noted (0 until there is one).
@@ -54,7 +60,7 @@ export function simFor(t: Tournament): SimConfig | null {
 }
 
 export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tournament: Tournament; onBack: () => void; onCalculator: (s: CalcSeed) => void }) {
-  const { data, update, remove, create } = useData()
+  const { data, update, remove, create, savedMessage } = useData()
   const toast = useToast()
   const [editing, setEditing] = useState(false)
   const [pdf, setPdf] = useState(false)
@@ -85,7 +91,13 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
   const pointsAfter = (ph: PhaseSpan) => swissRecord(swiss.filter((r) => ph.to === null || r.number <= ph.to)).points
   const eliminated = cut.some((r) => r.result === 'loss')
 
-  const cfg = useMemo(() => simFor(t), [t])
+  const ties = useTies(canTie(t))
+  /** The event itself (phases, cuts): known at once. Odds wait for the real tie rate. */
+  const shape = useMemo(() => simFor(t, ties.rate ?? 0), [t, ties.rate])
+  const cfg = ties.rate === null ? null : shape
+  // The bracket has no ties: its odds need not wait.
+  const chancesCfg = cfg ?? (t.made_top_cut || cut.length > 0 ? shape : null)
+  const gates = useMemo(() => (shape ? gatesOf(shape) : []), [shape])
   const win = useWinRate(t)
   const over = t.status === 'finished' || t.status === 'dropped'
   const next = (list: TournamentRound[]) => list.reduce((a, r) => Math.max(a, r.number), 0) + 1
@@ -100,8 +112,9 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
 
   async function duplicate() {
     const { id: _i, user_id: _u, created_at: _c, ...rest } = t
-    await create('tournaments', { ...rest, name: `${t.name} (copia)`.slice(0, 160), status: 'planned', placement_bracket: null, placement: null, cp: null, made_top_cut: false, round_drops: [], swiss_phases: t.swiss_phases.map((p) => ({ rounds: p.rounds, format: p.format, advance: p.advance })) })
-    toast('success', 'Torneo duplicado')
+    const copy = await create('tournaments', { ...rest, name: `${t.name} (copia)`.slice(0, 160), status: 'planned', placement_bracket: null, placement: null, cp: null, made_top_cut: false, round_drops: [], swiss_phases: t.swiss_phases.map((p) => ({ rounds: p.rounds, format: p.format, advance: p.advance })) })
+    if (!copy) return
+    toast('success', savedMessage(copy.id, 'Torneo duplicado'))
     onBack()
   }
 
@@ -184,7 +197,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
 
   return (
     <>
-      <button type="button" onClick={onBack} className="mb-3 inline-flex min-h-9 items-center gap-1.5 text-sm text-muted hover:text-fg">
+      <button type="button" onClick={onBack} className="mb-3 inline-flex min-h-9 items-center gap-1.5 text-sm text-muted hover:text-fg pointer-coarse:min-h-11">
         <ArrowLeft className="size-4" /> Torneos
       </button>
 
@@ -247,7 +260,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-4">
-          {over && rounds.length > 0 && <SummaryCard tournament={t} rounds={rounds} cfg={cfg} winPct={win.pct} />}
+          {over && rounds.length > 0 && <SummaryCard tournament={t} rounds={rounds} cfg={cfg} gates={gates} winPct={win.pct} />}
           {phases.map((ph) => {
             const list = swiss.filter((r) => phaseOf(t, r.number).index === ph.index)
             const current = phaseOf(t, next(swiss)).index === ph.index
@@ -279,7 +292,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
             )
           })}
 
-          {swiss.some((r) => r.result !== 'bye') && <RivalsCard tournament={t} rounds={swiss} gates={cfg ? gatesOf(cfg) : []} />}
+          {swiss.some((r) => r.result !== 'bye') && <RivalsCard tournament={t} rounds={swiss} gates={gates} />}
 
           {(t.made_top_cut || cut.length > 0) && (
             <Card
@@ -325,8 +338,10 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
         <aside className="min-w-0">
           {(t.status === 'in_progress' || t.status === 'planned') && <RoundTimer id={t.id} format={cut.length || t.made_top_cut ? cutFormatOf(t, cut.length + 1) : swissFormatOf(t, next(swiss))} />}
           <Card title="Posibilidades">
-            {cfg ? (
-              <ChancesCard tournament={t} cfg={cfg} swiss={swiss} cut={cut} win={win} />
+            {chancesCfg ? (
+              <ChancesCard tournament={t} cfg={chancesCfg} swiss={swiss} cut={cut} win={win} ties={ties} />
+            ) : shape ? (
+              <TieNote ties={ties} className="text-sm text-muted" />
             ) : (
               <p className="text-sm text-muted">Indica los inscritos y las rondas suizas para calcular tus opciones.</p>
             )}
@@ -350,8 +365,8 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
                     format: t.swiss_format,
                     winPct: win.pct,
                     me: { wins: rec.w, losses: rec.l, ties: rec.t },
-                    gates: multi ? (cfg?.gates ?? []) : undefined,
-                    cutRule: cfg?.cutRule,
+                    gates: multi ? (shape?.gates ?? []) : undefined,
+                    cutRule: shape?.cutRule,
                   })
                 }
               >
@@ -364,7 +379,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
 
       {pdf && deck && <DecklistExport deck={deck} tournament={t} onClose={() => setPdf(false)} />}
       {deckPicture && deck && <DeckExport deck={deck} tournament={t} onClose={() => setDeckPicture(false)} />}
-      {picture && <RunExport tournament={t} rounds={rounds} gates={cfg ? gatesOf(cfg) : []} deck={deck} team={team} onClose={() => setPicture(false)} />}
+      {picture && <RunExport tournament={t} rounds={rounds} gates={gates} deck={deck} team={team} onClose={() => setPicture(false)} />}
       {editing && <TournamentForm tournament={t} defaultGame={t.game} onClose={() => setEditing(false)} />}
       {round && (
         <RoundModal
@@ -386,9 +401,9 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
           tournament={t}
           onClose={() => setAskCut(false)}
           onDone={async (patch) => {
+            if (!(await update('tournaments', t.id, { ...patch, has_top_cut: true, made_top_cut: true }))) return
+            toast('success', savedMessage(t.id, `Top Cut a ${FORMAT_LABEL[patch.top_cut_format]}`))
             setAskCut(false)
-            await update('tournaments', t.id, { ...patch, has_top_cut: true, made_top_cut: true })
-            toast('success', `Top Cut a ${FORMAT_LABEL[patch.top_cut_format]}`)
           }}
         />
       )}
@@ -397,6 +412,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
         <Modal
           open
           onClose={() => setConfirming(false)}
+          dirty={false}
           title="Eliminar torneo"
           footer={
             <>
@@ -455,21 +471,24 @@ function AdvanceNote({ phase, last, points, remaining }: { phase: PhaseSpan; las
   )
 }
 
-function TopCutModal({ tournament: t, onClose, onDone }: { tournament: Tournament; onClose: () => void; onDone: (p: { top_cut_format: MatchFormat; top_cut_size: number }) => void }) {
+function TopCutModal({ tournament: t, onClose, onDone }: { tournament: Tournament; onClose: () => void; onDone: (p: { top_cut_format: MatchFormat; top_cut_size: number }) => Promise<void> }) {
+  const { busy, run } = useSubmit()
   const [format, setFormat] = useState<MatchFormat | null>(t.top_cut_format)
   const [size, setSize] = useState(t.top_cut_size ?? 8)
+  const dirty = useChanged(format, size)
   return (
     <Modal
       open
       onClose={onClose}
+      dirty={dirty}
       title="Avanzar a Top Cut"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant="primary" disabled={!format} onClick={() => format && onDone({ top_cut_format: format, top_cut_size: size })}>
-            Continuar
+          <Button variant="primary" disabled={!format || busy} onClick={() => format && void run(() => onDone({ top_cut_format: format, top_cut_size: size }))}>
+            {busy ? 'Guardando…' : 'Continuar'}
           </Button>
         </>
       }
@@ -491,7 +510,9 @@ function TopCutModal({ tournament: t, onClose, onDone }: { tournament: Tournamen
 }
 
 function FinishModal({ tournament: t, onClose }: { tournament: Tournament; onClose: () => void }) {
-  const { update } = useData()
+  const { update, savedMessage } = useData()
+  const toast = useToast()
+  const { busy, run, open: stillOpen } = useSubmit()
   const [placement, setPlacement] = useState(t.placement?.toString() ?? '')
   const [bracket, setBracket] = useState(t.placement_bracket ?? (t.placement ? bracketOf(t.placement) : null))
   const [cp, setCp] = useState(t.cp?.toString() ?? '')
@@ -499,25 +520,26 @@ function FinishModal({ tournament: t, onClose }: { tournament: Tournament; onClo
   const place = Number(placement) > 0 ? Math.floor(Number(placement)) : null
   const range = cpForPlacement(t.category, bracket, place, fieldSize(t))
   const auto = range && range.min === range.max ? range.min : null
+  const dirty = useChanged(placement, bracket, cp, dropped)
+  async function save() {
+    const points = cp.trim() === '' ? auto : Math.max(0, Math.floor(Number(cp) || 0))
+    if (!(await update('tournaments', t.id, { status: dropped ? 'dropped' : 'finished', placement_bracket: bracket, placement: place, cp: points }))) return
+    toast('success', savedMessage(t.id, 'Torneo finalizado'))
+    if (stillOpen()) onClose()
+  }
   return (
     <Modal
       open
       onClose={onClose}
+      dirty={dirty}
       title="Finalizar torneo"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              onClose()
-              const points = cp.trim() === '' ? auto : Math.max(0, Math.floor(Number(cp) || 0))
-              void update('tournaments', t.id, { status: dropped ? 'dropped' : 'finished', placement_bracket: bracket, placement: place, cp: points })
-            }}
-          >
-            Guardar
+          <Button variant="primary" disabled={busy} onClick={() => void run(save)}>
+            {busy ? 'Guardando…' : 'Guardar'}
           </Button>
         </>
       }
@@ -540,7 +562,7 @@ function FinishModal({ tournament: t, onClose }: { tournament: Tournament; onClo
           </p>
         )}
         {auto !== null && <p className="text-xs text-muted">Según la tabla 2027 y {fieldSize(t)} inscritos corresponden {auto} CP. Si lo dejas vacío se guarda ese valor.</p>}
-        <label className="flex min-h-9 items-center gap-2 text-sm">
+        <label className="flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11">
           <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={dropped} onChange={(e) => setDropped(e.target.checked)} /> Abandoné antes de terminar
         </label>
       </div>
