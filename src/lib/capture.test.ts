@@ -1,6 +1,21 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appendNote } from './capture.ts'
+import { appendNote, searchActions } from './capture.ts'
+
+const kinds = (q: string) => searchActions(q).map((a) => a.kind)
+
+test('actions: by title, without accents, by synonym and in any order', () => {
+  assert.deepEqual(kinds('nuevo gasto'), ['expense'])
+  assert.deepEqual(kinds('NUEVA reunion'), ['event'])
+  assert.deepEqual(kinds('añadir partida'), ['match'])
+  assert.deepEqual(kinds('compra'), ['expense'])
+  assert.deepEqual(kinds('tarea crear'), ['task'])
+  assert.deepEqual(kinds('nota'), ['note'])
+  assert.deepEqual(kinds('asto'), [])
+  assert.deepEqual(kinds('gasto luz'), [])
+  assert.deepEqual(kinds(' '), [])
+  assert.equal(searchActions('nueva nota')[0].score, 40)
+})
 
 test('a note goes at the end and what was written stays the same', () => {
   const date = '2 ene 2027'

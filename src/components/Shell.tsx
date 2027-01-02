@@ -26,6 +26,7 @@ import {
   RotateCcw,
   Wallet,
 } from 'lucide-react'
+import type { AddKind } from '../lib/capture'
 import { Logo } from './Logo'
 import { SETTINGS_EVENT } from '../state/SettingsSync'
 import { useData } from '../state/data'
@@ -95,7 +96,7 @@ export function Shell({ view, onNavigate, demo, userLabel, onSignOut, onResetDem
   const [more, setMore] = useState(false)
   const [bar, setBar] = useState(readBar)
   const [editBar, setEditBar] = useState(false)
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState<AddKind | 'menu' | null>(null)
   const [searching, setSearching] = useState(false)
   const inMore = !bar.includes(view)
   const current = NAV.find((n) => n.id === view) ?? NAV[0]
@@ -178,7 +179,7 @@ export function Shell({ view, onNavigate, demo, userLabel, onSignOut, onResetDem
             <button type="button" onClick={() => setSearching(true)} aria-label="Buscar" className="grid size-11 place-items-center rounded-lg text-muted">
               <Search className="size-5" />
             </button>
-            <button type="button" onClick={() => setAdding(true)} aria-label="Añadir" className="grid size-11 place-items-center rounded-lg bg-accent text-accent-fg">
+            <button type="button" onClick={() => setAdding('menu')} aria-label="Añadir" className="grid size-11 place-items-center rounded-lg bg-accent text-accent-fg">
               <Plus className="size-5" />
             </button>
           </div>
@@ -207,7 +208,7 @@ export function Shell({ view, onNavigate, demo, userLabel, onSignOut, onResetDem
           <div className={cx('flex gap-1.5 p-2 pb-0', collapsed && 'flex-col items-center')}>
             <button
               type="button"
-              onClick={() => setAdding(true)}
+              onClick={() => setAdding('menu')}
               aria-label="Añadir"
               title="Añadir"
               className={cx('flex h-9 items-center justify-center gap-2 rounded-lg pointer-coarse:min-h-11 pointer-coarse:min-w-11 bg-accent text-sm font-semibold text-accent-fg transition hover:brightness-110', collapsed ? 'w-9' : 'flex-1')}
@@ -342,8 +343,8 @@ export function Shell({ view, onNavigate, demo, userLabel, onSignOut, onResetDem
         </ul>
       </Modal>
       {editBar && <BarEditor value={bar} onSave={saveBar} onClose={() => setEditBar(false)} />}
-      {adding && <QuickAdd onClose={() => setAdding(false)} />}
-      {searching && <SearchPalette onClose={() => setSearching(false)} />}
+      {adding && <QuickAdd initial={adding === 'menu' ? undefined : adding} onClose={() => setAdding(null)} />}
+      {searching && <SearchPalette onAdd={setAdding} onClose={() => setSearching(false)} />}
       {showData && <DataModal onClose={() => setShowData(false)} />}
     </div>
   )

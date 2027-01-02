@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { agendaItems, search } from './agenda.ts'
+import { agendaItems, arrange, lookUp, rank, search } from './agenda.ts'
 import { emptyDataset } from '../data/dataset.ts'
 import { BUCKET_LABELS, dueBucket, nextOccurrence, stepDate } from './tasks.ts'
 import type { Dataset, ProjectTask } from './types.ts'
@@ -54,4 +54,21 @@ test('recurring tasks: next date keeps the day, skips what is already past', () 
 test('due buckets', () => {
   assert.deepEqual(['2026-11-24', '2026-11-25', '2026-12-02', '2026-12-03', null].map((d) => dueBucket(d, '2026-11-25')), ['overdue', 'today', 'week', 'later', 'none'])
   assert.equal(Object.keys(BUCKET_LABELS).length, 5)
+})
+
+test('rank: the title itself, then how it starts, then its words, and mentions last', () => {
+  const score = (title: string, detail = '', extra = '') => rank('Redes', title, detail, extra)
+  assert.deepEqual([score('redes'), score('Redes neuronales'), score('Examen de redes'), score('Práctica', 'Redes'), score('Práctica', '', 'sobre redes'), score('Práctica')], [40, 30, 20, 1, 0, null])
+  assert.equal(rank('redes practica', 'Práctica 1', 'Redes'), 11)
+  assert.equal(rank(' ', 'algo'), null)
+})
+
+test('arrange: levels in order, each group together inside its level', () => {
+  const rows = [['a', 0], ['b', 31], ['a', 30], ['b', 30], ['c', 40], ['a', 5]].map(([group, score], i) => ({ group: String(group), score: Number(score), i }))
+  assert.deepEqual(arrange(rows).map((r) => r.i), [4, 1, 3, 2, 0, 5])
+})
+
+test('lookUp: current names in the order asked, without what was deleted', () => {
+  const found = lookUp(base(), [{ kind: 'task', id: 'k' }, { kind: 'task', id: 'gone' }, { kind: 'subject', id: 'sub' }])
+  assert.deepEqual(found.map((h) => h.title), ['Llamar al banco', 'Bases de Datos'])
 })

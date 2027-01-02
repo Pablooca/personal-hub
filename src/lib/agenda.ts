@@ -35,7 +35,8 @@ const localTime = (iso: string) => {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 const km = (n: number) => `${n.toLocaleString('es-ES', { maximumFractionDigits: 1 })} km`
-const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+/** Lower case without accents. */
+export const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 const RUN: Record<string, string> = { easy: 'Rodaje', interval: 'Series', tempo: 'Tempo', long: 'Tirada larga', race: 'Test' }
 
@@ -104,18 +105,38 @@ export interface SearchHit {
   score: number
 }
 
-/** Every word must appear; titles that start with the query come first. */
-export function search(d: Dataset, query: string, limit = 40): SearchHit[] {
-  const words = fold(query).split(/\s+/).filter(Boolean)
-  if (!words.length) return []
-  const hits: SearchHit[] = []
-  const add = (group: string, target: Target, title: string, detail: string, extra = '', recency = '') => {
-    const t = fold(title)
-    const all = `${t} ${fold(detail)} ${fold(extra)}`
-    if (!words.every((w) => all.includes(w))) return
-    const score = (t.startsWith(words.join(' ')) ? 100 : 0) + words.filter((w) => t.includes(w)).length * 10
-    hits.push({ key: `${target.kind}-${target.id}`, group, title, detail, target, score: score + (recency ? Number(recency.slice(0, 4)) % 100 / 100 : 0) })
-  }
+export const foldWords = (s: string) => fold(s).split(/\s+/).filter(Boolean)
+
+/**
+ * How well something answers a search, or null if a word is missing. The tens are the level: 40 the title itself,
+ * 30 starts like it, 20 every word is in the title, 10 only some, 0 it is just mentioned; the units, words in the detail.
+ */
+export function rank(query: string, title: string, detail = '', extra = ''): number | null {
+  const words = foldWords(query)
+  const t = fold(title)
+  const d = fold(detail)
+  const e = fold(extra)
+  if (!words.length || !words.every((w) => t.includes(w) || d.includes(w) || e.includes(w))) return null
+  const q = words.join(' ')
+  const inTitle = words.filter((w) => t.includes(w)).length
+  const level = t === q ? 4 : t.startsWith(q) ? 3 : inTitle === words.length ? 2 : inTitle ? 1 : 0
+  return level * 10 + Math.min(9, words.filter((w) => d.includes(w)).length)
+}
+
+/** Best level first and, inside each, what is of the same group together. Otherwise it keeps the order given. */
+export function arrange<T extends { group: string; score: number }>(rows: readonly T[]): T[] {
+  const places = new Map<string, number>()
+  const place = (r: T) => `${Math.floor(r.score / 10)}|${r.group}`
+  for (const r of rows) if (!places.has(place(r))) places.set(place(r), places.size)
+  return [...rows].sort((a, b) => Math.floor(b.score / 10) - Math.floor(a.score / 10) || places.get(place(a))! - places.get(place(b))!)
+}
+
+type Entry = Omit<SearchHit, 'score'> & { extra: string; recency: string }
+
+/** Everything that can be found by name. */
+function entries(d: Dataset): Entry[] {
+  const out: Entry[] = []
+  const add = (group: string, target: Target, title: string, detail: string, extra = '', recency = '') => out.push({ key: `${target.kind}-${target.id}`, group, target, title, detail, extra, recency })
   const subjects = new Map(d.study_subjects.map((s) => [s.id, s.name]))
   const projects = new Map(d.projects.map((p) => [p.id, p.title]))
   for (const p of d.projects) add('Proyectos', { kind: 'project', id: p.id }, p.title, '', `${p.description} ${p.notes}`)
@@ -136,12 +157,31 @@ export function search(d: Dataset, query: string, limit = 40): SearchHit[] {
   for (const k of d.vgc_teams) add('Equipos', { kind: 'team', id: k.id }, k.name, k.regulation, k.paste)
   for (const g of d.race_goals) add('Carreras', { kind: 'goal', id: g.id }, g.name, g.date)
   for (const r of d.runs) add('Entrenamientos', { kind: 'run', id: r.id }, `${RUN[r.type]} · ${km(r.distance_km)}`, r.date, r.notes, r.date)
+  return out
+}
+
+/** Every word must appear; the closest titles come first and, between equals, the most recent. */
+export function search(d: Dataset, query: string, limit = 40): SearchHit[] {
+  if (!query.trim()) return []
   const seen = new Set<string>()
-  return hits
-    .sort((a, b) => b.score - a.score || b.detail.localeCompare(a.detail))
+  return entries(d)
+    .flatMap(({ extra, recency, ...e }) => {
+      const score = rank(query, e.title, e.detail, extra)
+      return score === null ? [] : [{ ...e, score, recency }]
+    })
+    .sort((a, b) => b.score - a.score || b.recency.localeCompare(a.recency) || b.detail.localeCompare(a.detail))
     .filter((h) => {
       const k = `${h.group}|${h.key}|${h.title}`
       return seen.has(k) ? false : (seen.add(k), true)
     })
     .slice(0, limit)
+    .map(({ recency: _, ...h }) => h)
+}
+
+/** What these targets are called now, in the same order; the ones that no longer exist are left out. */
+export function lookUp(d: Dataset, targets: readonly Target[]): SearchHit[] {
+  const wanted = new Set(targets.map((t) => `${t.kind}-${t.id}`))
+  const found = new Map<string, SearchHit>()
+  for (const { extra: _e, recency: _r, ...e } of entries(d)) if (wanted.has(e.key) && !found.has(e.key)) found.set(e.key, { ...e, score: 0 })
+  return targets.flatMap((t) => found.get(`${t.kind}-${t.id}`) ?? [])
 }
