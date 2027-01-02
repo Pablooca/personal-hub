@@ -113,3 +113,14 @@ test('bot: tasks, events and queries', () => {
   assert.equal(c('cuéntame un chiste').kind, 'unknown')
   assert.equal(c('tengo que llamar').kind, 'unknown')
 })
+
+test('partida: score, day and the rest of the text for the match builder', () => {
+  const today = '2027-01-02'
+  assert.deepEqual(parseCommand('Partida 1-2 dragapult mano muerta', today), { kind: 'match', date: today, match: { score: '1-2', format: 'bo3', first: null, yesterday: false, text: 'dragapult mano muerta' } })
+  const y = parseCommand('/partida W ayer crustle', today)
+  assert.equal(y.kind === 'match' && y.date, '2027-01-01')
+  assert.equal(parseCommand('partida', today).kind, 'error')
+  assert.equal(parseCommand('partida dragapult', today).kind, 'error')
+  // Money is still money.
+  assert.equal(parseCommand('gasto 12 partida de bolos', today).kind, 'expense')
+})

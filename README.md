@@ -53,6 +53,7 @@ src/
     └── finance/            # FinanceView, Ledger, TxForms, Manage (cuentas y categorías)
 supabase/
 ├── schema.sql              # tablas, restricciones, índices, RLS, RPC y realtime (idempotente)
+├── migrations/             # Lote 2: verificar (0), migrar (1) y deshacer (2) una base de datos que ya tiene datos
 └── functions/apple-pay-webhook/
     ├── index.ts            # handler HTTP: auth, validación, cuenta, deduplicado, inserción
     └── normalize.ts        # funciones puras: importe, fecha y reglas de categoría

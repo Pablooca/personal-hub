@@ -27,6 +27,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Logo } from './Logo'
+import { SETTINGS_EVENT } from '../state/SettingsSync'
 import { useData } from '../state/data'
 import { DataModal } from './DataModal'
 import { QuickAdd } from './QuickAdd'
@@ -115,6 +116,13 @@ export function Shell({ view, onNavigate, demo, userLabel, onSignOut, onResetDem
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // The bar chosen on another device.
+  useEffect(() => {
+    const onAdopted = () => setBar(readBar())
+    window.addEventListener(SETTINGS_EVENT, onAdopted)
+    return () => window.removeEventListener(SETTINGS_EVENT, onAdopted)
   }, [])
 
   function saveBar(next: ViewId[]) {

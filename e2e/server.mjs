@@ -13,6 +13,7 @@ export const INSETS = { top: 47, bottom: 34, left: 0, right: 0 }
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json' }
 const CSP = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'"
 
+const LOTE2 = ['project_checklists', 'user_settings']
 export const USER = { id: '11111111-1111-4111-8111-111111111111', email: 'e2e@example.invalid', aud: 'authenticated', role: 'authenticated' }
 /** What supabase-js would have stored after signing in. */
 export function session() {
@@ -26,6 +27,8 @@ export function startServer(dist, port) {
     db: {},
     /** ok · 503 · offline (the connection is cut) · refuse (broken constraint) */
     mode: 'ok',
+    /** The Lote 2 migration has run. Without it, the database answers as PostgREST does for what doesn't exist. */
+    migrated: true,
     /** Writes that arrived, whatever the answer. */
     writes: [],
   }
@@ -43,6 +46,10 @@ export function startServer(dist, port) {
     if (api.mode === 'offline') return req.socket.destroy()
     if (api.mode === '503') return res.writeHead(503, { 'content-type': 'text/plain' }).end('Service Unavailable')
     if (api.mode === 'refuse' && write) return reply(400, { code: '23514', message: 'violates check constraint' })
+    if (!api.migrated) {
+      if (LOTE2.includes(table)) return reply(404, { code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` })
+      if (write && table === 'projects' && body.includes('"roadmap_id"')) return reply(400, { code: 'PGRST204', message: "Could not find the 'roadmap_id' column of 'projects' in the schema cache" })
+    }
     const one = (req.headers.accept ?? '').includes('vnd.pgrst.object')
     const matches = (r) => [...url.searchParams].every(([k, v]) => (v.startsWith('eq.') ? String(r[k]) === v.slice(3) : v.startsWith('in.(') ? v.slice(4, -1).replaceAll('"', '').split(',').includes(String(r[k])) : true))
     if (!write) {

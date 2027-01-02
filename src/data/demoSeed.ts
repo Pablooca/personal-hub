@@ -460,5 +460,7 @@ export function buildDemoDataset(today = new Date()): Dataset {
     language_writings: [],
     language_vocab: [],
     language_exams: [],
+    project_checklists: [],
+    user_settings: [],
   }
 }

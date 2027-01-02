@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { TABLES, cascadeRemove, completeDataset, emptyDataset } from '../data/dataset.ts'
+import { LOTE2_TABLES, TABLES, cascadeRemove, completeDataset, emptyDataset } from '../data/dataset.ts'
 import { explainRefusal } from '../data/errors.ts'
 import type { RefusedWrite } from '../data/hybrid'
 import { restoreRemoved, revertPatch, revertRows } from '../data/merge.ts'
@@ -15,6 +15,8 @@ interface DataApi {
   error: string | null
   /** Tables the database doesn't have yet (schema.sql needs re-running). */
   missingTables: TableName[]
+  /** The server has answered that the Lote 2 migration has run. Until then nothing of it may be written. */
+  lote2Ready: boolean
   source: Repository['kind']
   create<K extends TableName>(table: K, row: NewRow<K>): Promise<Tables[K] | null>
   createMany<K extends TableName>(table: K, rows: NewRow<K>[]): Promise<Tables[K][] | null>
@@ -91,6 +93,7 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
   }, [source])
   const [error, setError] = useState<string | null>(null)
   const [missingTables, setMissingTables] = useState<TableName[]>([])
+  const [lote2Ready, setLote2Ready] = useState(source.kind === 'local')
   // Every state update goes through completeDataset so no table can ever be undefined.
   const setData = useCallback((next: Dataset | ((d: Dataset) => Dataset)) => {
     setDataRaw((d) => completeDataset(typeof next === 'function' ? next(completeDataset(d)) : next))
@@ -118,6 +121,8 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
       ready.current = true
       setData(res.data)
       setMissingTables(res.missing)
+      // Without connection there is no answer: keep the last one.
+      if (!res.offline) setLote2Ready(!LOTE2_TABLES.some((t) => res.missing.includes(t)))
       setOffline(Boolean(res.offline))
       setError(null)
     } catch (e) {
@@ -453,8 +458,8 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
   const discardRefused = useCallback<DataApi['discardRefused']>((ids) => repo.discardRefused?.(ids), [repo])
 
   const value = useMemo<DataApi>(
-    () => ({ data: safeData, loading, error, missingTables, source: repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending, savedMessage, savedManyMessage, refused, retryRefused, discardRefused, unsaved }),
-    [safeData, loading, error, missingTables, repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending, savedMessage, savedManyMessage, refused, retryRefused, discardRefused, unsaved],
+    () => ({ data: safeData, loading, error, missingTables, lote2Ready, source: repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending, savedMessage, savedManyMessage, refused, retryRefused, discardRefused, unsaved }),
+    [safeData, loading, error, missingTables, lote2Ready, repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending, savedMessage, savedManyMessage, refused, retryRefused, discardRefused, unsaved],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

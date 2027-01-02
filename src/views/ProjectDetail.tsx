@@ -7,6 +7,7 @@ import { AREA_LABELS, AREA_STYLES, PRIORITY_LABELS, PRIORITY_STYLES, STATUS_STYL
 import { TaskModal } from '../components/TaskModal'
 import { DataView, DescriptionView, NotesView, hasData } from './projects/ProjectText'
 import { PRIORITIES, PROJECT_AREAS, PROJECT_STATUSES, TASK_STATUSES, type Project, type ProjectArea, type ProjectStatus, type ProjectTask, type TaskStatus } from '../lib/types'
+import { linkPatch } from '../data/roadmap/link'
 import { newTask as buildTask, taskStatusPatch } from '../lib/tasks'
 import { useData } from '../state/data'
 import { useTaskActions } from '../state/useTasks'
@@ -148,6 +149,8 @@ export function ProjectDetail({
     } else {
       // Only what was changed here: the rest may have been edited somewhere else meanwhile.
       const patch = Object.fromEntries(EDITABLE.filter((k) => (payload[k] ?? null) !== (project[k] ?? null)).map((k) => [k, payload[k]]))
+      // Under another title it would no longer be recognised as the roadmap one.
+      if ('title' in patch) Object.assign(patch, linkPatch(project))
       const saved = await update('projects', project.id, patch)
       setSaving(false)
       if (!saved) return

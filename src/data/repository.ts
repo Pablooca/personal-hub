@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Dataset, TableName, Tables, Tournament } from '../lib/types'
 import type { PendingState } from './hybrid'
-import { TABLES, cascadeRemove, completeDataset, emptyDataset } from './dataset.ts'
+import { LOTE2_TABLES, TABLES, cascadeRemove, completeDataset, emptyDataset } from './dataset.ts'
 import { buildDemoDataset } from './demoSeed'
 
 export type ChangeEvent =
@@ -114,6 +114,8 @@ const ORDER: Record<TableName, { column: string; ascending: boolean }> = {
   step_logs: { column: 'date', ascending: true },
   ptcgl_replays: { column: 'date', ascending: false },
   matchup_blueprints: { column: 'created_at', ascending: true },
+  project_checklists: { column: 'created_at', ascending: true },
+  user_settings: { column: 'created_at', ascending: true },
 }
 
 /** Postgres `numeric` arrives as a string — normalise it. */
@@ -121,6 +123,10 @@ function normalise<K extends TableName>(table: K, row: Tables[K]): Tables[K] {
   if (table === 'projects') {
     const p = row as Tables['projects']
     return { ...p, pinned_at: p.pinned_at ?? null } as Tables[K]
+  }
+  if (table === 'project_checklists') {
+    const c = row as Tables['project_checklists']
+    return { ...c, ticked: Array.isArray(c.ticked) ? c.ticked : [] } as Tables[K]
   }
   if (table === 'transactions') {
     const tx = row as Tables['transactions']
@@ -379,8 +385,10 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
     },
 
     subscribe(onChange) {
-      const channel = client.channel(`hub-${userId}`)
+      // A table that doesn't exist breaks its whole channel: the new ones go apart until the migration has run.
+      const channels = [client.channel(`hub-${userId}`), client.channel(`hub2-${userId}`)]
       for (const table of TABLES) {
+        const channel = channels[LOTE2_TABLES.includes(table) ? 1 : 0]
         channel.on('postgres_changes', { event: '*', schema: 'public', table }, (payload) => {
           if (payload.eventType === 'DELETE') {
             const id = (payload.old as { id?: string }).id
@@ -390,9 +398,9 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
           }
         })
       }
-      channel.subscribe()
+      for (const c of channels) c.subscribe()
       return () => {
-        void client.removeChannel(channel)
+        for (const c of channels) void client.removeChannel(c)
       }
     },
   }
