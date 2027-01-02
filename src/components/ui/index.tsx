@@ -133,6 +133,8 @@ export function Modal({
   wide?: boolean
   /** Full screen on phones; almost full screen (96 % × 94 %) on desktop. */
   full?: boolean
+  /** Unsaved changes: closing with ✕, Esc or the backdrop asks first. Left out, any typing inside counts; `false` never asks. */
+  dirty?: boolean
 }) {
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()

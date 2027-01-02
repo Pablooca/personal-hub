@@ -38,6 +38,8 @@ interface DataApi {
   offline: boolean
   /** Writes waiting for a connection. */
   pending: number
+  /** What to tell after saving a row: `confirmed` only if the server has it, otherwise that it waits on this device. */
+  savedMessage(id: string, confirmed: string): string
 }
 
 const Ctx = createContext<DataApi | null>(null)
@@ -420,9 +422,14 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
     [repo, toast],
   )
 
+  const savedMessage = useCallback<DataApi['savedMessage']>(
+    (id, confirmed) => (repo.isQueued?.(id) ? 'Pendiente de enviar: está en este dispositivo y se guardará al recuperar la conexión' : confirmed),
+    [repo],
+  )
+
   const value = useMemo<DataApi>(
-    () => ({ data: safeData, loading, error, missingTables, source: repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending }),
-    [safeData, loading, error, missingTables, repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending],
+    () => ({ data: safeData, loading, error, missingTables, source: repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending, savedMessage }),
+    [safeData, loading, error, missingTables, repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending, savedMessage],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

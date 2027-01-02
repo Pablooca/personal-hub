@@ -48,6 +48,8 @@ export interface Repository {
   flush?(): Promise<void>
   /** Fires with the number of writes waiting for a connection (and the reason when the server refuses one). */
   watchPending?(cb: (n: number, refused?: string) => void): () => void
+  /** True while a write of this row waits on this device: the server has not confirmed it yet. */
+  isQueued?(id: string): boolean
 }
 
 /** Rows per request. */

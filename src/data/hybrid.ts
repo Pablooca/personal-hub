@@ -175,6 +175,8 @@ export function createHybridRepository(remote: Repository, userId: string): Repo
 
     flush,
 
+    isQueued: (id) => outbox().some((op) => ('rows' in op ? op.rows.some((r) => r.id === id) : 'ids' in op ? op.ids.includes(id) : 'id' in op && op.id === id)),
+
     watchPending(cb) {
       closed = false
       watchers.add(cb)
