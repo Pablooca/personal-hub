@@ -4,6 +4,7 @@ import { PageHeader } from '../../components/Shell'
 import { Button, Card, Empty, Segmented, cx } from '../../components/ui'
 import { CHEATSHEETS, PILLARS, PILLAR_LABELS, inline, parseSheet, splitComment, type Block, type CheatSheet, type Pillar } from '../../data/cheatsheets'
 import { cheatsheetPdf } from '../../lib/cheatsheetPdf'
+import { router, useRoute } from '../../state/router'
 import { CheckItems, ChecklistBar, ChecklistProvider } from './Checklist'
 
 const KEY = 'ph-cheatsheet'
@@ -43,7 +44,8 @@ function quick(blocks: Block[]) {
 }
 
 export function CheatSheetsView() {
-  const [language, setLanguage] = useState(readLanguage)
+  const [asked] = useRoute().parts
+  const language = CHEATSHEETS.find((s) => s.id === asked)?.id ?? readLanguage()
   const [query, setQuery] = useState('')
   const [detail, setDetail] = useState<'quick' | 'full'>(() => {
     try {
@@ -60,7 +62,7 @@ export function CheatSheetsView() {
   const isReference = sheet.pillar === 'reference'
 
   function pick(id: string, section?: string) {
-    setLanguage(id)
+    if (id !== language) router().navigate({ view: 'cheatsheets', parts: [id] })
     setQuery('')
     setFailed(false)
     try {

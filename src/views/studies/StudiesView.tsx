@@ -7,12 +7,10 @@ import { COLOR_BG } from '../../lib/categories'
 import { fmtGrade, gradeLabel, gradeTone, programStats, subjectGrade } from '../../lib/studies'
 import { CATEGORY_COLORS, type CategoryColor, type StudyProgram, type StudySubject, type SubjectStatus } from '../../lib/types'
 import { useData } from '../../state/data'
-import { useFocusTarget } from '../../state/nav'
+import { router, useRoute } from '../../state/router'
 import { PlanPanel } from './PlanPanel'
 import { PdfButton } from './PlanTools'
 import { SubjectDetail } from './SubjectDetail'
-
-type Route = { kind: 'list' } | { kind: 'program'; id: string; planId?: string } | { kind: 'subject'; programId: string; id: string }
 
 const fmtCredits = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 })
 
@@ -86,43 +84,30 @@ function Upcoming({ onOpen }: { onOpen: (subjectId: string) => void }) {
 
 export function StudiesView() {
   const { data } = useData()
-  const [route, setRoute] = useState<Route>({ kind: 'list' })
-  const go = (r: Route) => {
-    setRoute(r)
-    window.scrollTo({ top: 0 })
-  }
+  // estudios/programa/<id>[/asignaturas], estudios/plan/<id> and estudios/asignatura/<id>.
+  const [kind, id, tab] = useRoute().parts
+  const openSubject = (to: string) => router().navigate({ view: 'studies', parts: ['subject', to] })
 
-  useFocusTarget(['subject', 'plan'], (t) => {
-    if (t.kind === 'plan') {
-      const plan = data.study_plans.find((x) => x.id === t.id)
-      if (plan) go({ kind: 'program', id: plan.program_id, planId: plan.id })
-      return
-    }
-    const s = data.study_subjects.find((x) => x.id === t.id)
-    if (s) go({ kind: 'subject', programId: s.program_id, id: s.id })
-  })
-
-  if (route.kind === 'subject') {
-    const subject = data.study_subjects.find((s) => s.id === route.id)
-    if (subject) return <SubjectDetail key={subject.id} subject={subject} onBack={() => go({ kind: 'program', id: route.programId })} />
-  }
-  if (route.kind === 'program' || route.kind === 'subject') {
-    const program = data.study_programs.find((p) => p.id === (route.kind === 'program' ? route.id : route.programId))
-    if (program)
-      return (
-        <ProgramDetail
-          key={`${program.id}-${route.kind === 'program' ? (route.planId ?? '') : ''}`}
-          program={program}
-          planId={route.kind === 'program' ? route.planId : undefined}
-          onBack={() => go({ kind: 'list' })}
-          onOpenSubject={(id) => go({ kind: 'subject', programId: program.id, id })}
-        />
-      )
-  }
-  return <ProgramList onOpen={(id) => go({ kind: 'program', id })} onOpenSubject={(id) => {
-    const s = data.study_subjects.find((x) => x.id === id)
-    if (s) go({ kind: 'subject', programId: s.program_id, id })
-  }} />
+  const subject = kind === 'subject' ? data.study_subjects.find((s) => s.id === id) : undefined
+  if (subject) return <SubjectDetail key={subject.id} subject={subject} onBack={() => router().up({ view: 'studies', parts: ['program', subject.program_id, 'subjects'] })} />
+  const plan = kind === 'plan' ? data.study_plans.find((x) => x.id === id) : undefined
+  const program = data.study_programs.find((p) => p.id === (plan?.program_id ?? (kind === 'program' ? id : '')))
+  if (program)
+    return (
+      <ProgramDetail
+        key={`${program.id}-${plan?.id ?? ''}`}
+        program={program}
+        planId={plan?.id}
+        asked={tab === 'subjects' || tab === 'plan' ? tab : undefined}
+        onBack={() => router().up({ view: 'studies' })}
+        onOpenSubject={(to) => {
+          // So that coming back is to the subjects, whatever the tab it opens on.
+          router().navigate({ view: 'studies', parts: ['program', program.id, 'subjects'] }, { replace: true })
+          openSubject(to)
+        }}
+      />
+    )
+  return <ProgramList onOpen={(to) => router().navigate({ view: 'studies', parts: ['program', to] })} onOpenSubject={openSubject} />
 }
 
 // ---------------------------------------------------------------- programs
@@ -256,11 +241,12 @@ function ProgramModal({ program, onClose, onCreated }: { program: Partial<StudyP
 }
 
 // ---------------------------------------------------------------- program detail
-function ProgramDetail({ program, planId, onBack, onOpenSubject }: { program: StudyProgram; planId?: string; onBack: () => void; onOpenSubject: (id: string) => void }) {
+function ProgramDetail({ program, planId, asked, onBack, onOpenSubject }: { program: StudyProgram; planId?: string; /** Tab in the address. */ asked?: 'subjects' | 'plan'; onBack: () => void; onOpenSubject: (id: string) => void }) {
   const { data, remove, deleteStudyFiles } = useData()
   const today = toDateKey(new Date())
   const activePlan = data.study_plans.some((p) => p.program_id === program.id && p.start_date <= today && today <= p.end_date)
-  const [tab, setTab] = useState<'subjects' | 'plan'>(planId || activePlan ? 'plan' : 'subjects')
+  const tab = asked ?? (planId || activePlan ? 'plan' : 'subjects')
+  const setTab = (t: 'subjects' | 'plan') => router().navigate({ view: 'studies', parts: ['program', program.id, t] }, { replace: true })
   const grades = useSubjectGrades()
   const [editingProgram, setEditingProgram] = useState(false)
   const [newSubject, setNewSubject] = useState(false)

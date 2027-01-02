@@ -1,7 +1,6 @@
 import { useMemo, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { Briefcase, CalendarDays, KanbanSquare, List, Plus, Repeat, Search, User } from 'lucide-react'
 import { PageHeader } from '../components/Shell'
-import { TaskModal } from '../components/TaskModal'
 import { Button, Check, Empty, Segmented, cx } from '../components/ui'
 import { BUCKET_LABELS, RECURRENCE_LABELS, TASK_CATEGORY_LABELS, dueBucket, newTask, type DueBucket } from '../lib/tasks'
 import { AREA_DOT, PRIORITY_LABELS, PRIORITY_STYLES, TASK_STATUS_STYLES } from '../lib/theme'
@@ -9,6 +8,7 @@ import { daysUntil, fromDateKey, toDateKey } from '../lib/dates'
 import { fmtDate } from '../lib/format'
 import { TASK_STATUSES, type Project, type ProjectTask, type TaskCategory, type TaskStatus } from '../lib/types'
 import { useData } from '../state/data'
+import { useNav } from '../state/nav'
 import { useTaskActions } from '../state/useTasks'
 
 /** 'all' | 'projects' | 'cat:work' | 'cat:personal' | <project id> */
@@ -17,7 +17,7 @@ const DONE_VISIBLE = 12
 const LAYOUT_KEY = 'ph-tasks-layout'
 const JIRA_PREFIX = /^([A-Za-z][A-Za-z0-9]+-\d+)[\s:·-]+(.+)$/
 
-export function TasksView({ onOpenProject }: { onOpenProject: (projectId: string) => void }) {
+export function TasksView() {
   const { data, create } = useData()
   const { setStatus } = useTaskActions()
   const [layout, setLayout] = useState<'board' | 'dates'>(() => {
@@ -39,7 +39,8 @@ export function TasksView({ onOpenProject }: { onOpenProject: (projectId: string
   const [query, setQuery] = useState('')
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null)
   const [adding, setAdding] = useState<TaskStatus | null>(null)
-  const [editing, setEditing] = useState<ProjectTask | null>(null)
+  const { open } = useNav()
+  const edit = (t: ProjectTask) => open({ kind: 'task', id: t.id })
   const [showAllDone, setShowAllDone] = useState(false)
   const [showBacklog, setShowBacklog] = useState(false)
 
@@ -169,7 +170,7 @@ export function TasksView({ onOpenProject }: { onOpenProject: (projectId: string
               />
             </div>
           )}
-          <ByDate tasks={tasks} projectsById={projectsById} onOpen={setEditing} onToggle={(t, v) => void setStatus(t, v ? 'done' : 'todo')} />
+          <ByDate tasks={tasks} projectsById={projectsById} onOpen={edit} onToggle={(t, v) => void setStatus(t, v ? 'done' : 'todo')} />
         </>
       )}
       {layout === 'board' && (
@@ -223,7 +224,7 @@ export function TasksView({ onOpenProject }: { onOpenProject: (projectId: string
                     key={t.id}
                     t={t}
                     project={t.project_id ? projectsById.get(t.project_id) : undefined}
-                    onOpen={() => setEditing(t)}
+                    onOpen={() => edit(t)}
                     onToggle={(v) => void setStatus(t, v ? 'done' : t.status === 'done' ? 'todo' : t.status)}
                   />
                 ))}
@@ -240,15 +241,6 @@ export function TasksView({ onOpenProject }: { onOpenProject: (projectId: string
           )
         })}
       </div>
-      )}
-
-      {editing && (
-        <TaskModal
-          key={editing.id}
-          task={editing}
-          onClose={() => setEditing(null)}
-          onOpenProject={onOpenProject}
-        />
       )}
     </>
   )

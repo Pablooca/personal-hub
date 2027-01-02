@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { useData } from '../state/data'
 import { useNav } from '../state/nav'
 import type { ManageTab } from '../views/finance/Manage'
@@ -25,6 +25,14 @@ export function GlobalDialogs() {
   const bill = t?.kind === 'bill' ? data.bills.find((x) => x.id === t.id) : undefined
   const goal = t?.kind === 'goal' ? data.race_goals.find((x) => x.id === t.id) : undefined
   const runGoal = session ? (data.race_goals.find((g) => g.id === session.goal_id) ?? null) : (data.race_goals[0] ?? null)
+
+  // Deleted while it was open: it must not stay in the address.
+  const shown = event ?? task ?? tx ?? run ?? session ?? bill ?? goal
+  const seen = useRef<string | null>(null)
+  useEffect(() => {
+    if (shown) seen.current = shown.id
+    else if (t && seen.current === t.id) closeDialog()
+  }, [shown, t, closeDialog])
 
   return (
     <Suspense fallback={null}>

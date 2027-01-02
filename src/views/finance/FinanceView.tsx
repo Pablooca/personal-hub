@@ -8,13 +8,14 @@ import { addMonths, monthKey, startOfMonth, toDateKey } from '../../lib/dates'
 import { accountBalances, byCategory, inMonth, summarise, yearToDate } from '../../lib/finance'
 import { capitalize, fmtDate, fmtMoney, fmtMonth, fmtPct } from '../../lib/format'
 import { ACCOUNT_KIND_LABELS, TX_STYLES } from '../../lib/theme'
-import type { CategoryColor, Transaction } from '../../lib/types'
+import type { CategoryColor } from '../../lib/types'
 import { useData } from '../../state/data'
+import { useNav } from '../../state/nav'
 import { Ledger, needsReview } from './Ledger'
 import { ManageModal, type ManageTab } from './Manage'
 import { BillsCard, BudgetCard, ComparisonCard } from './Extras'
 import { ImportBankModal } from './ImportBank'
-import { QuickEntry, TxModal } from './TxForms'
+import { QuickEntry } from './TxForms'
 
 const FALLBACK: CategoryColor[] = ['rose', 'amber', 'sky', 'violet', 'emerald', 'teal', 'fuchsia', 'orange', 'slate']
 const SEED_FLAG = 'ph-categories-seeded'
@@ -22,7 +23,7 @@ const SEED_FLAG = 'ph-categories-seeded'
 export function FinanceView() {
   const { data, source, createMany, savedMessage } = useData()
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
-  const [editing, setEditing] = useState<Transaction | null>(null)
+  const { open } = useNav()
   const [manage, setManage] = useState<ManageTab | null>(null)
   const [importing, setImporting] = useState(false)
   const [reviewOnly, setReviewOnly] = useState(false)
@@ -286,8 +287,7 @@ export function FinanceView() {
         </div>
       </Card>
 
-      <Ledger month={month} onEdit={setEditing} reviewOnly={reviewOnly} setReviewOnly={setReviewOnly} />
-      {editing && <TxModal key={editing.id} tx={editing} onClose={() => setEditing(null)} onManage={setManage} />}
+      <Ledger month={month} onEdit={(t) => open({ kind: 'tx', id: t.id })} reviewOnly={reviewOnly} setReviewOnly={setReviewOnly} />
       {importing && <ImportBankModal onClose={() => setImporting(false)} />}
       <ManageModal tab={manage} onTab={setManage} onClose={() => setManage(null)} />
     </>

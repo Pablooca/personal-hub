@@ -2,9 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { BarChart3, Calculator as CalcIcon, Layers, Library, Swords, Trophy, Users } from 'lucide-react'
 import { PageHeader } from '../../components/Shell'
 import { cx } from '../../components/ui'
-import type { Target } from '../../lib/agenda'
-import { useData } from '../../state/data'
-import { useFocusTarget } from '../../state/nav'
+import { router, useRoute } from '../../state/router'
 import { Calculator, type CalcSeed } from './Calculator'
 import { Collection } from './Collection'
 import { Decks } from './Decks'
@@ -23,6 +21,7 @@ const AREAS: { id: Area; label: string }[] = [
   { id: 'vgc', label: 'VGC' },
   { id: 'calculator', label: 'Calculadora' },
 ]
+const TAB_IDS: Tab[] = ['tournaments', 'matches', 'library', 'collection', 'stats']
 const AREA_KEY = 'ph-pokemon-area'
 const TAB_KEY = 'ph-pokemon-tab'
 
@@ -41,7 +40,11 @@ function initial(): { area: Area; tab: Tab } {
 }
 
 export function PokemonView() {
-  const [{ area, tab }, setPlace] = useState(initial)
+  const { parts } = useRoute()
+  const [last, setLast] = useState(initial)
+  const area = AREAS.find((a) => a.id === parts[0])?.id ?? last.area
+  const tab = TAB_IDS.find((t) => t === parts[1] && (t !== 'collection' || area === 'tcg')) ?? (area === 'vgc' && last.tab === 'collection' ? 'library' : last.tab)
+  const tournamentId = tab === 'tournaments' ? (parts[2] ?? null) : null
   const [seed, setSeed] = useState<CalcSeed | null>(null)
 
   // VGC data ready before it is needed (tournament venues have bad coverage).
@@ -49,35 +52,28 @@ export function PokemonView() {
     loadChampions().catch(() => {})
   }, [])
 
-  const go = useCallback((next: { area?: Area; tab?: Tab }) => {
-    setPlace((cur) => {
-      const place = { ...cur, ...next }
-      try {
-        localStorage.setItem(AREA_KEY, place.area)
-        localStorage.setItem(TAB_KEY, place.tab)
-      } catch {
-        /* ignore */
-      }
-      return place
-    })
+  // Opened again without saying where: as it was left.
+  useEffect(() => {
+    setLast({ area, tab })
+    try {
+      localStorage.setItem(AREA_KEY, area)
+      localStorage.setItem(TAB_KEY, tab)
+    } catch {
+      /* ignore */
+    }
+  }, [area, tab])
+
+  /** Another tab is not a new page for Back, unless it takes away an open tournament. */
+  const go = useCallback((next: { area: Area; tab?: Tab }, page = false) => {
+    router().navigate({ view: 'pokemon', parts: [next.area, ...(next.tab ? [next.tab] : [])] }, { replace: !page && router().get().parts.length < 3 })
   }, [])
   const openCalculator = useCallback(
     (s: CalcSeed) => {
       setSeed(s)
-      go({ area: 'calculator' })
-      window.scrollTo({ top: 0 })
+      go({ area: 'calculator' }, true)
     },
     [go],
   )
-
-  // Opened from search, the calendar or the overview.
-  const { data } = useData()
-  const [target, setTarget] = useState<Target | null>(null)
-  useFocusTarget(['tournament', 'deck', 'team', 'card', 'match'], (t) => {
-    const game: Area = t.kind === 'team' || (t.kind === 'tournament' && data.tournaments.find((x) => x.id === t.id)?.game === 'vgc') || (t.kind === 'match' && data.pokemon_matches.find((x) => x.id === t.id)?.game === 'vgc') ? 'vgc' : 'tcg'
-    go({ area: game, tab: t.kind === 'tournament' ? 'tournaments' : t.kind === 'match' ? 'matches' : t.kind === 'card' ? 'collection' : 'library' })
-    setTarget(t)
-  })
 
   const game = area === 'calculator' ? null : area
   const tabs: { id: Tab; label: string; icon: typeof Trophy }[] = [
@@ -98,7 +94,7 @@ export function PokemonView() {
             key={a.id}
             type="button"
             aria-pressed={area === a.id}
-            onClick={() => go({ area: a.id, ...(a.id === 'vgc' && tab === 'collection' ? { tab: 'library' as const } : {}) })}
+            onClick={() => go(a.id === 'calculator' ? { area: a.id } : { area: a.id, tab: a.id === 'vgc' && tab === 'collection' ? 'library' : tab })}
             className={cx(
               'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition pointer-coarse:min-h-11',
               area === a.id ? 'bg-surface text-fg shadow-sm ring-1 ring-line' : 'text-muted hover:text-fg',
@@ -121,7 +117,7 @@ export function PokemonView() {
                 id={`pk-tab-${id}`}
                 aria-selected={tab === id}
                 aria-controls="pk-panel"
-                onClick={() => go({ tab: id })}
+                onClick={() => go({ area, tab: id })}
                 className={cx(
                   '-mb-px flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium transition',
                   tab === id ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg',
@@ -133,10 +129,18 @@ export function PokemonView() {
             ))}
           </div>
           <div id="pk-panel" role="tabpanel" aria-labelledby={`pk-tab-${tab}`}>
-            {tab === 'tournaments' && <Tournaments key={`${game}-${target?.kind === 'tournament' ? target.id : ''}`} game={game} initialId={target?.kind === 'tournament' ? target.id : null} onCalculator={openCalculator} />}
-            {tab === 'matches' && <Matches key={`${game}-${target?.kind === 'match' ? target.id : ''}`} game={game} initialId={target?.kind === 'match' ? target.id : null} />}
-            {tab === 'library' && (game === 'tcg' ? <Decks key={target?.id} initialId={target?.kind === 'deck' ? target.id : null} /> : <Teams key={target?.id} initialId={target?.kind === 'team' ? target.id : null} />)}
-            {tab === 'collection' && game === 'tcg' && <Collection key={target?.id} initialId={target?.kind === 'card' ? target.id : null} />}
+            {tab === 'tournaments' && (
+              <Tournaments
+                key={game}
+                game={game}
+                openId={tournamentId}
+                onOpen={(id) => (id ? router().navigate({ view: 'pokemon', parts: [game, 'tournaments', id] }) : router().up({ view: 'pokemon', parts: [game, 'tournaments'] }))}
+                onCalculator={openCalculator}
+              />
+            )}
+            {tab === 'matches' && <Matches key={game} game={game} />}
+            {tab === 'library' && (game === 'tcg' ? <Decks /> : <Teams />)}
+            {tab === 'collection' && game === 'tcg' && <Collection />}
             {tab === 'stats' && <StatsPanel key={game} game={game} />}
           </div>
         </>

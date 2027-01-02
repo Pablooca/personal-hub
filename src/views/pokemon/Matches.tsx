@@ -8,6 +8,7 @@ import { ratingPoints } from '../../lib/pokemon/replayStats'
 import { addResult, emptyTally, matchesOf, played, recordText, tally, winRate } from '../../lib/pokemon/stats'
 import type { MatchFormat, PokemonGame, PokemonMatch } from '../../lib/types'
 import { useData } from '../../state/data'
+import { useDialogId } from '../../state/nav'
 import { MatchModal } from './MatchModal'
 import { OwnFilter, useOwnFilter } from './OwnFilter'
 import { OwnIcons } from './Tournaments'
@@ -18,9 +19,9 @@ const scoreText = (m: PokemonMatch) => {
   return m.games.length ? recordText(t).replaceAll('-', '–') : RESULT_STYLES[m.result].short
 }
 
-export function Matches({ game, initialId = null }: { game: PokemonGame; initialId?: string | null }) {
+export function Matches({ game }: { game: PokemonGame }) {
   const { data } = useData()
-  const [openId, setOpenId] = useState<string | null>(initialId)
+  const [openId, setOpenId] = useDialogId('match')
   /** Number that changes to start a blank form again. */
   const [adding, setAdding] = useState<number | null>(null)
   const [format, setFormat] = useState<MatchFormat | 'all'>('all')

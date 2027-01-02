@@ -7,6 +7,7 @@ import { STATS, STAT_LABELS, finalStats, formatTeam, natureLabel, natureOf, pars
 import type { VgcTeam } from '../../lib/types'
 import { useChanged, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
+import { useDialogId } from '../../state/nav'
 import { useToast } from '../../state/toast'
 import { useChampions, type Champions } from './data'
 import { SpeciesSprite, fmtRate } from './parts'
@@ -20,10 +21,10 @@ const TYPE_ES: Record<string, string> = {
   Psychic: 'Psíquico', Bug: 'Bicho', Rock: 'Roca', Ghost: 'Fantasma', Dragon: 'Dragón', Dark: 'Siniestro', Steel: 'Acero', Fairy: 'Hada',
 }
 
-export function Teams({ initialId = null }: { initialId?: string | null }) {
+export function Teams() {
   const { data, create } = useData()
   const champions = useChampions()
-  const [openId, setOpenId] = useState<string | null>(initialId)
+  const [openId, setOpenId] = useDialogId('team')
   const [editing, setEditing] = useState<VgcTeam | 'new' | null>(null)
   const open = data.vgc_teams.find((t) => t.id === openId)
   const records = useMemo(() => {

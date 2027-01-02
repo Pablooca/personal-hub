@@ -61,6 +61,8 @@ supabase/
 
 La interfaz solo habla con un `Repository`. El modo demo y la base de datos real comparten todos los componentes; lo único que cambia es la implementación que se inyecta.
 
+Cada sección y cada ficha tiene su dirección (`#/proyectos/<id>`, `#/pokemon/tcg/torneos/<id>`, `#/tareas?ver=tarea:<id>`). Va tras `#` para que GitHub Pages sirva siempre la misma página y recargar no dé un 404. Las reglas están en `lib/route.ts` y el historial (Atrás cierra primero la ventana abierta) en `state/router.ts`.
+
 ### Modelo de datos
 
 `events` · `projects` · `project_tasks` · `transactions` · `categories` · `accounts` · `study_programs` · `study_subjects` · `study_assessments` · `study_files` · `tcg_decks` · `vgc_teams` · `tournaments` · `tournament_rounds` · `race_goals` · `run_plan` · `runs` · `run_workouts`

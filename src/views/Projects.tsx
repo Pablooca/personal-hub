@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, FolderGit2, FolderKanban, LayoutGrid, List, Map as MapIcon, Plus, Search } from 'lucide-react'
 import { PageHeader } from '../components/Shell'
 import { Badge, Button, Empty, ProgressBar, Segmented, cx } from '../components/ui'
@@ -7,7 +7,7 @@ import { fmtDate } from '../lib/format'
 import { AREA_LABELS, AREA_STYLES, PRIORITY_LABELS, PRIORITY_STYLES, STATUS_STYLES, TASK_STATUS_STYLES } from '../lib/theme'
 import { PROJECT_AREAS, PROJECT_STATUSES, TASK_STATUSES, type Project, type ProjectArea, type ProjectStatus, type ProjectTask } from '../lib/types'
 import { useData } from '../state/data'
-import { useFocusTarget } from '../state/nav'
+import { router, useRoute } from '../state/router'
 import { useToast } from '../state/toast'
 import { ProjectDetail } from './ProjectDetail'
 
@@ -15,7 +15,7 @@ const Roadmap = lazy(() => import('./projects/Roadmap').then((m) => ({ default: 
 
 type Layout = 'grid' | 'list'
 type StatusFilter = 'active' | 'all' | ProjectStatus
-type Detail = { mode: 'new' } | { mode: 'edit'; id: string } | null
+const LIST = { view: 'projects' } as const
 
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2 } as const
 const STATUS_RANK: Record<ProjectStatus, number> = { in_progress: 0, review: 1, backlog: 2, completed: 3 }
@@ -24,34 +24,25 @@ const STATUS_RANK: Record<ProjectStatus, number> = { in_progress: 0, review: 1, 
  * "Proyectos": the portfolio of projects only. Each project opens its own page.
  * Day-to-day task flow lives on the task Kanban ("Tareas").
  */
-export function ProjectsView({ openProjectId, onOpenHandled }: { openProjectId?: string | null; onOpenHandled?: () => void }) {
+export function ProjectsView() {
   const { data, update, savedMessage } = useData()
   const toast = useToast()
   const [layout, setLayout] = useState<Layout>('grid')
   const [area, setArea] = useState<ProjectArea | 'all'>('all')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [query, setQuery] = useState('')
-  const [detail, setDetail] = useState<Detail>(null)
   const [roadmap, setRoadmap] = useState(false)
 
-  // Deep link from other views (task Kanban, overview).
+  // If the open project disappears (deleted here or on another device), go back to the list. An address of one
+  // that isn't here yet (an old copy, without connection) shows the list and opens it when it arrives.
+  const { parts } = useRoute()
+  const openId = parts[0] && parts[0] !== 'new' ? parts[0] : null
+  const project = data.projects.find((p) => p.id === openId) ?? null
+  const seen = useRef<string | null>(null)
   useEffect(() => {
-    if (!openProjectId) return
-    setDetail({ mode: 'edit', id: openProjectId })
-    window.scrollTo({ top: 0 })
-    onOpenHandled?.()
-  }, [openProjectId, onOpenHandled])
-
-  useFocusTarget(['project'], (t) => {
-    setDetail({ mode: 'edit', id: t.id })
-    window.scrollTo({ top: 0 })
-  })
-
-  // If the open project disappears (deleted here or on another device), go back to the list.
-  const missing = detail?.mode === 'edit' && !data.projects.some((p) => p.id === detail.id)
-  useEffect(() => {
-    if (missing) setDetail(null)
-  }, [missing])
+    if (project) seen.current = project.id
+    else if (openId && seen.current === openId) router().up(LIST)
+  }, [project, openId])
 
   const tasksByProject = useMemo(() => {
     const m = new Map<string, ProjectTask[]>()
@@ -86,25 +77,20 @@ export function ProjectsView({ openProjectId, onOpenHandled }: { openProjectId?:
     if (await update('projects', id, { status, ...(status === 'completed' ? { progress: 100 } : {}) })) toast('success', savedMessage(id, `«${title}»: ${STATUS_STYLES[status].label}`))
   }
 
-  const open = (id: string) => {
-    setDetail({ mode: 'edit', id })
-    window.scrollTo({ top: 0 })
-  }
+  const open = (id: string) => router().navigate({ ...LIST, parts: [id] })
+  const create = () => open('new')
 
-  if (detail) {
-    const project = detail.mode === 'edit' ? (data.projects.find((p) => p.id === detail.id) ?? null) : null
-    if (detail.mode === 'edit' && !project) return null
+  if (project || parts[0] === 'new')
     return (
       <ProjectDetail
-        key={detail.mode === 'edit' ? detail.id : 'new'}
+        key={project?.id ?? 'new'}
         project={project}
         initialArea={area === 'all' ? undefined : area}
         tasks={project ? (tasksByProject.get(project.id) ?? []) : []}
-        onBack={() => setDetail(null)}
-        onCreated={(id) => setDetail({ mode: 'edit', id })}
+        onBack={() => router().up(LIST)}
+        onCreated={(id) => router().navigate({ ...LIST, parts: [id] }, { replace: true })}
       />
     )
-  }
 
   const counts = {
     all: data.projects.length,
@@ -131,10 +117,7 @@ export function ProjectsView({ openProjectId, onOpenHandled }: { openProjectId?:
             </Button>
             <Button
               variant="primary"
-              onClick={() => {
-                setDetail({ mode: 'new' })
-                window.scrollTo({ top: 0 })
-              }}
+              onClick={create}
             >
               <Plus className="size-4" /> <span className="max-sm:sr-only">Nuevo proyecto</span>
             </Button>
@@ -185,7 +168,7 @@ export function ProjectsView({ openProjectId, onOpenHandled }: { openProjectId?:
         <Empty icon={<FolderKanban className="size-5" />}>
           {data.projects.length === 0 ? 'Aún no tienes proyectos.' : 'Ningún proyecto coincide con los filtros.'}
           {data.projects.length === 0 && (
-            <Button size="sm" variant="primary" onClick={() => setDetail({ mode: 'new' })}>
+            <Button size="sm" variant="primary" onClick={create}>
               <Plus className="size-3.5" /> Crear el primero
             </Button>
           )}

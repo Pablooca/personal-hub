@@ -14,6 +14,7 @@ import { isPlayable, needsCheck } from '../../lib/pokemon/legality'
 import type { NewRow, OwnedCard } from '../../lib/types'
 import { savedAll, useChanged, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
+import { useDialogId } from '../../state/nav'
 import { useToast } from '../../state/toast'
 import { positiveAmount } from '../../lib/amount'
 import { META } from './data'
@@ -63,7 +64,7 @@ const FILTERS: { value: Filter; label: string }[] = [
 type Legal = 'yes' | 'no' | 'all'
 type Sort = 'value' | 'name' | 'set' | 'recent'
 
-export function Collection({ initialId = null }: { initialId?: string | null }) {
+export function Collection() {
   const { data, update, create } = useData()
   const toast = useToast()
   const { alloc } = useAllocation()
@@ -79,7 +80,7 @@ export function Collection({ initialId = null }: { initialId?: string | null }) 
   const place = placeChoice === NO_PLACE || places.includes(placeChoice) ? placeChoice : ''
   const [sort, setSort] = useState<Sort>('value')
   const [limit, setLimit] = useState(60)
-  const [openId, setOpenId] = useState<string | null>(initialId)
+  const [openId, setOpenId] = useDialogId('card')
   const [dialog, setDialog] = useState<'add' | 'list' | 'missing' | 'prices' | null>(null)
   const [busy, setBusy] = useState(false)
   const day = today()

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Footprints, Moon, Plus, Scale, UserRound } from 'lucide-react'
 import { PageHeader } from '../../components/Shell'
 import { Button, cx } from '../../components/ui'
+import { useTab } from '../../state/nav'
 import { ProfileModal } from './parts'
 import { SleepModal, SleepPanel } from './Sleep'
 import { StepsModal, StepsPanel } from './Steps'
@@ -24,7 +25,7 @@ const readTab = (): Tab => {
 }
 
 export function HealthView() {
-  const [tab, setTabState] = useState<Tab>(readTab)
+  const [tab, setTabState] = useTab<Tab>(TABS.map((t) => t.id), readTab())
   const [adding, setAdding] = useState(false)
   const [profile, setProfile] = useState(false)
   const setTab = (t: Tab) => {
