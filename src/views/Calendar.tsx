@@ -208,7 +208,7 @@ export function CalendarView() {
             </span>
           }
           action={<span className="num text-xs text-muted">{doneCount}/{checkable.length}</span>}
-          className="xl:sticky xl:top-6 xl:self-start"
+          className="xl:sticky xl:top-[calc(var(--safe-top)+var(--banner)+1.5rem)] xl:self-start"
         >
           {selectedHolidays && (
             <div className="mb-3 rounded-lg border border-orange-500/30 bg-orange-500/10 px-3 py-2 text-sm text-orange-800 dark:text-orange-200">

@@ -1,11 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, Loader2, Lock, Moon, Sparkles, Sun } from 'lucide-react'
+import { ArrowRight, Loader2, Lock, Sparkles } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { Button } from './ui'
 import { Logo } from './Logo'
-import type { Theme } from '../state/theme'
 
-export function Login({ onDemo, theme, toggleTheme }: { onDemo: () => void; theme: Theme; toggleTheme: () => void }) {
+export function Login({ onDemo }: { onDemo: () => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -22,15 +21,12 @@ export function Login({ onDemo, theme, toggleTheme }: { onDemo: () => void; them
   }
 
   return (
-    <div className="relative flex min-h-full items-center justify-center px-4 py-12">
+    <div className="relative flex min-h-full items-center justify-center px-4 pt-[calc(3rem+var(--safe-top))] pb-[calc(3rem+var(--safe-bottom))]">
       {/* subtle grid backdrop */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 opacity-[0.5] [background-image:linear-gradient(var(--line)_1px,transparent_1px),linear-gradient(90deg,var(--line)_1px,transparent_1px)] [background-size:40px_40px] [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]"
       />
-      <Button variant="ghost" size="icon" className="absolute top-4 right-4" onClick={toggleTheme} aria-label="Cambiar tema">
-        {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
-      </Button>
 
       <div className="relative w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center text-center">

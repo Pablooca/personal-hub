@@ -21,7 +21,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 top-[calc(3.75rem+env(safe-area-inset-top))] z-[60] flex flex-col items-center gap-2 px-14">
+      <div className="pointer-events-none fixed inset-x-0 top-[calc(var(--safe-top)+var(--banner)+3.75rem)] z-[60] flex flex-col items-center gap-2 px-14">
         {toasts.map((t) => (
           <div
             key={t.id}
@@ -36,7 +36,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <span className="flex-1">{t.message}</span>
             {t.action && (
               <button
-                className="font-semibold text-accent hover:underline"
+                className="relative mr-1 font-semibold text-accent hover:underline pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3"
                 onClick={() => {
                   setToasts((all) => all.filter((x) => x.id !== t.id))
                   t.action?.onClick()
@@ -46,7 +46,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               </button>
             )}
             <button
-              className="text-faint hover:text-fg"
+              className="relative text-faint hover:text-fg pointer-coarse:after:absolute pointer-coarse:after:-inset-3.5"
               onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}
               aria-label="Descartar"
             >

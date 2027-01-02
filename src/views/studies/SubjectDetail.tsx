@@ -88,7 +88,7 @@ export function SubjectDetail({ subject, onBack }: { subject: StudySubject; onBa
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2 pl-6 sm:pl-0">
         <select
-          className={cx('h-8 rounded-md border px-2 text-xs font-medium', STATUS_STYLES[subject.status])}
+          className={cx('h-8 rounded-md border px-2 text-xs font-medium pointer-coarse:h-11 pointer-coarse:text-base', STATUS_STYLES[subject.status])}
           value={subject.status}
           onChange={(e) => update('study_subjects', subject.id, { status: e.target.value as SubjectStatus })}
           aria-label="Estado"
@@ -137,7 +137,7 @@ export function SubjectDetail({ subject, onBack }: { subject: StudySubject; onBa
             Necesitas para un
             <input
               key={subject.target_grade}
-              className="num w-10 rounded border border-line bg-surface-2 px-1 text-center text-[11px] text-fg"
+              className="num w-10 rounded border border-line bg-surface-2 px-1 text-center text-[11px] text-fg pointer-coarse:h-8 pointer-coarse:w-12 pointer-coarse:text-base"
               defaultValue={show(subject.target_grade)}
               aria-label="Nota objetivo"
               onBlur={(e) => {
@@ -390,7 +390,7 @@ function Assessments({ subject, assessments, totalWeight, weightsOk }: { subject
                     <div className="flex items-center gap-1.5">
                     <KindToggle a={a} />
                     <input
-                      className="h-8 w-full rounded bg-transparent px-1 outline-none focus:bg-surface-2 focus:ring-1 focus:ring-line"
+                      className="h-8 w-full rounded bg-transparent px-1 outline-none pointer-coarse:text-base focus:bg-surface-2 focus:ring-1 focus:ring-line"
                       defaultValue={a.name}
                       onBlur={(e) => {
                         const r = patch(a, 'name', e.target.value)
@@ -402,7 +402,7 @@ function Assessments({ subject, assessments, totalWeight, weightsOk }: { subject
                   </td>
                   <td className="px-2 py-1.5">
                     <input
-                      className="num h-8 w-full rounded bg-transparent px-1 text-right outline-none focus:bg-surface-2 focus:ring-1 focus:ring-line"
+                      className="num h-8 w-full rounded bg-transparent px-1 text-right outline-none pointer-coarse:text-base focus:bg-surface-2 focus:ring-1 focus:ring-line"
                       inputMode="decimal"
                       defaultValue={show(a.weight)}
                       onBlur={(e) => {
@@ -414,7 +414,7 @@ function Assessments({ subject, assessments, totalWeight, weightsOk }: { subject
                   </td>
                   <td className="px-2 py-1.5">
                     <input
-                      className={cx('num h-8 w-full rounded bg-transparent px-1 text-right font-semibold outline-none focus:bg-surface-2 focus:ring-1 focus:ring-line', gradeTone(a.grade))}
+                      className={cx('num h-8 w-full rounded bg-transparent px-1 text-right font-semibold outline-none pointer-coarse:text-base focus:bg-surface-2 focus:ring-1 focus:ring-line', gradeTone(a.grade))}
                       inputMode="decimal"
                       placeholder="—"
                       defaultValue={show(a.grade)}
@@ -429,7 +429,7 @@ function Assessments({ subject, assessments, totalWeight, weightsOk }: { subject
                     <input
                       type="datetime-local"
                       className={cx(
-                        'num h-8 w-full rounded bg-transparent px-1 text-xs outline-none focus:bg-surface-2 focus:ring-1 focus:ring-line',
+                        'num h-8 w-full rounded bg-transparent px-1 text-xs outline-none pointer-coarse:text-base focus:bg-surface-2 focus:ring-1 focus:ring-line',
                         !a.is_done && a.due_at && new Date(a.due_at) < new Date() && 'text-rose-700 dark:text-rose-400',
                       )}
                       defaultValue={toLocalInput(a.due_at)}

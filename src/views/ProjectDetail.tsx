@@ -24,7 +24,7 @@ const autoGrow = (el: HTMLTextAreaElement | null) => {
 function StatusSelect({ value, onChange }: { value: TaskStatus; onChange: (v: TaskStatus) => void }) {
   return (
     <select
-      className="mt-0.5 h-7 shrink-0 rounded-md border border-line bg-surface-2 px-1.5 text-[11px] text-muted outline-none focus:ring-2 focus:ring-[var(--ring)]"
+      className="mt-0.5 h-7 shrink-0 rounded-md border border-line bg-surface-2 px-1.5 text-[11px] text-muted pointer-coarse:h-11 pointer-coarse:text-base outline-none focus:ring-2 focus:ring-[var(--ring)]"
       value={value}
       onChange={(e) => onChange(e.target.value as TaskStatus)}
       aria-label="Estado de la subtarea"
@@ -191,7 +191,7 @@ export function ProjectDetail({
   return (
     <div className="pb-20">
       {/* --------------------------------------------------- header */}
-      <button onClick={back} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg">
+      <button onClick={back} className="mb-4 inline-flex pointer-coarse:min-h-11 items-center gap-1.5 text-sm text-muted hover:text-fg">
         <ArrowLeft className="size-4" /> Todos los proyectos
       </button>
 
@@ -295,7 +295,7 @@ export function ProjectDetail({
                 const due = full?.due_date ? daysUntil(full.due_date) : null
                 const overdue = due !== null && due < 0 && !t.is_done
                 return (
-                <li key={t.id} className="group flex items-start gap-2.5 rounded-lg px-2 py-1 hover:bg-surface-2">
+                <li key={t.id} className="group flex items-start gap-2.5 rounded-lg px-2 py-1 hover:bg-surface-2 pointer-coarse:min-h-11">
                   <div className="pt-1.5">
                     <Check checked={t.is_done} onChange={(v) => toggleTask(t.id, v)} label={t.title} />
                   </div>
@@ -305,7 +305,7 @@ export function ProjectDetail({
                     rows={1}
                     ref={autoGrow}
                     className={cx(
-                      'block w-full resize-none overflow-hidden rounded bg-transparent px-1 py-1 text-sm leading-snug outline-none focus:bg-surface focus:ring-1 focus:ring-line',
+                      'block w-full resize-none overflow-hidden rounded bg-transparent px-1 py-1 text-sm leading-snug outline-none pointer-coarse:text-base focus:bg-surface focus:ring-1 focus:ring-line',
                       t.is_done && 'text-faint line-through',
                     )}
                     defaultValue={t.title}
@@ -347,7 +347,7 @@ export function ProjectDetail({
                   {full && (
                     <button
                       onClick={() => setDetailTask(full)}
-                      className="mt-1 shrink-0 rounded p-1 text-faint hover:bg-surface hover:text-fg"
+                      className="relative mt-1 shrink-0 rounded p-1 text-faint hover:bg-surface hover:text-fg pointer-coarse:-mt-1 pointer-coarse:grid pointer-coarse:size-11 pointer-coarse:place-items-center"
                       aria-label={`Detalles de ${t.title}`}
                       title="Fechas, prioridad y descripción"
                     >
@@ -356,7 +356,7 @@ export function ProjectDetail({
                   )}
                   <button
                     onClick={() => deleteTask(t.id)}
-                    className="mt-1.5 text-faint opacity-0 group-hover:opacity-100 hover:text-rose-500 focus:opacity-100 max-md:opacity-100"
+                    className="mt-1.5 text-faint opacity-0 group-hover:opacity-100 hover:text-rose-500 focus:opacity-100 max-md:opacity-100 pointer-coarse:-mt-1 pointer-coarse:-ml-2.5 pointer-coarse:grid pointer-coarse:size-11 pointer-coarse:shrink-0 pointer-coarse:place-items-center pointer-coarse:opacity-100"
                     aria-label={`Eliminar ${t.title}`}
                   >
                     <X className="size-3.5" />
@@ -512,7 +512,7 @@ export function ProjectDetail({
 
       {/* --------------------------------------------------- save bar */}
       {dirty && (
-        <div className="fixed inset-x-0 bottom-16 z-30 flex justify-center px-4 md:bottom-6">
+        <div className="fixed inset-x-0 bottom-[calc(var(--bottom-nav)+0.5rem)] z-30 flex justify-center px-4 md:bottom-[calc(var(--bottom-nav)+1.5rem)]">
           <div className="flex w-full max-w-md items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 shadow-xl shadow-black/10">
             <span className="flex-1 text-xs text-muted">{isNew ? 'Nuevo proyecto' : 'Cambios sin guardar'}</span>
             {!isNew && (

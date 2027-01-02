@@ -23,6 +23,8 @@ export function Button({
       {...props}
       className={cx(
         'relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
+        // 44 px under a finger; the mouse keeps the compact sizes.
+        'pointer-coarse:min-h-11 pointer-coarse:min-w-11',
         size === 'sm' && 'h-8 px-2.5 text-xs',
         size === 'md' && 'h-9 px-3.5 text-sm',
         size === 'icon' && 'size-8',
@@ -95,7 +97,7 @@ export function Segmented<T extends string>({
           aria-selected={o.value === value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition pointer-coarse:h-9',
+            'inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition pointer-coarse:h-11 pointer-coarse:min-w-11',
             o.value === value ? 'bg-surface text-fg shadow-sm ring-1 ring-line' : 'text-muted hover:text-fg',
           )}
         >
@@ -199,7 +201,7 @@ export function Modal({
             : cx('max-h-[92dvh] rounded-t-2xl border sm:rounded-2xl', wide ? 'sm:max-w-2xl' : 'sm:max-w-md'),
         )}
       >
-        <header className={cx('flex items-center justify-between gap-3 border-b border-line px-5 py-3.5', full && 'pt-[max(0.875rem,env(safe-area-inset-top))]')}>
+        <header className={cx('flex items-center justify-between gap-3 border-b border-line px-5 py-3.5', full && 'pt-[max(0.875rem,var(--safe-top))]')}>
           <h2 id={titleId} className="min-w-0 text-sm font-semibold">
             {title}
           </h2>
@@ -207,8 +209,8 @@ export function Modal({
             <X className="size-4" />
           </Button>
         </header>
-        <div className="scrollbar-thin flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <footer className="flex items-center justify-end gap-2 border-t border-line px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{footer}</footer>}
+        <div className={cx('scrollbar-thin flex-1 overflow-y-auto px-5 pt-4', footer ? 'pb-4' : 'pb-[max(1rem,var(--safe-bottom))]')}>{children}</div>
+        {footer && <footer className="flex items-center justify-end gap-2 border-t border-line px-5 pt-3 pb-[max(0.75rem,var(--safe-bottom))]">{footer}</footer>}
       </div>
     </div>
   )
@@ -263,7 +265,8 @@ export function Check({ checked, onChange, label }: { checked: boolean; onChange
         onChange(!checked)
       }}
       className={cx(
-        'grid size-[18px] shrink-0 place-items-center rounded-[5px] border transition',
+        // The box stays small; under a finger an invisible 44 px area around it answers too (the lists leave room for it).
+        'relative grid size-[18px] shrink-0 place-items-center rounded-[5px] border transition pointer-coarse:after:absolute pointer-coarse:after:-inset-3.5',
         checked ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-line-strong hover:border-accent',
       )}
     >

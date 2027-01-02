@@ -7,7 +7,6 @@ import { createLocalRepository, createSupabaseRepository, resetDemoData, type Re
 import { DataProvider, useData } from './state/data'
 import { NavProvider } from './state/nav'
 import { PlannerAutopilot } from './state/usePlanner'
-import { useTheme } from './state/theme'
 import { Login } from './components/Login'
 import { GlobalDialogs } from './components/GlobalDialogs'
 import { NAV, Shell, type ViewId } from './components/Shell'
@@ -57,7 +56,6 @@ const readDemoFlag = () => {
 }
 
 export default function App() {
-  const { theme, toggle } = useTheme()
   const [mode, setMode] = useState<Mode>(() => (readDemoFlag() ? { kind: 'demo' } : supabase ? { kind: 'loading' } : { kind: 'login' }))
   const [demoEpoch, setDemoEpoch] = useState(0)
 
@@ -129,13 +127,13 @@ export default function App() {
     )
   }
 
-  if (!repo) return <Login onDemo={enterDemo} theme={theme} toggleTheme={toggle} />
+  if (!repo) return <Login onDemo={enterDemo} />
 
   const userLabel = mode.kind === 'supabase' ? (mode.session.user.email ?? 'Sesión iniciada') : 'demo@personal-hub.local'
 
   return (
     <DataProvider key={`${repo.kind}-${userId ?? 'demo'}-${demoEpoch}`} repo={repo}>
-      <Workspace demo={mode.kind === 'demo'} userLabel={userLabel} theme={theme} toggleTheme={toggle} onSignOut={signOut} onResetDemo={resetDemo} />
+      <Workspace demo={mode.kind === 'demo'} userLabel={userLabel} onSignOut={signOut} onResetDemo={resetDemo} />
     </DataProvider>
   )
 }
@@ -149,8 +147,6 @@ const Spinner = () => (
 function Workspace(props: {
   demo: boolean
   userLabel: string
-  theme: ReturnType<typeof useTheme>['theme']
-  toggleTheme: () => void
   onSignOut: () => void
   onResetDemo: () => void
 }) {

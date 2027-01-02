@@ -368,7 +368,7 @@ export function Recorder({ blocks, onChange }: { blocks: RunBlock[]; onChange: (
             {blocks.map((b, i) =>
               sectionOf(b) !== s ? null : (
                 <div key={i}>
-                  <div className="flex min-h-9 items-center gap-2.5">
+                  <div className="flex min-h-9 items-center gap-2.5 pointer-coarse:min-h-11">
                     <Check checked={b.done} onChange={(done) => set(i, { done })} label={`Hecho: ${formatBlock(b)}`} />
                     <span className={cx('text-sm', !b.done && 'text-muted line-through')}>
                       {s === 'main' && <span className="font-medium">{BLOCK_LABELS[b.kind]}: </span>}
