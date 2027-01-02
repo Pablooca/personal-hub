@@ -1,5 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { TABLES, cascadeRemove, completeDataset, emptyDataset } from '../data/dataset.ts'
+import { explainRefusal } from '../data/errors.ts'
+import type { RefusedWrite } from '../data/hybrid'
+import { restoreRemoved, revertPatch, revertRows } from '../data/merge.ts'
 import type { Repository } from '../data/repository'
 import { TABLE_LABELS, planImport, type ImportMode, type ParsedBackup } from '../lib/backup'
 import { uid } from '../lib/format'
@@ -18,12 +21,12 @@ interface DataApi {
   /** False if it couldn't be saved (the user has already been told). */
   update<K extends TableName>(table: K, id: string, patch: Partial<Tables[K]>): Promise<boolean>
   /** Deletes and offers to undo it for a few seconds (pass `silent` to skip the message). */
-  remove(table: TableName, id: string, opts?: { silent?: boolean }): Promise<void>
-  removeMany(table: TableName, ids: string[], opts?: { silent?: boolean }): Promise<void>
-  updateWhere<K extends TableName>(table: K, column: keyof Tables[K] & string, value: string, patch: Partial<Tables[K]>): Promise<void>
+  remove(table: TableName, id: string, opts?: { silent?: boolean }): Promise<boolean>
+  removeMany(table: TableName, ids: string[], opts?: { silent?: boolean }): Promise<boolean>
+  updateWhere<K extends TableName>(table: K, column: keyof Tables[K] & string, value: string, patch: Partial<Tables[K]>): Promise<boolean>
   setPrimaryAccount(id: string): Promise<void>
-  /** Upload a PDF to private storage and register it. */
-  uploadStudyFile(subjectId: string, file: File, topic: string): Promise<boolean>
+  /** Upload a PDF to private storage and register it; returns the id of its row. */
+  uploadStudyFile(subjectId: string, file: File, topic: string): Promise<string | null>
   openStudyFile(path: string): Promise<string | null>
   /** Upload a PDF to private storage only (no row); returns its path, or '' when there is no server. */
   uploadPdf(folder: string, id: string, file: File): Promise<string>
@@ -40,6 +43,14 @@ interface DataApi {
   pending: number
   /** What to tell after saving a row: `confirmed` only if the server has it, otherwise that it waits on this device. */
   savedMessage(id: string, confirmed: string): string
+  /** The same for several rows: `confirmed` only if the server has all of them. */
+  savedManyMessage(ids: string[], confirmed: string): string
+  /** Writes the server will not take as they are: set aside until the user decides. */
+  refused: RefusedWrite[]
+  retryRefused(ids: string[]): Promise<void>
+  discardRefused(ids: string[]): void
+  /** No room left on this device: some waiting writes only live in this tab. */
+  unsaved: boolean
 }
 
 const Ctx = createContext<DataApi | null>(null)
@@ -58,7 +69,7 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
   const [data, setDataRaw] = useState<Dataset>(() => cached ?? emptyDataset())
   const [loading, setLoading] = useState(!cached)
   const [offline, setOffline] = useState(false)
-  const [pending, setPending] = useState(0)
+  const [{ pending, refused, unsaved }, setQueue] = useState<{ pending: number; refused: RefusedWrite[]; unsaved: boolean }>({ pending: 0, refused: [], unsaved: false })
   const ready = useRef(Boolean(cached))
   // Local edits are counted, so a slow background refresh never overwrites them.
   const writes = useRef({ count: 0, inFlight: 0 })
@@ -87,6 +98,8 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
   const toast = useToast()
   // Read side is normalised too (covers state kept across hot reloads by an older version).
   const safeData = useMemo(() => completeDataset(data), [data])
+  /** Number of edits of each row, to tell the answer of the last one from older ones. */
+  const lastEdit = useRef(new Map<string, number>())
   const dataRef = useRef(safeData)
   dataRef.current = safeData
 
@@ -126,9 +139,9 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
 
   useEffect(() => {
     if (!repo.watchPending) return
-    const stop = repo.watchPending((n, refused) => {
-      setPending(n)
-      if (refused) toast('error', `Un cambio hecho sin conexión no se ha podido guardar: ${refused}`)
+    const stop = repo.watchPending((s) => {
+      setQueue(s)
+      if (s.justRefused) toast('error', `El servidor ha rechazado un cambio pendiente. ${explainRefusal(s.justRefused.code, s.justRefused.message)} No se ha perdido: está en «Datos».`)
     })
     const onOnline = () => void reload() // flushes the queue first
     const onOffline = () => setOffline(true)
@@ -147,6 +160,15 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
     const t = setInterval(() => navigator.onLine && void reload(), 30_000)
     return () => clearInterval(t)
   }, [pending, offline, reload])
+
+  // Nowhere to keep them but this tab: say so, and don't let it close quietly.
+  useEffect(() => {
+    if (!unsaved) return
+    toast('error', 'No queda espacio en este dispositivo: hay cambios que solo están en esta pestaña. No la cierres hasta que se envíen.')
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved, toast])
 
   // Realtime merge (other tabs / devices).
   useEffect(() => {
@@ -171,7 +193,8 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
       setData((d) => ({ ...d, [table]: [...d[table], full] }))
       try {
         const saved = await repo.insert(table, full)
-        setData((d) => ({ ...d, [table]: (d[table] as { id: string }[]).map((r) => (r.id === full.id ? saved : r)) }))
+        // Edited while it was being saved: what is on screen is newer.
+        if (!lastEdit.current.has(`${table}/${full.id}`)) setData((d) => ({ ...d, [table]: (d[table] as { id: string }[]).map((r) => (r.id === full.id ? saved : r)) }))
         return saved
       } catch (e) {
         setData((d) => ({ ...d, [table]: (d[table] as { id: string }[]).filter((r) => r.id !== full.id) }))
@@ -193,7 +216,7 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
       setData((d) => ({ ...d, [table]: [...d[table], ...full] }))
       try {
         const saved = await repo.insertMany(table, full)
-        const byId = new Map(saved.map((r) => [r.id, r]))
+        const byId = new Map(saved.filter((r) => !lastEdit.current.has(`${table}/${r.id}`)).map((r) => [r.id, r]))
         setData((d) => ({ ...d, [table]: (d[table] as { id: string }[]).map((r) => byId.get(r.id) ?? r) }))
         return saved
       } catch (e) {
@@ -209,15 +232,20 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
     async (table, id, patch) => {
       const prev = (dataRef.current[table] as { id: string }[]).find((r) => r.id === id)
       if (!prev) return false
-      const optimistic = { ...prev, ...patch, ...(table === 'projects' ? { updated_at: new Date().toISOString() } : {}) }
-      const swap = (row: object) =>
-        setData((d) => ({ ...d, [table]: (d[table] as { id: string }[]).map((r) => (r.id === id ? row : r)) }))
-      swap(optimistic)
+      const applied = { ...patch, ...(table === 'projects' ? { updated_at: new Date().toISOString() } : {}) }
+      const edit = (f: (row: { id: string }) => object) =>
+        setData((d) => ({ ...d, [table]: (d[table] as { id: string }[]).map((r) => (r.id === id ? f(r) : r)) }))
+      const key = `${table}/${id}`
+      const turn = (lastEdit.current.get(key) ?? 0) + 1
+      lastEdit.current.set(key, turn)
+      edit((r) => ({ ...r, ...applied }))
       try {
-        swap(await repo.update(table, id, patch))
+        const saved = await repo.update(table, id, patch)
+        // Queued, or edited again meanwhile: what is on screen is newer than the answer.
+        if (!repo.isQueued?.(id) && lastEdit.current.get(key) === turn) edit(() => saved)
         return true
       } catch (e) {
-        swap(prev)
+        edit((r) => revertPatch(r, prev, applied))
         toast('error', `No se ha podido actualizar: ${errMsg(e)}`)
         return false
       }
@@ -228,34 +256,19 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
   /** Offer to put back what `removed` took away (the rows, their children and the links that were cleared). */
   const offerUndo = useCallback(
     (table: TableName, snapshot: Dataset, ids: Set<string>) => {
-      const after = cascadeRemove(snapshot, table, ids)
-      const restore: [TableName, { id: string }[]][] = []
-      let files = false
-      for (const t of TABLES) {
-        const was = snapshot[t] as { id: string }[]
-        const now = new Map((after[t] as { id: string }[]).map((r) => [r.id, r]))
-        const rows = was.filter((r) => now.get(r.id) !== r)
-        if (rows.length) restore.push([t, rows])
-        if (t === 'study_files' && rows.length) files = true
-      }
+      // The PDFs are already gone from storage: nothing to bring back.
+      const files = cascadeRemove(snapshot, table, ids).study_files.length !== snapshot.study_files.length
       const n = ids.size
       const message = `${TABLE_LABELS[table]}: ${n === 1 ? 'eliminado' : `${n} eliminados`}`
-      // The PDFs are already gone from storage: nothing to bring back.
       if (files) return toast('success', message)
       toast('success', message, {
         label: 'Deshacer',
         onClick: () => {
           void (async () => {
-            setData((d) => {
-              const next = { ...d } as unknown as Record<TableName, { id: string }[]>
-              for (const [t, rows] of restore) {
-                const back = new Map(rows.map((r) => [r.id, r]))
-                next[t] = [...next[t].filter((r) => !back.has(r.id)), ...rows]
-              }
-              return next as unknown as Dataset
-            })
+            const { touched } = restoreRemoved(dataRef.current, snapshot, table, ids)
+            setData((d) => restoreRemoved(d, snapshot, table, ids).data)
             try {
-              for (const [t, rows] of restore) await repo.upsertMany(t, rows as never)
+              for (const [t, rows] of touched) await repo.upsertMany(t, rows as never)
             } catch (e) {
               toast('error', `No se ha podido deshacer: ${errMsg(e)}`)
               await reload()
@@ -267,49 +280,42 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
     [repo, toast, setData, reload],
   )
 
-  const remove = useCallback<DataApi['remove']>(
-    async (table, id, opts) => {
+  const removeIds = useCallback(
+    async (table: TableName, list: string[], send: () => Promise<void>, silent?: boolean) => {
       const snapshot = dataRef.current
-      setData((d) => cascadeRemove(d, table, new Set([id])))
+      const ids = new Set(list)
+      setData((d) => cascadeRemove(d, table, ids))
       try {
-        await repo.remove(table, id)
-        if (!opts?.silent) offerUndo(table, snapshot, new Set([id]))
+        await send()
+        if (!silent) offerUndo(table, snapshot, ids)
+        return true
       } catch (e) {
-        setData(snapshot)
+        setData((d) => restoreRemoved(d, snapshot, table, ids).data)
         toast('error', `No se ha podido eliminar: ${errMsg(e)}`)
+        return false
       }
     },
-    [repo, toast, setData, offerUndo],
+    [toast, setData, offerUndo],
   )
-
+  const remove = useCallback<DataApi['remove']>((table, id, opts) => removeIds(table, [id], () => repo.remove(table, id), opts?.silent), [repo, removeIds])
   const removeMany = useCallback<DataApi['removeMany']>(
-    async (table, ids, opts) => {
-      if (!ids.length) return
-      const snapshot = dataRef.current
-      setData((d) => cascadeRemove(d, table, new Set(ids)))
-      try {
-        await repo.removeMany(table, ids)
-        if (!opts?.silent) offerUndo(table, snapshot, new Set(ids))
-      } catch (e) {
-        setData(snapshot)
-        toast('error', `No se ha podido eliminar: ${errMsg(e)}`)
-      }
-    },
-    [repo, toast, setData, offerUndo],
+    async (table, ids, opts) => !ids.length || removeIds(table, ids, () => repo.removeMany(table, ids), opts?.silent),
+    [repo, removeIds],
   )
 
   const updateWhere = useCallback<DataApi['updateWhere']>(
     async (table, column, value, patch) => {
       const snapshot = dataRef.current
-      setData((d) => ({
-        ...d,
-        [table]: (d[table] as unknown as Record<string, unknown>[]).map((r) => (r[column] === value ? { ...r, ...patch } : r)),
-      }))
+      const matches = (r: Record<string, unknown>) => r[column] === value
+      const ids = new Set((snapshot[table] as unknown as (Record<string, unknown> & { id: string })[]).filter(matches).map((r) => r.id))
+      setData((d) => ({ ...d, [table]: (d[table] as unknown as Record<string, unknown>[]).map((r) => (matches(r) ? { ...r, ...patch } : r)) }))
       try {
         await repo.updateWhere(table, column, value, patch)
+        return true
       } catch (e) {
-        setData(snapshot)
+        setData((d) => revertRows(d, snapshot, table, ids, patch))
         toast('error', `No se ha podido actualizar: ${errMsg(e)}`)
+        return false
       }
     },
     [repo, toast, setData],
@@ -317,12 +323,12 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
 
   const setPrimaryAccount = useCallback<DataApi['setPrimaryAccount']>(
     async (id) => {
-      const snapshot = dataRef.current.accounts
+      const before = new Map(dataRef.current.accounts.map((a) => [a.id, a.is_primary]))
       setData((d) => ({ ...d, accounts: d.accounts.map((a) => ({ ...a, is_primary: a.id === id })) }))
       try {
         await repo.setPrimaryAccount(id)
       } catch (e) {
-        setData((d) => ({ ...d, accounts: snapshot }))
+        setData((d) => ({ ...d, accounts: d.accounts.map((a) => ({ ...a, is_primary: before.get(a.id) ?? a.is_primary })) }))
         toast('error', `No se ha podido cambiar la cuenta principal: ${errMsg(e)}`)
       }
     },
@@ -351,8 +357,9 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
   const uploadStudyFile = useCallback<DataApi['uploadStudyFile']>(
     async (subjectId, file, topic) => {
       const id = uid()
+      let storage_path = ''
       try {
-        const storage_path = await repo.uploadStudyFile(subjectId, id, file)
+        storage_path = await repo.uploadStudyFile(subjectId, id, file)
         const row = await repo.insert('study_files', {
           id,
           subject_id: subjectId,
@@ -363,10 +370,12 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
           created_at: new Date().toISOString(),
         })
         setData((d) => ({ ...d, study_files: [row, ...d.study_files.filter((f) => f.id !== row.id)] }))
-        return true
+        return id
       } catch (e) {
+        // A PDF without its row could never be found or deleted.
+        if (storage_path) await repo.removeStudyFiles([storage_path]).catch(() => {})
         toast('error', `No se ha podido subir «${file.name}»: ${errMsg(e)}`)
-        return false
+        return null
       }
     },
     [repo, toast, setData],
@@ -427,9 +436,25 @@ export function DataProvider({ repo: source, children }: { repo: Repository; chi
     [repo],
   )
 
+  const savedManyMessage = useCallback<DataApi['savedManyMessage']>(
+    (ids, confirmed) => {
+      const waiting = repo.isQueued ? ids.find((id) => repo.isQueued!(id)) : undefined
+      return waiting === undefined ? confirmed : savedMessage(waiting, confirmed)
+    },
+    [repo, savedMessage],
+  )
+  const retryRefused = useCallback<DataApi['retryRefused']>(
+    async (ids) => {
+      await repo.retryRefused?.(ids)
+      await reload()
+    },
+    [repo, reload],
+  )
+  const discardRefused = useCallback<DataApi['discardRefused']>((ids) => repo.discardRefused?.(ids), [repo])
+
   const value = useMemo<DataApi>(
-    () => ({ data: safeData, loading, error, missingTables, source: repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending, savedMessage }),
-    [safeData, loading, error, missingTables, repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending, savedMessage],
+    () => ({ data: safeData, loading, error, missingTables, source: repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending, savedMessage, savedManyMessage, refused, retryRefused, discardRefused, unsaved }),
+    [safeData, loading, error, missingTables, repo.kind, create, createMany, update, remove, removeMany, updateWhere, setPrimaryAccount, uploadStudyFile, openStudyFile, deleteStudyFiles, uploadPdf, removePdfs, reload, importBackup, offline, pending, savedMessage, savedManyMessage, refused, retryRefused, discardRefused, unsaved],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

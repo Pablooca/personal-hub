@@ -6,11 +6,12 @@ import { downloadText } from '../lib/download'
 import { toDateKey } from '../lib/dates'
 import { useData } from '../state/data'
 import { useToast } from '../state/toast'
+import { RefusedWrites } from './RefusedWrites'
 import { Button, Field, Modal } from './ui'
 
 /** Export / import JSON and sync status. */
 export function DataModal({ onClose }: { onClose: () => void }) {
-  const { data, source, pending, offline, reload, importBackup } = useData()
+  const { data, source, pending, offline, unsaved, reload, importBackup, savedManyMessage } = useData()
   const toast = useToast()
   const input = useRef<HTMLInputElement>(null)
   const [scope, setScope] = useState('all')
@@ -72,31 +73,35 @@ export function DataModal({ onClose }: { onClose: () => void }) {
       }
     setBusy(false)
     if (ok) {
-      toast('success', `${writes} registros importados${pdfs ? ` y ${pdfs} PDF` : ''}`)
+      const ids = Object.values(plan?.rows ?? {}).flatMap((list) => (list as { id: string }[]).map((r) => r.id))
+      toast('success', savedManyMessage(ids, `${writes} registros importados${pdfs ? ` y ${pdfs} PDF` : ''}`))
       onClose()
     }
   }
 
   return (
-    <Modal open wide onClose={onClose} title="Datos y copia de seguridad">
+    <Modal open wide dirty={false} onClose={onClose} title="Datos y copia de seguridad">
       <div className="space-y-6">
         <section className="rounded-lg border border-line bg-surface-2 p-3 text-sm">
           <div className="flex items-center gap-2 font-medium">
             {offline || pending ? <CloudOff className="size-4 text-amber-500" /> : <HardDrive className="size-4 text-accent" />}
-            {source === 'local' ? 'Modo demo: todo se guarda en este navegador' : offline ? 'Sin conexión: ves la copia de este dispositivo' : pending ? 'Cambios pendientes de enviar' : 'Sincronizado con Supabase'}
+            {source === 'local' ? 'Modo demo: todo se guarda en este navegador' : offline ? 'Sin contacto con el servidor: ves la copia de este dispositivo' : pending ? 'Cambios pendientes de enviar' : 'Sincronizado con Supabase'}
           </div>
           {source === 'supabase' && (
             <p className="mt-1 text-muted">
               Este dispositivo guarda una copia local para abrir al instante y anotar sin cobertura; se borra al cerrar sesión.
-              {pending > 0 && ` Hay ${pending} ${pending === 1 ? 'cambio' : 'cambios'} en espera: se enviarán solos al recuperar la conexión.`}
+              {pending > 0 && ` Hay ${pending} ${pending === 1 ? 'cambio' : 'cambios'} en espera: se enviarán solos en cuanto el servidor responda.`}
             </p>
           )}
+          {unsaved && <p className="mt-1 text-amber-800 dark:text-amber-300">No queda espacio en este dispositivo: hay cambios que solo están en esta pestaña. No la cierres hasta que se envíen.</p>}
           {source === 'supabase' && (
             <Button size="sm" className="mt-2" onClick={() => void reload()}>
               <RefreshCw className="size-3.5" /> Sincronizar ahora
             </Button>
           )}
         </section>
+
+        <RefusedWrites />
 
         <section>
           <h3 className="mb-2 text-sm font-semibold">Exportar</h3>

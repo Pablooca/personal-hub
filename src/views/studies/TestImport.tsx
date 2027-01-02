@@ -10,7 +10,9 @@ import { useToast } from '../../state/toast'
 
 /** Upload test PDFs (or a whole folder): their questions go into the subject's tests, ready to sit in the web. */
 export function TestImportModal({ subject, onClose }: { subject: StudySubject; onClose: () => void }) {
-  const { data, create, createMany, update, removeMany } = useData()
+  const { data, create, createMany, update, removeMany, savedManyMessage } = useData()
+  /** What a first try already saved, so that «Importar» again only does the rest. */
+  const saved = useRef({ tests: new Map<string, string>(), done: new Set<string>() })
   const toast = useToast()
   const [items, setItems] = useState<ImportItem[] | null>(null)
   const [progress, setProgress] = useState<[number, number] | null>(null)
@@ -34,6 +36,7 @@ export function TestImportModal({ subject, onClose }: { subject: StudySubject; o
       }
     }
     setProgress(null)
+    saved.current = { tests: new Map(), done: new Set() }
     setItems(planImport(parsed, tests, topics, LEVEL_LABELS))
   }
 
@@ -41,21 +44,26 @@ export function TestImportModal({ subject, onClose }: { subject: StudySubject; o
     setSaving(true)
     let position = Math.max(0, ...tests.map((t) => t.position))
     let questions = 0
+    const ids: string[] = []
+    const { tests: made, done } = saved.current
     for (const it of ready) {
+      if (done.has(it.name)) continue
       const list = it.test.questions.filter((q) => usable(q) && q.prompt.trim())
       const choice = list.filter((q) => q.kind === 'choice').length
-      let id = it.existing?.id
-      if (id) await update('study_tests', id, { questions: choice || null })
+      let id = it.existing?.id ?? made.get(it.name)
+      if (id) {
+        if (!(await update('study_tests', id, { questions: choice || null }))) continue
+      }
       else {
         const t = await create('study_tests', {
           subject_id: subject.id, topic_id: it.kind === 'topic' ? it.topicId : null, position: ++position, name: it.name, kind: it.kind, level: it.key.level,
           questions: choice || null, minutes: null, path: '', score: null, best: null, attempts: 0, last_done: null, notes: '',
         })
         id = t?.id
+        if (id) made.set(it.name, id)
       }
       if (!id) continue
       const old = data.study_questions.filter((q) => q.test_id === id).map((q) => q.id)
-      if (old.length) await removeMany('study_questions', old, { silent: true })
       const rows = await createMany(
         'study_questions',
         list.map((q, i) => ({
@@ -63,11 +71,16 @@ export function TestImportModal({ subject, onClose }: { subject: StudySubject; o
           correct: q.correct, explanation: q.explanation.slice(0, 8000), points: q.points !== null && q.points <= 10 ? q.points : null,
         })),
       )
-      questions += rows?.length ?? 0
+      // The old ones only go once the new ones are in.
+      if (!rows || !(await removeMany('study_questions', old, { silent: true }))) continue
+      questions += rows.length
+      done.add(it.name)
+      ids.push(id, ...rows.map((q) => q.id))
     }
     setSaving(false)
+    if (ids.length) toast('success', savedManyMessage(ids, `${done.size} ${done.size === 1 ? 'test importado' : 'tests importados'} · ${questions} preguntas`))
+    if (done.size < ready.length) return toast('error', `No se han importado: ${ready.filter((it) => !done.has(it.name)).map((it) => it.name).join(', ')}`)
     onClose()
-    toast('success', `${ready.length} ${ready.length === 1 ? 'test importado' : 'tests importados'} · ${questions} preguntas`)
   }
 
   const folderProps = { webkitdirectory: '', directory: '' } as Record<string, string>

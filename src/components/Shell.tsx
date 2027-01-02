@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import {
+  AlertTriangle,
   CloudOff,
   Database,
   Footprints,
@@ -20,11 +21,9 @@ import {
   Languages,
   ListChecks,
   LogOut,
-  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
-  Sun,
   Wallet,
 } from 'lucide-react'
 import { Logo } from './Logo'
@@ -32,8 +31,7 @@ import { useData } from '../state/data'
 import { DataModal } from './DataModal'
 import { QuickAdd } from './QuickAdd'
 import { SearchPalette } from './SearchPalette'
-import { Button, Modal, cx } from './ui'
-import type { Theme } from '../state/theme'
+import { Button, Modal, cx, isDialogOpen } from './ui'
 
 export type ViewId = 'overview' | 'daily' | 'languages' | 'calendar' | 'projects' | 'tasks' | 'studies' | 'finance' | 'running' | 'health' | 'pokemon' | 'birmingham' | 'cheatsheets'
 
@@ -76,8 +74,6 @@ interface Props {
   onNavigate: (v: ViewId) => void
   demo: boolean
   userLabel: string
-  theme: Theme
-  toggleTheme: () => void
   onSignOut: () => void
   onResetDemo: () => void
   children: ReactNode
@@ -85,7 +81,7 @@ interface Props {
 
 const COLLAPSE_KEY = 'ph-sidebar-collapsed'
 
-export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, onSignOut, onResetDemo, children }: Props) {
+export function Shell({ view, onNavigate, demo, userLabel, onSignOut, onResetDemo, children }: Props) {
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(COLLAPSE_KEY) === '1'
@@ -93,7 +89,7 @@ export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, o
       return false
     }
   })
-  const { offline, pending } = useData()
+  const { offline, pending, refused } = useData()
   const [showData, setShowData] = useState(false)
   const [more, setMore] = useState(false)
   const [bar, setBar] = useState(readBar)
@@ -102,14 +98,19 @@ export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, o
   const [searching, setSearching] = useState(false)
   const inMore = !bar.includes(view)
   const current = NAV.find((n) => n.id === view) ?? NAV[0]
-  const syncLabel = offline ? 'Sin conexión' : `${pending} sin enviar`
-  const waiting = offline || pending > 0
+  // A refused change needs a decision; a pending one only time.
+  const rejected = refused.length > 0
+  const syncLabel = rejected ? `${refused.length} ${refused.length === 1 ? 'rechazado' : 'rechazados'}` : pending ? `${pending} sin enviar` : 'Sin conexión'
+  const waiting = rejected || offline || pending > 0
+  const syncTone = rejected ? 'bg-rose-500/10 text-rose-800 dark:text-rose-300' : 'bg-amber-500/10 text-amber-800 dark:text-amber-200'
+  const SyncIcon = rejected ? AlertTriangle : CloudOff
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        setSearching(true)
+        // Behind an open dialog it couldn't be seen, and going somewhere else would take its changes away.
+        if (!isDialogOpen()) setSearching(true)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -135,29 +136,53 @@ export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, o
 
   return (
     <div className="flex min-h-full flex-col" style={{ '--module': MODULE_COLORS[view] } as CSSProperties}>
-      {demo && (
-        <div className="sticky top-0 z-40 flex items-center justify-center gap-3 border-b border-amber-500/25 bg-amber-50 px-4 py-1.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-          <FlaskConical className="size-3.5 shrink-0" />
-          <span className="truncate">
-            <span className="font-semibold">Modo demo</span>
-            <span className="hidden sm:inline"> — Los cambios se guardan localmente</span>
-          </span>
-          <button onClick={onResetDemo} className="inline-flex items-center gap-1 underline-offset-2 hover:underline" title="Restablecer datos de la demo">
-            <RotateCcw className="size-3" />
-            <span className="max-sm:sr-only">Restablecer</span>
-          </button>
-          <button onClick={onSignOut} className="inline-flex items-center gap-1 font-semibold underline-offset-2 hover:underline">
-            Salir al login
-          </button>
-        </div>
-      )}
+      {/* ---------------------------------------------- top bars: always in reach, never under the clock */}
+      <div className="print-hide sticky top-0 z-40 bg-surface pt-[var(--safe-top)]">
+        {demo && (
+          <div data-demo-banner className="flex h-[var(--banner)] items-center justify-center gap-3 border-b border-amber-500/25 bg-amber-50 px-4 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+            <FlaskConical className="size-3.5 shrink-0" />
+            <span className="truncate">
+              <span className="font-semibold">Modo demo</span>
+              <span className="hidden sm:inline"> — Los cambios se guardan localmente</span>
+            </span>
+            <button onClick={onResetDemo} className="inline-flex h-full min-w-11 items-center justify-center gap-1 underline-offset-2 hover:underline" title="Restablecer datos de la demo">
+              <RotateCcw className="size-3" />
+              <span className="max-sm:sr-only">Restablecer</span>
+            </button>
+            <button onClick={onSignOut} className="inline-flex h-full items-center gap-1 font-semibold underline-offset-2 hover:underline">
+              Salir al login
+            </button>
+          </div>
+        )}
 
-      <div className="flex flex-1">
+        {/* mobile top bar */}
+        <header className="flex h-14 items-center justify-between gap-2 border-b border-line px-4 md:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <Logo className="size-6" />
+            <span className="truncate text-sm font-semibold">{current.label}</span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {waiting && (
+              <button type="button" onClick={() => setShowData(true)} className={cx('inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-xs', syncTone)}>
+                <SyncIcon className="size-3.5 shrink-0" /> {syncLabel}
+              </button>
+            )}
+            <button type="button" onClick={() => setSearching(true)} aria-label="Buscar" className="grid size-11 place-items-center rounded-lg text-muted">
+              <Search className="size-5" />
+            </button>
+            <button type="button" onClick={() => setAdding(true)} aria-label="Añadir" className="grid size-11 place-items-center rounded-lg bg-accent text-accent-fg">
+              <Plus className="size-5" />
+            </button>
+          </div>
+        </header>
+      </div>
+
+      <div className="flex flex-1 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
         {/* ---------------------------------------------- desktop sidebar */}
         <aside
           className={cx(
             'sticky hidden shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 md:flex',
-            demo ? 'top-[29px] h-[calc(100dvh-29px)]' : 'top-0 h-dvh',
+            'top-[calc(var(--safe-top)+var(--banner))] h-[calc(100dvh-var(--safe-top)-var(--banner))] pb-[var(--safe-bottom)]',
             collapsed ? 'w-[60px]' : 'w-56',
           )}
         >
@@ -177,11 +202,11 @@ export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, o
               onClick={() => setAdding(true)}
               aria-label="Añadir"
               title="Añadir"
-              className={cx('flex h-9 items-center justify-center gap-2 rounded-lg bg-accent text-sm font-semibold text-accent-fg transition hover:brightness-110', collapsed ? 'w-9' : 'flex-1')}
+              className={cx('flex h-9 items-center justify-center gap-2 rounded-lg pointer-coarse:min-h-11 pointer-coarse:min-w-11 bg-accent text-sm font-semibold text-accent-fg transition hover:brightness-110', collapsed ? 'w-9' : 'flex-1')}
             >
               <Plus className="size-4" /> {!collapsed && 'Añadir'}
             </button>
-            <button type="button" onClick={() => setSearching(true)} aria-label="Buscar" title="Buscar (⌘K)" className="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-muted transition hover:bg-surface-2 hover:text-fg">
+            <button type="button" onClick={() => setSearching(true)} aria-label="Buscar" title="Buscar (⌘K)" className="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-muted pointer-coarse:size-11 transition hover:bg-surface-2 hover:text-fg">
               <Search className="size-4" />
             </button>
           </div>
@@ -194,7 +219,7 @@ export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, o
                 aria-label={collapsed ? label : undefined}
                 aria-current={view === id ? 'page' : undefined}
                 className={cx(
-                  'flex h-9 w-full items-center gap-2.5 rounded-lg text-sm transition',
+                  'flex h-9 w-full items-center gap-2.5 rounded-lg text-sm transition pointer-coarse:h-11',
                   collapsed ? 'justify-center' : 'px-3',
                   view === id ? 'bg-surface-2 font-semibold text-fg ring-1 ring-line' : 'text-muted hover:bg-surface-2 hover:text-fg',
                 )}
@@ -212,16 +237,13 @@ export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, o
               </div>
             )}
             {waiting && (
-              <button type="button" onClick={() => setShowData(true)} title={syncLabel} className={cx('flex w-full items-center gap-2 rounded-lg bg-amber-500/10 text-xs text-amber-800 dark:text-amber-200', collapsed ? 'h-8 justify-center' : 'px-3 py-1.5')}>
-                <CloudOff className="size-3.5 shrink-0" /> {!collapsed && syncLabel}
+              <button type="button" onClick={() => setShowData(true)} title={syncLabel} className={cx('flex w-full items-center gap-2 rounded-lg text-xs', syncTone, collapsed ? 'h-8 justify-center' : 'px-3 py-1.5')}>
+                <SyncIcon className="size-3.5 shrink-0" /> {!collapsed && syncLabel}
               </button>
             )}
             <div className={cx('flex gap-1', collapsed ? 'flex-col items-center' : 'items-center')}>
               <Button variant="ghost" size="icon" onClick={() => setShowData(true)} aria-label="Datos: exportar e importar" title="Exportar e importar datos">
                 <Database className="size-4" />
-              </Button>
-              <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="Cambiar tema" title="Cambiar tema">
-                {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
               </Button>
               <Button variant="ghost" size="icon" onClick={onSignOut} aria-label="Cerrar sesión" title={demo ? 'Salir de la demo' : 'Cerrar sesión'}>
                 <LogOut className="size-4" />
@@ -242,28 +264,7 @@ export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, o
 
         {/* ---------------------------------------------- main column */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* mobile top bar */}
-          <header className="flex min-h-12 items-center justify-between border-b border-line bg-surface px-4 pt-[env(safe-area-inset-top)] md:hidden">
-            <div className="flex items-center gap-2">
-              <Logo className="size-6" />
-              <span className="text-sm font-semibold">{current.label}</span>
-            </div>
-            <div className="flex items-center gap-1">
-              {waiting && (
-                <button type="button" onClick={() => setShowData(true)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 text-xs text-amber-800 dark:text-amber-200">
-                  <CloudOff className="size-3.5" /> {syncLabel}
-                </button>
-              )}
-              <button type="button" onClick={() => setSearching(true)} aria-label="Buscar" className="grid size-10 place-items-center rounded-lg text-muted">
-                <Search className="size-5" />
-              </button>
-              <button type="button" onClick={() => setAdding(true)} aria-label="Añadir" className="grid size-9 place-items-center rounded-lg bg-accent text-accent-fg">
-                <Plus className="size-5" />
-              </button>
-            </div>
-          </header>
-
-          <main key={view} className="view-in mx-auto w-full max-w-[1400px] flex-1 px-4 pt-5 pb-28 sm:px-6 md:pb-10 lg:px-8">{children}</main>
+          <main key={view} className="view-in mx-auto w-full max-w-[1400px] flex-1 px-4 pt-5 pb-[calc(var(--bottom-nav)+3.5rem)] sm:px-6 md:pb-[calc(var(--bottom-nav)+2.5rem)] lg:px-8">{children}</main>
         </div>
       </div>
 
@@ -293,7 +294,7 @@ export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, o
         </div>
       </nav>
 
-      <Modal open={more} onClose={() => setMore(false)} title="Más">
+      <Modal open={more} dirty={false} onClose={() => setMore(false)} title="Más">
         <div className="grid grid-cols-3 gap-2">
           {NAV.filter((n) => !bar.includes(n.id)).map(({ id, label, icon: Icon }) => (
             <button
@@ -309,12 +310,11 @@ export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, o
             </button>
           ))}
         </div>
-        <ul className="mt-4 divide-y divide-line border-t border-line pb-[env(safe-area-inset-bottom)]">
+        <ul className="mt-4 divide-y divide-line border-t border-line">
           {(
             [
               [SlidersHorizontal, 'Elegir los accesos de la barra', () => setEditBar(true)],
               [Database, 'Exportar e importar datos', () => setShowData(true)],
-              [theme === 'dark' ? Sun : Moon, theme === 'dark' ? 'Tema claro' : 'Tema oscuro', toggleTheme],
               [LogOut, demo ? 'Salir de la demo' : 'Cerrar sesión', onSignOut],
             ] as const
           ).map(([Icon, label, action]) => (
@@ -348,6 +348,7 @@ function BarEditor({ value, onSave, onClose }: { value: ViewId[]; onSave: (v: Vi
       open
       onClose={onClose}
       title="Accesos de la barra"
+      dirty={list.join() !== value.join()}
       footer={
         <>
           <span className="mr-auto text-sm text-muted">{list.length} de 4</span>

@@ -30,7 +30,16 @@ export function TestRunner({ test, onClose }: { test: StudyTest; onClose: () => 
   const [onlyWrong, setOnlyWrong] = useState(false)
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
-  useEffect(() => () => clearTimeout(saveTimer.current), [])
+  /** The text waiting for that timer: closing saves it at once. */
+  const unsent = useRef<(() => void) | null>(null)
+
+  useEffect(
+    () => () => {
+      clearTimeout(saveTimer.current)
+      unsent.current?.()
+    },
+    [],
+  )
 
   async function start(m: Mode) {
     const row = await create('study_attempts', { test_id: test.id, started_at: new Date().toISOString(), finished_at: null, answers: {}, open_answers: {}, correct: null, total: null, score: null })
@@ -55,7 +64,12 @@ export function TestRunner({ test, onClose }: { test: StudyTest; onClose: () => 
     const next = { ...open, [q.label]: { text: open[q.label]?.text ?? '', points: open[q.label]?.points ?? null, ...patch } }
     setOpen(next)
     clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => void update('study_attempts', attempt.id, { open_answers: next }), 600)
+    const send = () => {
+      unsent.current = null
+      void update('study_attempts', attempt.id, { open_answers: next })
+    }
+    unsent.current = send
+    saveTimer.current = setTimeout(send, 600)
   }
 
   async function finish() {
@@ -63,6 +77,7 @@ export function TestRunner({ test, onClose }: { test: StudyTest; onClose: () => 
     const blank = questions.filter((q) => q.kind === 'choice' && answers[q.label] === undefined).length
     if (blank && !window.confirm(`Te ${blank === 1 ? 'queda 1 pregunta' : `quedan ${blank} preguntas`} sin contestar (cuentan como fallo). ¿Terminar?`)) return
     clearTimeout(saveTimer.current)
+    unsent.current = null
     const r = scoreAnswers(questions, answers)
     const today = toDateKey(new Date())
     await update('study_attempts', attempt.id, { answers, open_answers: open, finished_at: new Date().toISOString(), ...r })
@@ -76,7 +91,7 @@ export function TestRunner({ test, onClose }: { test: StudyTest; onClose: () => 
   if (!attempt) {
     const done = attempts.filter((a) => a.finished_at)
     return (
-      <Modal open onClose={onClose} title={test.name}>
+      <Modal open dirty={false} onClose={onClose} title={test.name}>
         <div className="space-y-4">
           <p className="text-sm">
             {questions.filter((q) => q.kind === 'choice').length} preguntas de opción múltiple
@@ -122,6 +137,7 @@ export function TestRunner({ test, onClose }: { test: StudyTest; onClose: () => 
       <Modal
         open
         full
+        dirty={false}
         onClose={onClose}
         title={test.name}
         footer={
@@ -174,6 +190,7 @@ export function TestRunner({ test, onClose }: { test: StudyTest; onClose: () => 
     <Modal
       open
       full
+      dirty={false}
       onClose={onClose}
       title={
         <span className="flex items-center gap-2">

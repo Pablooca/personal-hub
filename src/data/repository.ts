@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Dataset, TableName, Tables, Tournament } from '../lib/types'
+import type { PendingState } from './hybrid'
 import { TABLES, cascadeRemove, completeDataset, emptyDataset } from './dataset.ts'
 import { buildDemoDataset } from './demoSeed'
 
@@ -46,14 +47,23 @@ export interface Repository {
   remember?(data: Dataset): void
   /** Send writes made while offline. */
   flush?(): Promise<void>
-  /** Fires with the number of writes waiting for a connection (and the reason when the server refuses one). */
-  watchPending?(cb: (n: number, refused?: string) => void): () => void
+  /** Fires with what waits to be sent and what the server refused, now and on every change. */
+  watchPending?(cb: (s: PendingState) => void): () => void
+  /** Send again writes that were set aside (`op_id`s), before anything newer. */
+  retryRefused?(ids: string[]): Promise<void>
+  /** Forget them for good. */
+  discardRefused?(ids: string[]): void
+  /** Whether requests would go out signed in as the user. */
+  hasSession?(): Promise<boolean>
   /** True while a write of this row waits on this device: the server has not confirmed it yet. */
   isQueued?(id: string): boolean
 }
 
 /** Rows per request. */
 const PAGE = 1000
+
+/** PostgREST leaves the HTTP status out of its errors, and a 503 and a broken constraint are not handled alike. */
+const withStatus = <T extends object>(error: T, status: number) => Object.assign(error, { status })
 
 /** PostgREST "relation not found" — the table hasn't been created (schema.sql not re-run). */
 const isMissingTable = (e: { code?: string; message?: string }) =>
@@ -245,6 +255,12 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
   return {
     kind: 'supabase',
 
+    async hasSession() {
+      // Refreshes an expired one first.
+      const { data } = await client.auth.getSession()
+      return data.session !== null
+    },
+
     async loadAll() {
       // PostgREST caps every answer (1 000 rows by default): keep asking until a page comes back short.
       const fetchAll = async (t: TableName) => {
@@ -256,7 +272,7 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
             .order(ORDER[t].column, { ascending: ORDER[t].ascending })
             .order('id', { ascending: true })
             .range(rows.length, rows.length + PAGE - 1)
-          if (res.error) return { data: null, error: res.error }
+          if (res.error) return { data: null, error: withStatus(res.error, res.status) }
           const page = res.data ?? []
           rows.push(...page)
           if (page.length < PAGE) return { data: rows, error: null }
@@ -284,12 +300,12 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
     },
 
     async insert(table, row) {
-      const { data, error } = await client
+      const { data, error, status } = await client
         .from(table)
         .insert({ ...strip(row), user_id: userId })
         .select()
         .single()
-      if (error) throw error
+      if (error) throw withStatus(error, status)
       return normalise(table, data)
     },
 
@@ -298,8 +314,8 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
       // PostgREST handles large payloads fine, but chunking keeps requests small.
       for (let i = 0; i < rows.length; i += 500) {
         const chunk = rows.slice(i, i + 500).map((r) => ({ ...strip(r), user_id: userId }))
-        const { data, error } = await client.from(table).insert(chunk).select()
-        if (error) throw error
+        const { data, error, status } = await client.from(table).insert(chunk).select()
+        if (error) throw withStatus(error, status)
         out.push(...(data ?? []).map((r) => normalise(table, r as Tables[typeof table])))
       }
       return out
@@ -307,34 +323,34 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
 
     async update(table, id, patch) {
       const { id: _id, user_id: _uid, ...rest } = patch as Record<string, unknown>
-      const { data, error } = await client.from(table).update(strip(rest)).eq('id', id).select().single()
-      if (error) throw error
+      const { data, error, status } = await client.from(table).update(strip(rest)).eq('id', id).select().single()
+      if (error) throw withStatus(error, status)
       return normalise(table, data)
     },
 
     async remove(table, id) {
-      const { error } = await client.from(table).delete().eq('id', id)
-      if (error) throw error
+      const { error, status } = await client.from(table).delete().eq('id', id)
+      if (error) throw withStatus(error, status)
     },
 
     async removeMany(table, ids) {
       for (let i = 0; i < ids.length; i += 200) {
-        const { error } = await client.from(table).delete().in('id', ids.slice(i, i + 200))
-        if (error) throw error
+        const { error, status } = await client.from(table).delete().in('id', ids.slice(i, i + 200))
+        if (error) throw withStatus(error, status)
       }
     },
 
     async updateWhere(table, column, value, patch) {
       const { id: _id, user_id: _uid, ...rest } = patch as Record<string, unknown>
-      const { error } = await client.from(table).update(strip(rest)).eq(column as string, value)
-      if (error) throw error
+      const { error, status } = await client.from(table).update(strip(rest)).eq(column as string, value)
+      if (error) throw withStatus(error, status)
     },
 
     async upsertMany(table, rows) {
       for (let i = 0; i < rows.length; i += 500) {
         const chunk = rows.slice(i, i + 500).map((r) => ({ ...strip(r), user_id: userId }))
-        const { error } = await client.from(table).upsert(chunk, { onConflict: 'id' })
-        if (error) throw error
+        const { error, status } = await client.from(table).upsert(chunk, { onConflict: 'id' })
+        if (error) throw withStatus(error, status)
       }
     },
 

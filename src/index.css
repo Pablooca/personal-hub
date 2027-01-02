@@ -1,6 +1,13 @@
 @import 'tailwindcss';
 
-@custom-variant dark (&:where(.dark, .dark *));
+/* The app is always dark (class fixed in index.html); on paper, the light colours. */
+@custom-variant dark {
+  @media not print {
+    &:where(.dark, .dark *) {
+      @slot;
+    }
+  }
+}
 
 /* ---------------------------------------------------------------------------
    Nordic Precision — design tokens
@@ -20,19 +27,45 @@
   color-scheme: light;
 }
 
-.dark {
-  --bg: #0a0d12;
-  --surface: #10151c;
-  --surface-2: #141a23;
-  --line: #1f2731;
-  --line-strong: #2c3642;
-  --fg: #e5ebf1;
-  --muted: #8794a4;
-  --faint: #7d8a9a;
-  --accent: #38bdf8;
-  --accent-fg: #06131c;
-  --ring: rgb(56 189 248 / 0.35);
-  color-scheme: dark;
+@media not print {
+  .dark {
+    --bg: #0a0d12;
+    --surface: #10151c;
+    --surface-2: #141a23;
+    --line: #1f2731;
+    --line-strong: #2c3642;
+    --fg: #e5ebf1;
+    --muted: #8794a4;
+    --faint: #7d8a9a;
+    --accent: #38bdf8;
+    --accent-fg: #06131c;
+    --ring: rgb(56 189 248 / 0.35);
+    color-scheme: dark;
+  }
+}
+
+/* What the fixed bars take. iPhone: viewport-fit=cover draws under the clock and the home bar. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* Demo notice, only when it is there. */
+  --banner: 0px;
+  --top-bar: 3.5rem;
+  --bottom-nav: calc(3.5rem + var(--safe-bottom));
+}
+:root:has([data-demo-banner]) {
+  --banner: 29px;
+}
+@media (pointer: coarse) {
+  :root:has([data-demo-banner]) {
+    --banner: 44px;
+  }
+}
+@media (min-width: 48rem) {
+  :root {
+    --top-bar: 0px;
+    --bottom-nav: var(--safe-bottom);
+  }
 }
 
 @theme inline {
@@ -55,6 +88,10 @@
   body,
   #root {
     height: 100%;
+  }
+  html {
+    /* Jumping to something never leaves it behind the sticky header. */
+    scroll-padding-top: calc(var(--safe-top) + var(--banner) + var(--top-bar) + 0.5rem);
   }
   body {
     background: var(--bg);
@@ -101,7 +138,7 @@
 }
 
 .pb-safe {
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--safe-bottom);
 }
 
 .scrollbar-thin {
@@ -120,8 +157,16 @@ input[type='range'] {
   accent-color: var(--accent);
 }
 
+/* Rows with a checkbox are at least as tall as its touch area, so that it never covers the one next to it. */
+@media (pointer: coarse) {
+  li:has([role='checkbox']):not(:has(li)),
+  label:has(> [role='checkbox']) {
+    min-height: 2.75rem;
+  }
+}
+
 /* iOS Safari zooms into inputs under 16px — keep them at 16px on phones. */
-@media (max-width: 640px) {
+@media (max-width: 640px), (pointer: coarse) {
   .field {
     font-size: 16px;
   }
@@ -153,7 +198,8 @@ input[type='range'] {
     transform: translateY(12px);
   }
 }
-[role='dialog'] {
+[role='dialog'],
+[role='alertdialog'] {
   animation: sheet-in 160ms ease-out;
 }
 
@@ -200,6 +246,13 @@ input[type='range'] {
   nav,
   .print-hide {
     display: none !important;
+  }
+  /* The change to light colours is instant: paper would catch it halfway. */
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
   }
   body {
     background: #fff !important;

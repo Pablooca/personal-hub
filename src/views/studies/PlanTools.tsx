@@ -31,22 +31,33 @@ const store = {
 
 export { dayInfo, lastDay }
 
+/** Ids of the tasks that were moved. */
 async function applyMoves(moves: Move[], items: StudyPlanItem[], update: ReturnType<typeof useData>['update']) {
   const byId = new Map(items.map((i) => [i.id, i]))
+  const moved: string[] = []
   for (const m of moves) {
     const i = byId.get(m.id)
     if (!i) continue
     const note = `Reajustada desde el ${fmtDay(m.from)}.`
-    await update('study_plan_items', m.id, { date: m.to, notes: i.notes.includes('Reajustada desde') ? i.notes.replace(/Reajustada desde el [^.]+\./, note) : [i.notes, note].filter(Boolean).join('\n') })
+    const ok = await update('study_plan_items', m.id, { date: m.to, notes: i.notes.includes('Reajustada desde') ? i.notes.replace(/Reajustada desde el [^.]+\./, note) : [i.notes, note].filter(Boolean).join('\n') })
+    if (ok) moved.push(m.id)
   }
+  return moved
 }
+
+/** What a change to the plan did; `ids` are the tasks added and taken out. */
+interface Planned {
+  count: number
+  ids: string[]
+}
+const HALF = 'Los temas se han guardado solo en parte: pulsa Guardar otra vez para terminar.'
 
 const AUTO_KEY = 'ph-plan-auto-replan'
 const AUTO_DAY_KEY = 'ph-plan-auto-replan-day'
 
 /** Detects unfinished tasks of past days and moves them (on request, or by itself once a day). */
 export function ReplanBar({ plan, items }: { plan: StudyPlan; items: StudyPlanItem[] }) {
-  const { data, update } = useData()
+  const { data, update, savedManyMessage } = useData()
   const toast = useToast()
   const today = toDateKey(new Date())
   const late = useMemo(() => overdue(items, today), [items, today])
@@ -58,10 +69,10 @@ export function ReplanBar({ plan, items }: { plan: StudyPlan; items: StudyPlanIt
   const compute = () => replan(items, today, lastDay(plan), dayInfo(data))
   async function apply(moves: Move[]) {
     setBusy(true)
-    await applyMoves(moves, items, update)
+    const moved = await applyMoves(moves, items, update)
     setBusy(false)
     setPreview(null)
-    toast('success', `Planning reajustado: ${moves.length} ${moves.length === 1 ? 'tarea movida' : 'tareas movidas'}`)
+    if (moved.length) toast('success', savedManyMessage(moved, `Planning reajustado: ${moved.length} ${moved.length === 1 ? 'tarea movida' : 'tareas movidas'}`))
   }
 
   useEffect(() => {
@@ -150,7 +161,7 @@ interface ProgressFile {
 }
 
 export function ProgressButtons({ plan, subjects }: { plan: StudyPlan; subjects: StudySubject[] }) {
-  const { data, update } = useData()
+  const { data, update, savedManyMessage } = useData()
   const toast = useToast()
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -181,10 +192,13 @@ export function ProgressButtons({ plan, subjects }: { plan: StudyPlan; subjects:
       const items = changed(data.study_plan_items, file.items)
       const topics = changed(data.study_topics, file.topics)
       const tests = changed(data.study_tests, file.tests)
-      for (const r of items) await update('study_plan_items', r.id!, r)
-      for (const r of topics) await update('study_topics', r.id!, r)
-      for (const r of tests) await update('study_tests', r.id!, r)
-      toast('success', `Progreso importado: ${items.length + topics.length + tests.length} cambios`)
+      const done: string[] = []
+      for (const r of items) if (await update('study_plan_items', r.id!, r)) done.push(r.id!)
+      for (const r of topics) if (await update('study_topics', r.id!, r)) done.push(r.id!)
+      for (const r of tests) if (await update('study_tests', r.id!, r)) done.push(r.id!)
+      const total = items.length + topics.length + tests.length
+      if (done.length === total) toast('success', savedManyMessage(done, `Progreso importado: ${total} cambios`))
+      else toast('error', `Progreso importado a medias: ${done.length} de ${total} cambios`)
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'No se ha podido leer el archivo')
     } finally {
@@ -279,25 +293,35 @@ export function useModulePlanner(plan: StudyPlan) {
     return load
   }
 
-  /** Spreads again every subject on paper, all at once so that they share the days. */
-  async function rescheduleAll(subjects: StudySubject[]): Promise<number> {
+  /** New tasks in, old ones out, in that order: if something fails, the plan never ends up empty. */
+  async function replace(dropIds: string[], rows: ReturnType<typeof build>): Promise<Planned | null> {
+    const created = await createMany('study_plan_items', rows)
+    if (!created) return null
+    const ids = created.map((r) => r.id)
+    if (!(await removeMany('study_plan_items', dropIds, { silent: true }))) {
+      await removeMany('study_plan_items', ids, { silent: true })
+      return null
+    }
+    return { count: rows.length, ids: [...ids, ...dropIds] }
+  }
+
+  /** Spreads again every subject on paper, all at once so that they share the days. Null if it couldn't be saved (already told). */
+  async function rescheduleAll(subjects: StudySubject[]): Promise<Planned | null> {
     const marked = subjects.filter((s) => s.on_paper)
     const dropIds = new Set(marked.flatMap((s) => generated(s.id).map((i) => i.id)))
     const load = loadWithout(dropIds)
     // Shared by every subject: the daily limit of first passes is for the whole day.
     const taken = takenWithout(dropIds)
     const rows = marked.flatMap((s) => build(s, topicsOf(s.id), load, taken))
-    if (dropIds.size) await removeMany('study_plan_items', [...dropIds], { silent: true })
-    if (rows.length) await createMany('study_plan_items', rows)
-    return rows.length
+    return replace([...dropIds], rows)
   }
 
-  async function schedule(subject: StudySubject, topics: ModuleTopic[] = topicsOf(subject.id)): Promise<number> {
+  async function schedule(subject: StudySubject, topics: ModuleTopic[] = topicsOf(subject.id)): Promise<Planned | null> {
     const drop = generated(subject.id)
     const dropIds = new Set(drop.map((i) => i.id))
     const rows = build(subject, topics, loadWithout(dropIds), takenWithout(dropIds))
-    if (drop.length) await removeMany('study_plan_items', [...dropIds], { silent: true })
-    if (rows.length) await createMany('study_plan_items', rows)
+    const planned = await replace([...dropIds], rows)
+    if (!planned) return null
     // Intensive days of the last phase now name their topics.
     const intensive = items.filter((i) => i.subject_id === subject.id && i.origin === 'intensive').sort((a, b) => a.date.localeCompare(b.date))
     const groups = splitByPages(topics, intensive.length)
@@ -306,14 +330,14 @@ export function useModulePlanner(plan: StudyPlan) {
       const last = groups[g].at(-1)!.code
       await update('study_plan_items', intensive[g].id, { title: `${subject.code || subject.name} · memorización: ${first === last ? first : `${first} – ${last}`}` })
     }
-    return rows.length
+    return planned
   }
 
   /** Takes out the pending tasks made from its syllabus; what is done stays. */
-  async function unschedule(subject: StudySubject): Promise<number> {
+  async function unschedule(subject: StudySubject): Promise<Planned | null> {
     const drop = generated(subject.id).filter((i) => i.origin !== 'placeholder')
-    if (drop.length) await removeMany('study_plan_items', drop.map((i) => i.id), { silent: true })
-    return drop.length
+    const ids = drop.map((i) => i.id)
+    return (await removeMany('study_plan_items', ids, { silent: true })) ? { count: ids.length, ids } : null
   }
 
   /** Subjects not on paper that still have tasks from their syllabus in the plan. */
@@ -328,11 +352,13 @@ export function useModulePlanner(plan: StudyPlan) {
 
 /** Which subjects are in the plan: the ones whose notes I have on paper. I mark them; nothing is assumed. */
 export function PaperCard({ plan, subjects }: { plan: StudyPlan; subjects: StudySubject[] }) {
-  const { data, update } = useData()
+  const { data, update, savedMessage, savedManyMessage } = useData()
   const toast = useToast()
   const { schedule, rescheduleAll, unschedule, strays, topicsOf } = useModulePlanner(plan)
   const [busy, setBusy] = useState<string | null>(null)
   const stray = strays(subjects)
+  /** What failed has already been told. */
+  const tell = (r: Planned | null, text: (n: number) => string) => r && toast('success', savedManyMessage(r.ids, text(r.count)))
 
   async function mark(s: StudySubject, on: boolean) {
     if (!on && !window.confirm(`¿Quitar «${s.name}» del planning? Se borran sus tareas pendientes de hoy en adelante; lo hecho se queda.`)) return
@@ -342,9 +368,9 @@ export function PaperCard({ plan, subjects }: { plan: StudyPlan; subjects: Study
       const label = s.code || s.name
       if (on) {
         const topics = topicsOf(s.id)
-        if (!topics.length) toast('success', `${label}: en papel. Sube su resumen (📚) para repartir sus temas.`)
-        else toast('success', `${label}: ${await schedule({ ...s, on_paper: true }, topics)} tareas en el planning`)
-      } else toast('success', `${label}: ${await unschedule(s)} tareas quitadas del planning`)
+        if (!topics.length) toast('success', savedMessage(s.id, `${label}: en papel. Sube su resumen (📚) para repartir sus temas.`))
+        else tell(await schedule({ ...s, on_paper: true }, topics), (n) => `${label}: ${n} tareas en el planning`)
+      } else tell(await unschedule(s), (n) => `${label}: ${n} tareas quitadas del planning`)
     } finally {
       setBusy(null)
     }
@@ -354,7 +380,7 @@ export function PaperCard({ plan, subjects }: { plan: StudyPlan; subjects: Study
     if (!window.confirm('¿Repartir de nuevo los temas de las asignaturas en papel? Se rehacen sus tareas pendientes de hoy en adelante, con 1 primera vuelta al día como mucho (ninguna en día de clase) y 2 repasos. Lo hecho no se toca ni se repite.')) return
     setBusy('all')
     try {
-      toast('success', `Planning repartido de nuevo: ${await rescheduleAll(subjects)} tareas`)
+      tell(await rescheduleAll(subjects), (n) => `Planning repartido de nuevo: ${n} tareas`)
     } finally {
       setBusy(null)
     }
@@ -363,7 +389,7 @@ export function PaperCard({ plan, subjects }: { plan: StudyPlan; subjects: Study
   async function drop(s: StudySubject) {
     setBusy(s.id)
     try {
-      toast('success', `${s.code || s.name}: ${await unschedule(s)} tareas quitadas del planning`)
+      tell(await unschedule(s), (n) => `${s.code || s.name}: ${n} tareas quitadas del planning`)
     } finally {
       setBusy(null)
     }
@@ -425,7 +451,8 @@ export function PaperCard({ plan, subjects }: { plan: StudyPlan; subjects: Study
 type EditTopic = SyllabusTopic & { key: number }
 
 export function SyllabusModal({ plan, program, onClose }: { plan: StudyPlan; program: StudyProgram; onClose: () => void }) {
-  const { data, createMany, update, removeMany, uploadStudyFile } = useData()
+  const { data, createMany, update, removeMany, uploadStudyFile, savedManyMessage } = useData()
+  const uploaded = useRef<File | null>(null)
   const { schedule } = useModulePlanner(plan)
   const toast = useToast()
   const subjects = data.study_subjects.filter((s) => s.program_id === program.id)
@@ -471,33 +498,37 @@ export function SyllabusModal({ plan, program, onClose }: { plan: StudyPlan; pro
     setSaving(true)
     try {
       // The PDF goes to Apuntes; if it can't be stored (offline, demo) the topics and the plan are still saved.
-      if (file) await uploadStudyFile(subject.id, file, 'Temario').catch(() => false)
+      if (file && uploaded.current !== file && (await uploadStudyFile(subject.id, file, 'Temario').catch(() => null))) uploaded.current = file
       // Topics: rename/update in order, add the missing ones, drop extra untouched ones.
       const existing = data.study_topics.filter((t) => t.subject_id === subject.id).sort((a, b) => a.position - b.position)
       const names = topics.map((t) => `${t.code} · ${t.name}`.trim())
-      for (let i = 0; i < Math.min(existing.length, topics.length); i++) await update('study_topics', existing[i].id, { name: names[i], pages: topics[i].pages, position: i + 1 })
-      const created =
+      for (let i = 0; i < Math.min(existing.length, topics.length); i++)
+        if (!(await update('study_topics', existing[i].id, { name: names[i], pages: topics[i].pages, position: i + 1 }))) throw new Error(HALF)
+      const added =
         topics.length > existing.length
-          ? ((await createMany(
+          ? await createMany(
               'study_topics',
               topics.slice(existing.length).map((t, j) => ({
                 subject_id: subject.id, position: existing.length + j + 1, name: names[existing.length + j], pages: t.pages,
                 highlighted: false, studied: false, reviews: 0, last_studied: null, final_pass: false, confidence: null, notes: '',
               })),
-            )) ?? [])
+            )
           : []
+      if (!added) throw new Error(HALF)
       const extra = existing.slice(topics.length).filter((t) => !t.highlighted && !t.studied && t.reviews === 0)
       if (extra.length) await removeMany('study_topics', extra.map((t) => t.id), { silent: true })
-      const finalTopics = [...existing.slice(0, topics.length).map((t, i) => ({ ...t, name: names[i], pages: topics[i].pages })), ...created]
+      const finalTopics = [...existing.slice(0, topics.length).map((t, i) => ({ ...t, name: names[i], pages: topics[i].pages })), ...added]
 
+      const topicIds = finalTopics.map((t) => t.id)
       const onPaper = subject.on_paper || (paper && (await update('study_subjects', subject.id, { on_paper: true })))
       if (onPaper) {
-        const n = await schedule(
+        const planned = await schedule(
           { ...subject, on_paper: true },
           finalTopics.map((t, i) => ({ id: t.id, label: `${topics[i].code} ${topics[i].name}`.slice(0, 80), code: topics[i].code, pages: t.pages })),
         )
-        toast('success', `${subject.code || subject.name}: ${finalTopics.length} temas y ${n} tareas nuevas en el planning`)
-      } else toast('success', `${subject.code || subject.name}: ${finalTopics.length} temas guardados. Entrará en el planning cuando marques que tienes los apuntes en papel.`)
+        if (!planned) throw new Error('Los temas están guardados, pero el planning no: pulsa Guardar otra vez.')
+        toast('success', savedManyMessage([...topicIds, ...planned.ids], `${subject.code || subject.name}: ${finalTopics.length} temas y ${planned.count} tareas nuevas en el planning`))
+      } else toast('success', savedManyMessage(topicIds, `${subject.code || subject.name}: ${finalTopics.length} temas guardados. Entrará en el planning cuando marques que tienes los apuntes en papel.`))
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se ha podido guardar')

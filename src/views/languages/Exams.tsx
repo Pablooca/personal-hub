@@ -12,7 +12,7 @@ import { LevelTag, useLanguageState } from './parts'
 type LevelMode = 'exact' | 'cumulative'
 
 export function Exams({ course }: { course: Course }) {
-  const { data, create } = useData()
+  const { data, create, savedMessage } = useData()
   const toast = useToast()
   const { exams, extra } = useLanguageState(course)
   const [chapters, setChapters] = useState<string[]>([])
@@ -52,7 +52,7 @@ export function Exams({ course }: { course: Course }) {
     if (!exam) return
     const r = gradeExam(exam.questions, answers)
     setResult(r)
-    await create('language_exams', {
+    const saved = await create('language_exams', {
       language: course.language,
       title: exam.title,
       config: exam.config,
@@ -63,7 +63,9 @@ export function Exams({ course }: { course: Course }) {
       failures: r.failures,
       taken_on: toDateKey(new Date()),
     })
-    toast('success', `Examen corregido: ${r.score.toLocaleString('es-ES')} / 10`)
+    const mark = `Examen corregido: ${r.score.toLocaleString('es-ES')} / 10`
+    if (saved) toast('success', savedMessage(saved.id, mark))
+    else toast('error', `${mark}, pero la nota no se ha guardado`)
   }
 
   const points = exams.map((e, i) => ({ x: i, y: e.score, label: fmtDay(e.taken_on), detail: e.title }))

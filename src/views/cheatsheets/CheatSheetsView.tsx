@@ -129,7 +129,7 @@ export function CheatSheetsView() {
               role="tab"
               aria-selected={s.id === sheet.id}
               onClick={() => pick(s.id)}
-              className={cx('h-8 rounded-lg px-3 text-xs font-medium transition', s.id === sheet.id ? 'bg-fg text-bg' : 'text-muted hover:bg-surface-2 hover:text-fg')}
+              className={cx('h-8 rounded-lg pointer-coarse:h-11 pointer-coarse:min-w-11 px-3 text-xs font-medium transition', s.id === sheet.id ? 'bg-fg text-bg' : 'text-muted hover:bg-surface-2 hover:text-fg')}
             >
               {s.name}
             </button>

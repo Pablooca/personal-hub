@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ClipboardCopy, FileText, PenLine, Trash2, Upload } from 'lucide-react'
 import { LineChart } from '../../components/LineChart'
 import { Button, Card, Empty, Field, Modal, Stat, cx } from '../../components/ui'
@@ -11,6 +11,7 @@ import { uid } from '../../lib/format'
 import type { LanguageWriting } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
+import { useUnsavedChanges } from '../../state/unsaved'
 import { DeckView, LevelTag, copyText, useLanguageState } from './parts'
 
 const MAX_PDF = 25 * 1024 * 1024
@@ -161,9 +162,46 @@ function correctionRequest(course: Course, d: Draft, text: string) {
   ].join('\n')
 }
 
-function WritingForm({ course, draft, onClose }: { course: Course; draft: Draft; onClose: () => void }) {
-  const { create, uploadPdf } = useData()
+/**
+ * The PDF of a writing: on this device and in private storage, both under the writing's own id.
+ * Trying again after a failed save reuses what is already there instead of leaving a second copy.
+ */
+function usePdf(id: string, before: string) {
+  const { uploadPdf, removePdfs } = useData()
   const toast = useToast()
+  const stored = useRef<{ file: File | null; path: string }>({ file: null, path: before })
+
+  /** Returns its path in storage ('' when it is only on this device). */
+  async function put(file: File): Promise<string> {
+    const s = stored.current
+    if (s.file !== file) {
+      try {
+        await putFile({ id, name: file.name, type: 'application/pdf', blob: file, saved_at: new Date().toISOString() })
+      } catch (e) {
+        toast('error', e instanceof Error ? e.message : 'No se ha podido guardar el PDF en este navegador')
+      }
+      if (s.path) await removePdfs([s.path])
+      stored.current = { file, path: '' }
+    }
+    if (!stored.current.path) stored.current.path = await uploadPdf('languages', id, file)
+    return stored.current.path
+  }
+  /** Nobody will point to it: take away what `put` left. */
+  async function discard() {
+    const s = stored.current
+    if (!s.file) return
+    stored.current = { file: null, path: '' }
+    await deleteFile(id).catch(() => {})
+    if (s.path) await removePdfs([s.path])
+  }
+  return { put, discard }
+}
+
+function WritingForm({ course, draft, onClose }: { course: Course; draft: Draft; onClose: () => void }) {
+  const { create, savedMessage } = useData()
+  const toast = useToast()
+  const [id] = useState(uid)
+  const pdf = usePdf(id, '')
   const [text, setText] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [grade, setGrade] = useState('')
@@ -177,20 +215,11 @@ function WritingForm({ course, draft, onClose }: { course: Course; draft: Draft;
   const ok = (text.trim() || file) && gradeOk
 
   async function save() {
-    if (!ok) return
+    if (!ok || busy) return
     setBusy(true)
-    const id = uid()
-    let storage_path = ''
-    if (file) {
-      try {
-        await putFile({ id, name: file.name, type: 'application/pdf', blob: file, saved_at: new Date().toISOString() })
-      } catch (e) {
-        toast('error', e instanceof Error ? e.message : 'No se ha podido guardar el PDF en este navegador')
-      }
-      storage_path = await uploadPdf('languages', id, file)
-    }
+    const storage_path = file ? await pdf.put(file) : ''
     const unit = sectionKey(course.language, draft.chapter.code, draft.prompt.level)
-    await create('language_writings', {
+    const saved = await create('language_writings', {
       id,
       language: course.language,
       unit,
@@ -206,9 +235,17 @@ function WritingForm({ course, draft, onClose }: { course: Course; draft: Draft;
       written_on: date,
     })
     setBusy(false)
-    toast('success', 'Redacción guardada')
+    // Not saved (already told): the form stays as it is, to try again.
+    if (!saved) return
+    toast('success', savedMessage(id, 'Redacción guardada'))
     onClose()
   }
+  const leave = useUnsavedChanges(Boolean(text.trim() || file || grade.trim() || comments.trim()))
+  const close = () =>
+    leave(() => {
+      onClose()
+      void pdf.discard()
+    })
 
   return (
     <Card
@@ -218,7 +255,7 @@ function WritingForm({ course, draft, onClose }: { course: Course; draft: Draft;
         </span>
       }
       action={
-        <Button size="sm" variant="ghost" onClick={onClose}>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={close}>
           Cerrar
         </Button>
       }
@@ -274,11 +311,11 @@ function WritingForm({ course, draft, onClose }: { course: Course; draft: Draft;
           <textarea className="field min-h-16" value={comments} onChange={(e) => setComments(e.target.value)} maxLength={10000} />
         </Field>
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={close}>
             Cancelar
           </Button>
           <Button variant="primary" disabled={!ok || busy} onClick={() => void save()}>
-            Guardar redacción
+            {busy ? 'Guardando…' : 'Guardar redacción'}
           </Button>
         </div>
       </div>
@@ -327,8 +364,10 @@ function WritingRow({ w, onEdit }: { w: LanguageWriting; onEdit: () => void }) {
 }
 
 function EditWriting({ w, onClose }: { w: LanguageWriting; onClose: () => void }) {
-  const { update, remove, uploadPdf, removePdfs } = useData()
+  const { update, remove, removePdfs, savedMessage } = useData()
   const toast = useToast()
+  const pdf = usePdf(w.id, w.storage_path)
+  const [busy, setBusy] = useState(false)
   const [grade, setGrade] = useState(w.grade === null ? '' : String(w.grade))
   const [comments, setComments] = useState(w.comments)
   const [text, setText] = useState(w.text)
@@ -337,45 +376,49 @@ function EditWriting({ w, onClose }: { w: LanguageWriting; onClose: () => void }
   const ok = g === null || (Number.isFinite(g) && g >= 1 && g <= 10)
 
   async function save() {
-    if (!ok) return
+    if (!ok || busy) return
+    setBusy(true)
     const patch: Partial<LanguageWriting> = { grade: g, comments: comments.trim(), text, words: countWords(text) }
-    if (file) {
-      try {
-        await putFile({ id: w.id, name: file.name, type: 'application/pdf', blob: file, saved_at: new Date().toISOString() })
-      } catch {
-        toast('error', 'No se ha podido guardar el PDF en este navegador')
-      }
-      if (w.storage_path) await removePdfs([w.storage_path])
-      Object.assign(patch, { blob_id: w.id, file_name: file.name, file_size: file.size, storage_path: await uploadPdf('languages', w.id, file) })
-    }
-    await update('language_writings', w.id, patch)
+    if (file) Object.assign(patch, { blob_id: w.id, file_name: file.name, file_size: file.size, storage_path: await pdf.put(file) })
+    const saved = await update('language_writings', w.id, patch)
+    setBusy(false)
+    if (!saved) return
+    toast('success', savedMessage(w.id, 'Redacción guardada'))
     onClose()
+  }
+  function close() {
+    onClose()
+    // A first PDF that never got saved; one that replaced another stays, the writing points to it.
+    if (!w.blob_id && !w.storage_path) void pdf.discard()
   }
   async function destroy() {
     onClose()
+    // Without its PDF there is nothing to undo; and if the writing can't be deleted it keeps it.
+    const hasPdf = Boolean(w.blob_id || w.storage_path)
+    if (!(await remove('language_writings', w.id, { silent: hasPdf })) || !hasPdf) return
+    toast('success', savedMessage(w.id, 'Redacción eliminada'))
     try {
       if (w.blob_id) await deleteFile(w.blob_id)
     } catch {
       /* not on this device */
     }
     if (w.storage_path) await removePdfs([w.storage_path])
-    await remove('language_writings', w.id)
   }
 
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={close}
       title={w.title}
       footer={
         <>
           <Button variant="danger" className="mr-auto" onClick={() => void destroy()}>
             <Trash2 className="size-4" /> Eliminar
           </Button>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={close}>
             Cancelar
           </Button>
-          <Button variant="primary" disabled={!ok} onClick={() => void save()}>
+          <Button variant="primary" disabled={!ok || busy} onClick={() => void save()}>
             Guardar
           </Button>
         </>
