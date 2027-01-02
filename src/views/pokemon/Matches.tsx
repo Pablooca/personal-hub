@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Link2, Plus, Swords } from 'lucide-react'
+import { Link2, Plus, Swords, Zap } from 'lucide-react'
 import { LineChart } from '../../components/LineChart'
+import { QuickMatch } from '../../components/QuickMatch'
 import { Badge, Button, Card, Empty, Segmented, Stat, cx } from '../../components/ui'
 import { fromDateKey } from '../../lib/dates'
 import { fmtDate } from '../../lib/format'
@@ -24,6 +25,7 @@ export function Matches({ game }: { game: PokemonGame }) {
   const [openId, setOpenId] = useDialogId('match')
   /** Number that changes to start a blank form again. */
   const [adding, setAdding] = useState<number | null>(null)
+  const [quick, setQuick] = useState(false)
   const [format, setFormat] = useState<MatchFormat | 'all'>('all')
   const [limit, setLimit] = useState(40)
 
@@ -43,9 +45,16 @@ export function Matches({ game }: { game: PokemonGame }) {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">{game === 'tcg' ? 'Partidas sueltas y sets fuera de torneos.' : 'Partidas y sets fuera de torneos. Pega los enlaces de Showdown y se rellenan solos.'}</p>
-        <Button variant="primary" onClick={() => setAdding(1)}>
-          {game === 'vgc' ? <Link2 className="size-4" /> : <Plus className="size-4" />} Nueva partida
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {game === 'tcg' && (
+            <Button variant="primary" onClick={() => setQuick(true)}>
+              <Zap className="size-4" /> Registro rápido
+            </Button>
+          )}
+          <Button variant={game === 'vgc' ? 'primary' : 'secondary'} onClick={() => setAdding(1)}>
+            {game === 'vgc' ? <Link2 className="size-4" /> : <Plus className="size-4" />} Nueva partida
+          </Button>
+        </div>
       </div>
 
       {!all.length ? (
@@ -91,6 +100,7 @@ export function Matches({ game }: { game: PokemonGame }) {
         </>
       )}
 
+      {quick && <QuickMatch onClose={() => setQuick(false)} />}
       {adding !== null && <MatchModal key={adding} game={game} match={null} onClose={() => setAdding(null)} onSaved={(another) => setAdding(another ? adding + 1 : null)} />}
       {open && <MatchModal key={open.id} game={game} match={open} onClose={() => setOpenId(null)} onSaved={() => setOpenId(null)} />}
     </>

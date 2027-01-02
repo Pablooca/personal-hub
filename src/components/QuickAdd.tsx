@@ -1,5 +1,6 @@
-import { Suspense, lazy, useState, type FormEvent } from 'react'
-import { CalendarPlus, CheckSquare, Footprints, Plus, Receipt } from 'lucide-react'
+import { Suspense, lazy, useEffect, useState, type ComponentType, type FormEvent } from 'react'
+import { CalendarPlus, CheckSquare, Footprints, History, Loader2, NotebookPen, Plus, Receipt, Swords } from 'lucide-react'
+import { ADD_KINDS, readLastAdd, saveLastAdd, type AddKind } from '../lib/capture'
 import { toDateKey } from '../lib/dates'
 import { newTask, TASK_CATEGORY_LABELS } from '../lib/tasks'
 import type { TaskCategory } from '../lib/types'
@@ -7,59 +8,96 @@ import { useData } from '../state/data'
 import { useToast } from '../state/toast'
 import type { ManageTab } from '../views/finance/Manage'
 import { EventModal } from './EventModal'
+import { NoteForm } from './NoteForm'
 import { Button, Field, Modal, cx } from './ui'
 
-const QuickEntry = lazy(() => import('../views/finance/TxForms').then((m) => ({ default: m.QuickEntry })))
+/** A form that is downloaded when needed. If it can't be, it says so instead of taking the whole app down. */
+const form = <P extends { onClose: () => void }>(load: () => Promise<ComponentType<P>>) => lazy(() => load().then((C) => ({ default: C }), () => ({ default: LoadFailed as ComponentType<P> })))
+const ExpenseModal = form(() => import('../views/finance/TxForms').then(({ QuickEntry }) => ({ onClose, onManage }: { onClose: () => void; onManage: (t: ManageTab) => void }) => (
+  <Modal open onClose={onClose} title="Nuevo movimiento">
+    <QuickEntry bare defaultDate={toDateKey(new Date())} onManage={onManage} onDone={onClose} />
+  </Modal>
+)))
 const ManageModal = lazy(() => import('../views/finance/Manage').then((m) => ({ default: m.ManageModal })))
-const RunModal = lazy(() => import('../views/running/Runs').then((m) => ({ default: m.RunModal })))
+const RunModal = form(() => import('../views/running/Runs').then((m) => m.RunModal))
+const QuickMatch = form(() => import('./QuickMatch').then((m) => m.QuickMatch))
 
-export type AddKind = 'task' | 'expense' | 'event' | 'run'
-const KINDS: { id: AddKind; label: string; icon: typeof Plus; cls: string }[] = [
-  { id: 'task', label: 'Tarea', icon: CheckSquare, cls: 'text-sky-600 dark:text-sky-400' },
-  { id: 'expense', label: 'Movimiento', icon: Receipt, cls: 'text-rose-600 dark:text-rose-400' },
-  { id: 'event', label: 'Evento', icon: CalendarPlus, cls: 'text-violet-600 dark:text-violet-400' },
-  { id: 'run', label: 'Entreno', icon: Footprints, cls: 'text-emerald-600 dark:text-emerald-400' },
-]
+const LOOK: Record<AddKind, { label: string; icon: typeof Plus; cls: string }> = {
+  task: { label: 'Tarea', icon: CheckSquare, cls: 'text-sky-600 dark:text-sky-400' },
+  expense: { label: 'Movimiento', icon: Receipt, cls: 'text-rose-600 dark:text-rose-400' },
+  event: { label: 'Evento', icon: CalendarPlus, cls: 'text-violet-600 dark:text-violet-400' },
+  run: { label: 'Entreno', icon: Footprints, cls: 'text-emerald-600 dark:text-emerald-400' },
+  match: { label: 'Partida', icon: Swords, cls: 'text-amber-600 dark:text-amber-400' },
+  note: { label: 'Nota', icon: NotebookPen, cls: 'text-teal-600 dark:text-teal-400' },
+}
 
-/** Add anything from any screen. */
-export function QuickAdd({ onClose }: { onClose: () => void }) {
+/** Add anything from any screen. With `initial`, straight to its form. */
+export function QuickAdd({ initial, onClose }: { initial?: AddKind; onClose: () => void }) {
   const { data } = useData()
-  const [kind, setKind] = useState<AddKind | null>(null)
+  const [kind, setKind] = useState<AddKind | null>(initial ?? null)
   const [manage, setManage] = useState<ManageTab | null>(null)
+  const [last] = useState(readLastAdd)
   const today = toDateKey(new Date())
   const goal = data.race_goals.filter((g) => g.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] ?? data.race_goals[0] ?? null
+  useEffect(() => {
+    if (kind) saveLastAdd(kind)
+  }, [kind])
 
   if (kind === 'event') return <EventModal draft={{ dateKey: today }} onClose={onClose} />
-  if (kind === 'run')
+  if (kind === 'task' || kind === 'note')
     return (
-      <Suspense fallback={null}>
-        <RunModal run={null} goal={goal} onClose={onClose} />
-      </Suspense>
-    )
-  if (kind === 'expense')
-    return (
-      <Suspense fallback={null}>
-        <Modal open onClose={onClose} title="Nuevo movimiento">
-          <QuickEntry bare defaultDate={today} onManage={setManage} onDone={onClose} />
-        </Modal>
-        {manage && <ManageModal tab={manage} onTab={setManage} onClose={() => setManage(null)} />}
-      </Suspense>
-    )
-  if (kind === 'task')
-    return (
-      <Modal open onClose={onClose} title="Nueva tarea">
-        <TaskForm onDone={onClose} />
+      <Modal open onClose={onClose} title={kind === 'task' ? 'Nueva tarea' : 'Nueva nota'}>
+        {kind === 'task' ? <TaskForm onDone={onClose} /> : <NoteForm onDone={onClose} />}
       </Modal>
     )
+  if (kind)
+    return (
+      <Suspense fallback={<Loading onClose={onClose} />}>
+        {kind === 'run' && <RunModal run={null} goal={goal} onClose={onClose} />}
+        {kind === 'match' && <QuickMatch onClose={onClose} />}
+        {kind === 'expense' && <ExpenseModal onClose={onClose} onManage={setManage} />}
+        <Suspense fallback={null}>{manage && <ManageModal tab={manage} onTab={setManage} onClose={() => setManage(null)} />}</Suspense>
+      </Suspense>
+    )
+  // The one used last goes first.
+  const kinds = last ? [last, ...ADD_KINDS.filter((k) => k !== last)] : ADD_KINDS
   return (
     <Modal open onClose={onClose} title="Añadir">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {KINDS.map(({ id, label, icon: Icon, cls }) => (
-          <button key={id} type="button" onClick={() => setKind(id)} className="flex min-h-24 flex-col items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 text-sm font-medium transition hover:border-line-strong">
-            <Icon className={cx('size-6', cls)} /> {label}
-          </button>
-        ))}
+        {kinds.map((id) => {
+          const { label, icon: Icon, cls } = LOOK[id]
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setKind(id)}
+              aria-description={id === last ? 'La última que usaste' : undefined}
+              className={cx('relative flex min-h-24 flex-col items-center justify-center gap-2 rounded-xl border text-sm font-medium transition', id === last ? 'border-accent bg-accent/10' : 'border-line bg-surface-2 hover:border-line-strong')}
+            >
+              {id === last && <History className="absolute top-2 right-2 size-3.5 text-accent" aria-hidden />}
+              <Icon className={cx('size-6', cls)} /> {label}
+            </button>
+          )
+        })}
       </div>
+    </Modal>
+  )
+}
+
+function Loading({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal open dirty={false} onClose={onClose} title="Añadir">
+      <p role="status" className="flex items-center gap-2 text-sm text-muted">
+        <Loader2 className="size-4 animate-spin" /> Cargando…
+      </p>
+    </Modal>
+  )
+}
+
+function LoadFailed({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal open dirty={false} onClose={onClose} title="Añadir">
+      <p className="text-sm">No se ha podido cargar el formulario. Comprueba la conexión y recarga la página.</p>
     </Modal>
   )
 }
