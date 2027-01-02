@@ -207,7 +207,7 @@ export function SubjectDetail({ subject, onBack }: { subject: StudySubject; onBa
 
 // ---------------------------------------------------------------- assessments
 function Assessments({ subject, assessments, totalWeight, weightsOk }: { subject: StudySubject; assessments: StudyAssessment[]; totalWeight: number; weightsOk: boolean }) {
-  const { create, update, remove } = useData()
+  const { create, update, remove, savedMessage } = useData()
   const toast = useToast()
   const [name, setName] = useState('')
   const [weight, setWeight] = useState('')
@@ -231,7 +231,7 @@ function Assessments({ subject, assessments, totalWeight, weightsOk }: { subject
     e.preventDefault()
     if (!valid) return
     const dueAt = date ? combineDateTime(date, time || KIND_DEFAULT_TIME[kind]) : null
-    const ok = await create('study_assessments', {
+    const saved = await create('study_assessments', {
       subject_id: subject.id,
       name: name.trim(),
       weight: w as number,
@@ -240,9 +240,11 @@ function Assessments({ subject, assessments, totalWeight, weightsOk }: { subject
       kind,
       is_done: gr !== null && gr !== undefined,
     })
-    if (ok && date && toAgenda) {
+    // Not saved: everything typed stays in the form.
+    if (!saved) return
+    if (date && toAgenda) {
       // All-day agenda entry (event reminders skip all-day; the deadline has its own reminders).
-      await create('events', {
+      const event = await create('events', {
         title:
           kind === 'exam'
             ? `Examen: ${name.trim()} · ${subject.name} (${time || KIND_DEFAULT_TIME.exam})`
@@ -255,7 +257,7 @@ function Assessments({ subject, assessments, totalWeight, weightsOk }: { subject
         all_day: true,
         series_id: null,
       })
-      toast('success', 'Añadido también a la Agenda')
+      if (event) toast('success', savedMessage(event.id, 'Añadido también a la Agenda'))
     }
     setName('')
     setWeight('')
@@ -511,7 +513,7 @@ function Assessments({ subject, assessments, totalWeight, weightsOk }: { subject
 
 // ---------------------------------------------------------------- PDF notes
 function Files({ subject, files }: { subject: StudySubject; files: StudyFile[] }) {
-  const { source, uploadStudyFile, openStudyFile, deleteStudyFiles } = useData()
+  const { source, uploadStudyFile, openStudyFile, deleteStudyFiles, savedMessage } = useData()
   const toast = useToast()
   const input = useRef<HTMLInputElement>(null)
   const [topic, setTopic] = useState('')
@@ -539,7 +541,8 @@ function Files({ subject, files }: { subject: StudySubject; files: StudyFile[] }
         continue
       }
       setBusy(f.name)
-      if (await uploadStudyFile(subject.id, f, topic)) toast('success', `«${f.name}» subido`)
+      const id = await uploadStudyFile(subject.id, f, topic)
+      if (id) toast('success', savedMessage(id, `«${f.name}» subido`))
     }
     setBusy(null)
     if (input.current) input.current.value = ''

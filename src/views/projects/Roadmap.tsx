@@ -9,7 +9,7 @@ import { useToast } from '../../state/toast'
 
 /** C refreshers and nine portfolio projects on sports data (three levels × Python, Java and C), created here as ordinary projects with their tasks. */
 export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string) => void }) {
-  const { data, create, createMany, remove, removeMany, update } = useData()
+  const { data, create, createMany, remove, removeMany, update, savedManyMessage } = useData()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const existing = (p: RoadmapProject) => data.projects.find((x) => x.title === p.title)
@@ -52,7 +52,8 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
     }
     setBusy(false)
     if (!before.length) return
-    toast('success', ok ? 'Descripciones sincronizadas' : 'Sincronización a medias: vuelve a pulsar para seguir', {
+    const touched = plans.flatMap(({ project, plan }) => [project.id, ...plan.tasks.map((t) => t.id)])
+    toast(ok ? 'success' : 'error', ok ? savedManyMessage(touched, 'Descripciones sincronizadas') : 'Sincronización a medias: vuelve a pulsar para seguir', {
       label: 'Deshacer',
       onClick: () => void (async () => {
         for (const undo of before) if (!(await undo())) return
@@ -62,19 +63,22 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
 
   async function add(projects: RoadmapProject[]) {
     setBusy(true)
-    let added = 0
+    const added: string[] = []
+    let count = 0
     for (const p of projects) {
       const project = await create('projects', projectRow(p))
       if (!project) break
       // A project without its tasks is useless: take it back and let the user retry.
-      if (!(await createMany('project_tasks', projectTasks(p, project.id)))) {
+      const tasks = await createMany('project_tasks', projectTasks(p, project.id))
+      if (!tasks) {
         await remove('projects', project.id, { silent: true })
         break
       }
-      added++
+      added.push(project.id, ...tasks.map((t) => t.id))
+      count++
     }
     setBusy(false)
-    if (added) toast('success', added === 1 ? 'Proyecto añadido' : `${added} proyectos añadidos`)
+    if (count) toast('success', savedManyMessage(added, count === 1 ? 'Proyecto añadido' : `${count} proyectos añadidos`))
   }
 
   return (

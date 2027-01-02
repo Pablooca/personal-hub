@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowLeft, CalendarRange, Database, Check as CheckIcon, ExternalLink, Loader2, Maximize2, Pencil, Plus, Trash2, Wand2, X } from 'lucide-react'
 import { Badge, Button, Card, Check, Field, ProgressBar, cx } from '../components/ui'
 import { daysUntil, fromDateKey, startOfDay } from '../lib/dates'
@@ -85,7 +85,7 @@ export function ProjectDetail({
   onBack: () => void
   onCreated: (id: string) => void
 }) {
-  const { create, createMany, update, remove } = useData()
+  const { create, createMany, update, remove, savedMessage, savedManyMessage } = useData()
   const { setStatus: applyStatus } = useTaskActions()
   const toast = useToast()
   const isNew = project === null
@@ -95,6 +95,8 @@ export function ProjectDetail({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [detailTask, setDetailTask] = useState<ProjectTask | null>(null)
   const [saving, setSaving] = useState(false)
+  /** A new project already saved whose subtasks failed: trying again must not create it twice. */
+  const createdId = useRef<string | null>(null)
   // Description and notes are read-only until "Editar" is pressed (a new project starts open).
   const [editing, setEditing] = useState({ description: isNew, notes: isNew })
 
@@ -126,23 +128,32 @@ export function ProjectDetail({
     }
     setSaving(true)
     if (isNew) {
-      const created = await create('projects', payload)
-      if (created && draftTasks.length) {
-        await createMany(
-          'project_tasks',
-          draftTasks.map((t) => buildTask(t.title, { projectId: created.id }, t.status)),
-        )
+      let id = createdId.current
+      if (id) {
+        if (!(await update('projects', id, payload))) return setSaving(false)
+      } else {
+        id = (await create('projects', payload))?.id ?? null
+        if (!id) return setSaving(false)
+        createdId.current = id
       }
+      const subtasks = await createMany(
+        'project_tasks',
+        draftTasks.map((t) => ({ ...buildTask(t.title, { projectId: id }, t.status), id: t.id })),
+      )
       setSaving(false)
-      if (created) {
-        toast('success', 'Proyecto creado')
-        onCreated(created.id)
-      }
+      if (!subtasks) return toast('error', 'El proyecto está creado, pero sus subtareas no se han guardado. Siguen aquí: pulsa «Crear proyecto» para reintentarlo.')
+      toast('success', savedManyMessage([id, ...subtasks.map((t) => t.id)], 'Proyecto creado'))
+      onCreated(id)
     } else {
-      await update('projects', project.id, payload)
+      // Only what was changed here: the rest may have been edited somewhere else meanwhile.
+      const patch = Object.fromEntries(EDITABLE.filter((k) => (payload[k] ?? null) !== (project[k] ?? null)).map((k) => [k, payload[k]]))
+      const saved = await update('projects', project.id, patch)
       setSaving(false)
+      if (!saved) return
+      // As it was saved (trimmed), except what was typed while saving.
+      setForm((f) => ({ ...f, ...Object.fromEntries(EDITABLE.filter((k) => f[k] === form[k]).map((k) => [k, payload[k]])) }))
       setEditing({ description: false, notes: false })
-      toast('success', 'Proyecto guardado')
+      toast('success', savedMessage(project.id, 'Proyecto guardado'))
     }
   }
 
@@ -151,7 +162,7 @@ export function ProjectDetail({
     if (!title) return
     setNewTask('')
     if (isNew) setDraftTasks((t) => [...t, { id: uid(), title, ...taskStatusPatch('todo') }])
-    else await create('project_tasks', buildTask(title, { projectId: project.id }))
+    else if (!(await create('project_tasks', buildTask(title, { projectId: project.id })))) setNewTask((now) => now || title)
   }
 
   const setTaskStatus = (id: string, status: TaskStatus) =>

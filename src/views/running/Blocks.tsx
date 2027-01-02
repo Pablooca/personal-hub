@@ -264,7 +264,7 @@ const IconBtn = ({ label, icon: Icon, ...p }: { label: string; icon: typeof X; o
 
 // ----------------------------------------------------------------- templates
 export function Templates({ type, current, onApply }: { type: RunType; current: WorkoutBlock[] | null; onApply: (b: WorkoutBlock[], type: RunType) => void }) {
-  const { data, create, remove } = useData()
+  const { data, create, remove, savedMessage } = useData()
   const toast = useToast()
   const [naming, setNaming] = useState<string | null>(null)
   const list = data.run_workouts
@@ -274,7 +274,9 @@ export function Templates({ type, current, onApply }: { type: RunType; current: 
     const name = naming?.trim()
     if (!name || !current) return
     setNaming(null)
-    if (await create('run_workouts', { name, type, blocks: current })) toast('success', 'Plantilla guardada')
+    const saved = await create('run_workouts', { name, type, blocks: current })
+    if (saved) toast('success', savedMessage(saved.id, 'Plantilla guardada'))
+    else setNaming(name)
   }
   return (
     <div className="space-y-2">

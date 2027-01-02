@@ -227,8 +227,9 @@ export function DeckView({ language, deckKey, title, deck, extra, imported, onIm
 }
 
 function AddWordModal({ language, deck, title, onClose }: { language: LanguageId; deck: string; title: string; onClose: () => void }) {
-  const { create } = useData()
+  const { create, savedMessage } = useData()
   const toast = useToast()
+  const [busy, setBusy] = useState(false)
   const [term, setTerm] = useState('')
   const [form, setForm] = useState('')
   const [es, setEs] = useState('')
@@ -236,9 +237,12 @@ function AddWordModal({ language, deck, title, onClose }: { language: LanguageId
   const ok = term.trim() && es.trim()
 
   async function save(another: boolean) {
-    if (!ok) return
-    await create('language_vocab', { language, deck, term: term.trim().slice(0, 200), form: form.trim().slice(0, 200) || '—', es: es.trim().slice(0, 300), example: example.trim().slice(0, 500) })
-    toast('success', `«${term.trim()}» añadida al mazo`)
+    if (!ok || busy) return
+    setBusy(true)
+    const saved = await create('language_vocab', { language, deck, term: term.trim().slice(0, 200), form: form.trim().slice(0, 200) || '—', es: es.trim().slice(0, 300), example: example.trim().slice(0, 500) })
+    setBusy(false)
+    if (!saved) return
+    toast('success', savedMessage(saved.id, `«${term.trim()}» añadida al mazo`))
     if (another) {
       setTerm('')
       setForm('')
@@ -257,10 +261,10 @@ function AddWordModal({ language, deck, title, onClose }: { language: LanguageId
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button disabled={!ok} onClick={() => void save(true)}>
+          <Button disabled={!ok || busy} onClick={() => void save(true)}>
             Guardar y otra
           </Button>
-          <Button variant="primary" disabled={!ok} onClick={() => void save(false)}>
+          <Button variant="primary" disabled={!ok || busy} onClick={() => void save(false)}>
             Guardar
           </Button>
         </>
