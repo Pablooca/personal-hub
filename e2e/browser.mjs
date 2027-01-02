@@ -7,6 +7,9 @@
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 
+/** Several copies of the project can run these at the same time: E2E_SLOT=1, 2… gives each its own ports. */
+export const SLOT = Number(process.env.E2E_SLOT ?? 0)
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /** Runs in the page. `s`: css, text / label / ph (exact, or a regex written /…/), in (css of the container; the last one), nth. */
@@ -70,9 +73,9 @@ function wrap(raw) {
 }
 
 async function webkit({ width, height }) {
-  const port = 4460
-  const display = process.env.DISPLAY ? null : spawn('Xvfb', [':77', '-screen', '0', '1600x1100x24'], { stdio: 'ignore' })
-  const env = { ...process.env, DISPLAY: process.env.DISPLAY ?? ':77', GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1', WEBKIT_DISABLE_DMABUF_RENDERER: '1', ...(process.getuid?.() === 0 ? { WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1' } : {}) }
+  const port = 4460 + SLOT
+  const display = process.env.DISPLAY ? null : spawn('Xvfb', [`:${77 + SLOT}`, '-screen', '0', '1600x1100x24'], { stdio: 'ignore' })
+  const env = { ...process.env, DISPLAY: process.env.DISPLAY ?? `:${77 + SLOT}`, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1', WEBKIT_DISABLE_DMABUF_RENDERER: '1', ...(process.getuid?.() === 0 ? { WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1' } : {}) }
   if (display) await sleep(800)
   const driver = spawn('WebKitWebDriver', [`--port=${port}`], { stdio: 'ignore', env })
   const stop = () => (driver.kill(), display?.kill())
