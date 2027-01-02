@@ -6,6 +6,7 @@ import { uid } from '../../lib/format'
 import { CATEGORY_LABELS, MIN_PLAYERS, PLACEMENT_BRACKETS, bracketLabel, bracketOf, bracketRange, cpForPlacement, eventKind, structureFor } from '../../lib/pokemon/structure'
 import { cleanPhases, ruleText, structuresOf, structureText, totalRounds } from '../../lib/pokemon/phases'
 import { TOURNAMENT_CATEGORIES, TOURNAMENT_STATUSES, type MatchFormat, type PokemonGame, type SwissPhase, type Tournament, type TournamentCategory } from '../../lib/types'
+import { useChanged, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import { META } from './data'
@@ -155,8 +156,9 @@ export function PlacementFields({ bracket, position, onChange }: { bracket: numb
 }
 
 export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: { tournament: Tournament | null; defaultGame: PokemonGame; onClose: () => void; onCreated?: (id: string) => void }) {
-  const { data, create, update } = useData()
+  const { data, create, update, savedMessage } = useData()
   const toast = useToast()
+  const { busy, run, open: stillOpen } = useSubmit()
   const [f, setF] = useState(() => ({
     game: tournament?.game ?? defaultGame,
     name: tournament?.name ?? '',
@@ -186,6 +188,7 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
     cp: tournament?.cp?.toString() ?? '',
     notes: tournament?.notes ?? '',
   }))
+  const dirty = useChanged(f)
   const [tried, setTried] = useState(false)
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }))
 
@@ -259,7 +262,8 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
     }))
   }
 
-  async function save() {
+  const save = () => run(write)
+  async function write() {
     setTried(true)
     if (!f.name.trim()) return toast('error', 'Ponle un nombre al torneo.')
     if (needsFormat) return toast('error', 'Indica si el Top Cut se juega a BO1 o a BO3.')
@@ -296,14 +300,17 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
       cp: num(f.cp),
       notes: f.notes,
     }
-    onClose()
-    if (tournament) await update('tournaments', tournament.id, row)
-    else {
-      const id = uid()
-      const saved = create('tournaments', { ...row, id } as typeof row & { id: string; swiss_phases: SwissPhase[]; late_players: number; late_players_r2: number; round_drops: (number | null)[] })
-      onCreated?.(id)
-      await saved
+    const id = tournament?.id ?? uid()
+    if (tournament) {
+      if (!(await update('tournaments', id, row))) return
+    } else {
+      const saved = await create('tournaments', { ...row, id } as typeof row & { id: string; swiss_phases: SwissPhase[]; late_players: number; late_players_r2: number; round_drops: (number | null)[] })
+      if (!saved) return
     }
+    toast('success', savedMessage(id, tournament ? 'Torneo actualizado' : 'Torneo creado'))
+    if (!stillOpen()) return
+    onClose()
+    if (!tournament) onCreated?.(id)
   }
 
   return (
@@ -311,14 +318,15 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
       open
       full
       onClose={onClose}
+      dirty={dirty}
       title={`${tournament ? 'Editar torneo' : 'Nuevo torneo'} · ${f.game.toUpperCase()}`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
-            Guardar
+          <Button variant="primary" disabled={busy} onClick={() => void save()}>
+            {busy ? 'Guardando…' : 'Guardar'}
           </Button>
         </>
       }
@@ -400,7 +408,7 @@ export function TournamentForm({ tournament, defaultGame, onClose, onCreated }: 
             </p>
           )}
           {suggestedCp !== null && String(suggestedCp) !== f.cp.trim() && (
-            <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={() => set('cp', String(suggestedCp))}>
+            <button type="button" className="text-left text-xs font-medium text-accent hover:underline pointer-coarse:min-h-11" onClick={() => set('cp', String(suggestedCp))}>
               Según la tabla de la temporada 2027: {suggestedCp} CP. Aplicar
             </button>
           )}

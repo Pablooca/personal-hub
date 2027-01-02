@@ -9,6 +9,7 @@ import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import { DeckStatsExport } from '../pokemon/DeckStatsExport'
 import { uid } from '../../lib/format'
+import { useChanged, useSubmit } from '../../lib/useSubmit'
 import { DeckIcons, RESULT_STYLES } from '../pokemon/parts'
 import { useBirmingham } from './context'
 import { useLogEntries } from './logData'
@@ -76,7 +77,7 @@ export function LogPanel({ onLog }: { onLog: OpenLog }) {
       {exporting && <DeckStatsExport deck={exporting.deck} only={exporting.only} scope={exporting.scope} onClose={() => setExporting(null)} />}
 
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-2">
-        <select className="field h-8 w-auto max-w-full min-w-0 py-0 text-xs" aria-label="Filtrar por lista" value={f.deck} onChange={(e) => setF({ ...f, deck: e.target.value })}>
+        <select className="field h-8 w-auto max-w-full min-w-0 py-0 text-xs pointer-coarse:h-11" aria-label="Filtrar por lista" value={f.deck} onChange={(e) => setF({ ...f, deck: e.target.value })}>
           <option value="">Todas las listas</option>
           {decks.map((x) => (
             <option key={x.id} value={x.id}>
@@ -176,7 +177,7 @@ export function LogPanel({ onLog }: { onLog: OpenLog }) {
         <Card title={`Partidas · ${shown.length}`} bodyClass="p-0">
           <GameList entries={shown.slice(0, limit)} onEdit={(e) => onLog({ edit: e })} />
           {shown.length > limit && (
-            <button type="button" onClick={() => setLimit(limit + 30)} className="min-h-10 w-full border-t border-line text-xs font-medium text-accent hover:bg-surface-2">
+            <button type="button" onClick={() => setLimit(limit + 30)} className="min-h-10 w-full border-t border-line text-xs font-medium text-accent hover:bg-surface-2 pointer-coarse:min-h-11">
               Ver más ({shown.length - limit} restantes)
             </button>
           )}
@@ -217,7 +218,7 @@ function GameList({ entries, onEdit, rounds }: { entries: LogEntry[]; onEdit: (e
     <ul className="divide-y divide-line">
       {entries.map((e) => (
         <li key={e.key} className="flex items-center gap-2 px-3 py-1.5">
-          <button type="button" onClick={() => onEdit(e)} className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left" aria-label={`Editar la partida contra ${e.rivalName || 'rival sin identificar'}`}>
+          <button type="button" onClick={() => onEdit(e)} className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left pointer-coarse:min-h-11" aria-label={`Editar la partida contra ${e.rivalName || 'rival sin identificar'}`}>
             <span className="num w-9 shrink-0 text-[11px] text-muted">{rounds && e.round ? `R${e.round}` : `${e.date.slice(8)}/${e.date.slice(5, 7)}`}</span>
             <span className={cx('num w-9 shrink-0 rounded border px-1 py-0.5 text-center text-xs font-semibold', RESULT_STYLES[e.result].cls)}>{scoreOf(e.format, e.result, e.games) ?? RESULT_STYLES[e.result].short}</span>
             <DeckIcons icons={e.rivalIcons} size={22} label={e.rivalName} />
@@ -266,7 +267,7 @@ function TournamentList({ entries, onLog, onCreate }: { entries: LogEntry[]; onL
             return (
               <li key={t.id}>
                 <div className="flex items-center gap-2 px-3 py-2">
-                  <button type="button" onClick={() => setOpen(isOpen ? null : t.id)} aria-expanded={isOpen} className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left">
+                  <button type="button" onClick={() => setOpen(isOpen ? null : t.id)} aria-expanded={isOpen} className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left pointer-coarse:min-h-11">
                     <ChevronRight className={cx('size-4 shrink-0 text-muted transition', isOpen && 'rotate-90')} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">{t.name}</span>
@@ -330,7 +331,9 @@ const CATEGORIES: { value: TournamentCategory; label: string }[] = [
 
 /** A tournament in three fields: name, date and list (plus kind and format, one tap each). */
 function NewTournament({ onClose, onCreated }: { onClose: () => void; onCreated: (t: Tournament) => void }) {
-  const { data, create } = useData()
+  const { data, create, savedMessage } = useData()
+  const toast = useToast()
+  const { busy, run, open: stillOpen } = useSubmit()
   const { deckId } = useBirmingham()
   const [name, setName] = useState('')
   const [date, setDate] = useState(toDateKey(new Date()))
@@ -338,7 +341,9 @@ function NewTournament({ onClose, onCreated }: { onClose: () => void; onCreated:
   const [category, setCategory] = useState<TournamentCategory>('league_challenge')
   const [format, setFormat] = useState<MatchFormat>('bo3')
   const label = CATEGORIES.find((c) => c.value === category)!.label
-  async function save() {
+  const dirty = useChanged(name, date, deck, category, format)
+  const save = () => run(write)
+  async function write() {
     const id = uid()
     const row = {
       id, game: 'tcg' as const, name: (name.trim() || label).slice(0, 120), date, mode: category === 'online' ? ('online' as const) : ('in_person' as const), location: '', category, format: '',
@@ -347,20 +352,23 @@ function NewTournament({ onClose, onCreated }: { onClose: () => void; onCreated:
     }
     // Like the full form: optional columns are left to their defaults.
     const saved = await create('tournaments', row as Parameters<typeof create<'tournaments'>>[1])
-    if (saved) onCreated(saved)
+    if (!saved) return
+    toast('success', savedMessage(saved.id, 'Torneo creado'))
+    if (stillOpen()) onCreated(saved)
   }
   return (
     <Modal
       open
       onClose={onClose}
+      dirty={dirty}
       title="Nuevo torneo"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
-            Crear y registrar R1
+          <Button variant="primary" disabled={busy} onClick={() => void save()}>
+            {busy ? 'Guardando…' : 'Crear y registrar R1'}
           </Button>
         </>
       }
@@ -371,7 +379,7 @@ function NewTournament({ onClose, onCreated }: { onClose: () => void; onCreated:
         </Field>
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Tipo">
           {CATEGORIES.map((c) => (
-            <button key={c.value} type="button" role="radio" aria-checked={category === c.value} onClick={() => setCategory(c.value)} className={cx('min-h-8 rounded-full border px-3 text-xs transition', category === c.value ? 'border-accent bg-accent/10 font-semibold' : 'border-line text-muted hover:text-fg')}>
+            <button key={c.value} type="button" role="radio" aria-checked={category === c.value} onClick={() => setCategory(c.value)} className={cx('min-h-8 rounded-full border px-3 text-xs transition pointer-coarse:min-h-11', category === c.value ? 'border-accent bg-accent/10 font-semibold' : 'border-line text-muted hover:text-fg')}>
               {c.label}
             </button>
           ))}

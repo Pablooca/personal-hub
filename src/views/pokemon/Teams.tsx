@@ -5,6 +5,7 @@ import { EXAMPLE_TEAM } from '../../lib/pokemon/examples'
 import { emptyTally, matchesOf, played, recordText, tally, winRate } from '../../lib/pokemon/stats'
 import { STATS, STAT_LABELS, finalStats, formatTeam, natureLabel, natureOf, parseTeam, pokepasteId, type ParsedTeam, type SpreadSystem, type TeamMon } from '../../lib/pokemon/team'
 import type { VgcTeam } from '../../lib/types'
+import { useChanged, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import { useChampions, type Champions } from './data'
@@ -159,7 +160,7 @@ function MonCard({ mon, system, champions }: { mon: TeamMon; system: SpreadSyste
           </div>
         </div>
         {mega && (
-          <button type="button" aria-pressed={showMega} onClick={() => setShowMega((x) => !x)} className={cx('min-h-8 shrink-0 rounded-lg border px-2 text-xs font-medium', showMega ? 'border-accent bg-accent/10' : 'border-line text-muted hover:text-fg')}>
+          <button type="button" aria-pressed={showMega} onClick={() => setShowMega((x) => !x)} className={cx('min-h-8 shrink-0 rounded-lg border px-2 text-xs font-medium pointer-coarse:min-h-11', showMega ? 'border-accent bg-accent/10' : 'border-line text-muted hover:text-fg')}>
             Mega
           </button>
         )}
@@ -224,6 +225,7 @@ function TeamViewer({ team, champions, onClose, onEdit }: { team: VgcTeam; champ
       open
       full
       onClose={onClose}
+      dirty={false}
       title={team.name}
       footer={
         <>
@@ -250,14 +252,16 @@ function TeamViewer({ team, champions, onClose, onEdit }: { team: VgcTeam; champ
 }
 
 function TeamEditor({ team, champions, onClose, onDeleted }: { team: VgcTeam | null; champions: Champions | null; onClose: () => void; onDeleted: () => void }) {
-  const { create, update, remove } = useData()
+  const { create, update, remove, savedMessage } = useData()
   const toast = useToast()
+  const { busy: saving, run, open: stillOpen } = useSubmit()
   const [name, setName] = useState(team?.name ?? '')
   const [regulation, setRegulation] = useState(team?.regulation ?? 'Regulación M-C')
   const [text, setText] = useState(team?.paste ?? '')
   const [notes, setNotes] = useState(team?.notes ?? '')
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const dirty = useChanged(name, regulation, text, notes)
   const link = pokepasteId(text)
   const p = useMemo(() => parseTeam(link ? '' : text, champions ?? undefined), [text, link, champions])
 
@@ -278,14 +282,17 @@ function TeamEditor({ team, champions, onClose, onDeleted }: { team: VgcTeam | n
     }
   }
 
-  async function save() {
+  const save = () => run(write)
+  async function write() {
     if (!name.trim()) return toast('error', 'Ponle un nombre al equipo.')
     if (!p.mons.length) return toast('error', link ? 'Descarga primero el Pokepaste.' : 'Pega el equipo en formato Showdown.')
     const row = { name: name.trim(), regulation: regulation.trim(), paste: text.trim(), notes }
-    onClose()
-    if (team) await update('vgc_teams', team.id, row)
-    else await create('vgc_teams', row)
-    if (!p.valid) toast('error', `Guardado, pero el equipo no es legal: ${p.errors[0]}`)
+    const id = team ? ((await update('vgc_teams', team.id, row)) ? team.id : null) : ((await create('vgc_teams', row))?.id ?? null)
+    if (!id) return
+    const message = savedMessage(id, 'Equipo guardado')
+    if (p.valid) toast('success', message)
+    else toast('error', `${message}. Ojo, el equipo no es legal: ${p.errors[0]}`)
+    if (stillOpen()) onClose()
   }
 
   return (
@@ -293,6 +300,7 @@ function TeamEditor({ team, champions, onClose, onDeleted }: { team: VgcTeam | n
       open
       full
       onClose={onClose}
+      dirty={dirty}
       title={team ? 'Editar equipo' : 'Nuevo equipo'}
       footer={
         <>
@@ -304,8 +312,8 @@ function TeamEditor({ team, champions, onClose, onDeleted }: { team: VgcTeam | n
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant="primary" onClick={() => void save()}>
-            Guardar
+          <Button variant="primary" disabled={saving} onClick={() => void save()}>
+            {saving ? 'Guardando…' : 'Guardar'}
           </Button>
         </>
       }
@@ -346,7 +354,7 @@ function TeamEditor({ team, champions, onClose, onDeleted }: { team: VgcTeam | n
           ) : (
             <Empty>
               La vista previa aparecerá aquí.
-              <button type="button" className="text-accent hover:underline" onClick={() => setText(EXAMPLE_TEAM.paste)}>
+              <button type="button" className="text-accent hover:underline pointer-coarse:min-h-11" onClick={() => setText(EXAMPLE_TEAM.paste)}>
                 Pegar el equipo de ejemplo
               </button>
             </Empty>

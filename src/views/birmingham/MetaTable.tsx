@@ -50,7 +50,7 @@ export function MetaTable() {
   }, [meta, q, band, sort, field, vel])
 
   const head = (key: Sort, label: string, cls = '') => (
-    <button type="button" onClick={() => setSort((s) => ({ key, desc: s.key === key ? !s.desc : key !== 'name' }))} className={cx('inline-flex items-center justify-end gap-0.5 font-semibold hover:text-fg', sort.key === key && 'text-fg', cls)}>
+    <button type="button" onClick={() => setSort((s) => ({ key, desc: s.key === key ? !s.desc : key !== 'name' }))} className={cx('inline-flex items-center justify-end gap-0.5 font-semibold hover:text-fg pointer-coarse:min-h-11', sort.key === key && 'text-fg', cls)}>
       {label}
       {sort.key === key && (sort.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" />)}
     </button>

@@ -8,6 +8,7 @@ import { AREA_LABELS, AREA_STYLES, PRIORITY_LABELS, PRIORITY_STYLES, STATUS_STYL
 import { PROJECT_AREAS, PROJECT_STATUSES, TASK_STATUSES, type Project, type ProjectArea, type ProjectStatus, type ProjectTask } from '../lib/types'
 import { useData } from '../state/data'
 import { useFocusTarget } from '../state/nav'
+import { useToast } from '../state/toast'
 import { ProjectDetail } from './ProjectDetail'
 
 const Roadmap = lazy(() => import('./projects/Roadmap').then((m) => ({ default: m.Roadmap })))
@@ -24,7 +25,8 @@ const STATUS_RANK: Record<ProjectStatus, number> = { in_progress: 0, review: 1, 
  * Day-to-day task flow lives on the task Kanban ("Tareas").
  */
 export function ProjectsView({ openProjectId, onOpenHandled }: { openProjectId?: string | null; onOpenHandled?: () => void }) {
-  const { data, update } = useData()
+  const { data, update, savedMessage } = useData()
+  const toast = useToast()
   const [layout, setLayout] = useState<Layout>('grid')
   const [area, setArea] = useState<ProjectArea | 'all'>('all')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
@@ -78,6 +80,11 @@ export function ProjectsView({ openProjectId, onOpenHandled }: { openProjectId?:
           (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999'),
       )
   }, [data.projects, area, statusFilter, query])
+
+  async function setStatus(id: string, status: ProjectStatus) {
+    const title = data.projects.find((p) => p.id === id)?.title ?? 'Proyecto'
+    if (await update('projects', id, { status, ...(status === 'completed' ? { progress: 100 } : {}) })) toast('success', savedMessage(id, `«${title}»: ${STATUS_STYLES[status].label}`))
+  }
 
   const open = (id: string) => {
     setDetail({ mode: 'edit', id })
@@ -194,7 +201,7 @@ export function ProjectsView({ openProjectId, onOpenHandled }: { openProjectId?:
           projects={projects}
           tasksByProject={tasksByProject}
           onOpen={open}
-          onStatus={(id, status) => update('projects', id, { status, ...(status === 'completed' ? { progress: 100 } : {}) })}
+          onStatus={(id, status) => void setStatus(id, status)}
         />
       )}
     </>
@@ -306,7 +313,7 @@ function ProjectList({
                 <Badge className={AREA_STYLES[p.area]}>{AREA_LABELS[p.area]}</Badge>
               </td>
               <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                <select className="field h-8 w-36 text-xs" value={p.status} onChange={(e) => onStatus(p.id, e.target.value as ProjectStatus)} aria-label="Estado">
+                <select className="field h-8 w-36 text-xs" value={p.status} onChange={(e) => onStatus(p.id, e.target.value as ProjectStatus)} aria-label={`Estado de ${p.title}`}>
                   {PROJECT_STATUSES.map((s) => (
                     <option key={s} value={s}>
                       {STATUS_STYLES[s].label}
@@ -335,7 +342,7 @@ function ProjectList({
           <li key={p.id} className="p-4" onClick={() => onOpen(p.id)}>
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className={cx('size-2 rounded-full', STATUS_STYLES[p.status].dot)} />
+                <span className={cx('size-2 shrink-0 rounded-full', STATUS_STYLES[p.status].dot)} />
                 <span className="text-sm font-medium">{p.title}</span>
               </div>
               <span className={cx('font-mono text-[10px] uppercase', PRIORITY_STYLES[p.priority])}>{PRIORITY_LABELS[p.priority]}</span>
@@ -348,6 +355,17 @@ function ProjectList({
               <ProgressBar value={p.progress} />
               <span className="num w-8 text-right text-[11px] text-muted">{p.progress}%</span>
             </div>
+            {/* Choosing a status must not open the project. */}
+            <label className="mt-2 ml-4 flex items-center gap-2 text-xs text-muted" onClick={(e) => e.stopPropagation()}>
+              Estado
+              <select className="field h-11 min-w-0 flex-1 text-base" value={p.status} onChange={(e) => onStatus(p.id, e.target.value as ProjectStatus)} aria-label={`Estado de ${p.title}`}>
+                {PROJECT_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {STATUS_STYLES[s].label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </li>
         ))}
       </ul>

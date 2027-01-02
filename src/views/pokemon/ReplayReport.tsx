@@ -43,7 +43,7 @@ function GameCard({ game: g, label, open: initial }: { game: ReplayGame; label: 
           {g.turns} turnos{g.seconds > 0 && ` · ${clock(g.seconds)}`} · quedan {g.mine.left}–{g.rival.left}
           {END[g.end] && ` · ${END[g.end]}`}
         </span>
-        <a href={replayUrl(g.id)} target="_blank" rel="noreferrer" className="ml-auto inline-flex min-h-8 items-center gap-1 text-xs font-medium text-accent hover:underline">
+        <a href={replayUrl(g.id)} target="_blank" rel="noreferrer" className="ml-auto inline-flex min-h-8 items-center gap-1 text-xs font-medium text-accent hover:underline pointer-coarse:min-h-11">
           Ver en Showdown <ExternalLink className="size-3.5" />
         </a>
       </header>
@@ -51,7 +51,7 @@ function GameCard({ game: g, label, open: initial }: { game: ReplayGame; label: 
         <SideTable side={g.mine} title="Yo" />
         <SideTable side={g.rival} title={g.rival.name || 'Rival'} />
       </div>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-10 w-full items-center gap-2 border-t border-line px-4 text-sm font-medium hover:bg-surface-2">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-10 w-full items-center gap-2 border-t border-line px-4 text-sm font-medium hover:bg-surface-2 pointer-coarse:min-h-11">
         <ChevronDown className={cx('size-4 text-faint transition', open && 'rotate-180')} /> Turno a turno
       </button>
       {open && <Log game={g} />}
@@ -181,7 +181,7 @@ function Combos({ title, list, empty, withNames = true }: { title: string; list:
       ))}
       {!list.length && <p className="text-sm text-muted">{empty}</p>}
       {list.length > 6 && (
-        <button type="button" className="mt-1 min-h-9 text-sm font-medium text-accent hover:underline" onClick={() => setAll(!all)}>
+        <button type="button" className="mt-1 min-h-9 text-sm font-medium text-accent hover:underline pointer-coarse:min-h-11" onClick={() => setAll(!all)}>
           {all ? 'Ver menos' : `Ver las ${list.length}`}
         </button>
       )}

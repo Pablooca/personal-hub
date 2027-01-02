@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Loader2 } from 'lucide-react'
 import { supabase } from './lib/supabase'
@@ -6,8 +6,8 @@ import { clearLocalCopy, createHybridRepository } from './data/hybrid'
 import { createLocalRepository, createSupabaseRepository, resetDemoData, type Repository } from './data/repository'
 import { DataProvider, useData } from './state/data'
 import { NavProvider } from './state/nav'
+import { UnsavedProvider, useLeave } from './state/unsaved'
 import { PlannerAutopilot } from './state/usePlanner'
-import { useTheme } from './state/theme'
 import { Login } from './components/Login'
 import { GlobalDialogs } from './components/GlobalDialogs'
 import { NAV, Shell, type ViewId } from './components/Shell'
@@ -57,7 +57,6 @@ const readDemoFlag = () => {
 }
 
 export default function App() {
-  const { theme, toggle } = useTheme()
   const [mode, setMode] = useState<Mode>(() => (readDemoFlag() ? { kind: 'demo' } : supabase ? { kind: 'loading' } : { kind: 'login' }))
   const [demoEpoch, setDemoEpoch] = useState(0)
 
@@ -129,13 +128,15 @@ export default function App() {
     )
   }
 
-  if (!repo) return <Login onDemo={enterDemo} theme={theme} toggleTheme={toggle} />
+  if (!repo) return <Login onDemo={enterDemo} />
 
   const userLabel = mode.kind === 'supabase' ? (mode.session.user.email ?? 'Sesión iniciada') : 'demo@personal-hub.local'
 
   return (
     <DataProvider key={`${repo.kind}-${userId ?? 'demo'}-${demoEpoch}`} repo={repo}>
-      <Workspace demo={mode.kind === 'demo'} userLabel={userLabel} theme={theme} toggleTheme={toggle} onSignOut={signOut} onResetDemo={resetDemo} />
+      <UnsavedProvider>
+        <Workspace demo={mode.kind === 'demo'} userLabel={userLabel} onSignOut={signOut} onResetDemo={resetDemo} />
+      </UnsavedProvider>
     </DataProvider>
   )
 }
@@ -149,8 +150,6 @@ const Spinner = () => (
 function Workspace(props: {
   demo: boolean
   userLabel: string
-  theme: ReturnType<typeof useTheme>['theme']
-  toggleTheme: () => void
   onSignOut: () => void
   onResetDemo: () => void
 }) {
@@ -165,22 +164,34 @@ function Workspace(props: {
   const { loading, error, reload, missingTables } = useData()
   const [openProjectId, setOpenProjectId] = useState<string | null>(null)
 
-  const navigate = useCallback((v: ViewId) => {
-    setView(v)
-    window.scrollTo({ top: 0 })
-    try {
-      localStorage.setItem(VIEW_KEY, v)
-    } catch {
-      /* ignore */
-    }
-  }, [])
+  const leave = useLeave()
+  const viewRef = useRef(view)
+  viewRef.current = view
+  const navigate = useCallback(
+    (v: ViewId) => {
+      const go = () => {
+        setView(v)
+        window.scrollTo({ top: 0 })
+        try {
+          localStorage.setItem(VIEW_KEY, v)
+        } catch {
+          /* ignore */
+        }
+      }
+      // The section already open stays as it is: nothing to lose.
+      if (v === viewRef.current) go()
+      else leave(go)
+    },
+    [leave],
+  )
 
   const openProject = useCallback(
-    (id: string) => {
-      setOpenProjectId(id)
-      navigate('projects')
-    },
-    [navigate],
+    (id: string) =>
+      leave(() => {
+        setOpenProjectId(id)
+        navigate('projects')
+      }),
+    [leave, navigate],
   )
   useEffect(() => {
     document.title = `${NAV.find((n) => n.id === view)?.label ?? 'Personal Hub'} · Personal Hub`
@@ -196,7 +207,7 @@ function Workspace(props: {
 
   return (
     <NavProvider onNavigate={navigate}>
-    <Shell view={view} onNavigate={navigate} {...props}>
+    <Shell view={view} onNavigate={navigate} {...props} onSignOut={() => leave(props.onSignOut)} onResetDemo={() => leave(props.onResetDemo)}>
       {error ? (
         <div className="card mx-auto mt-10 max-w-lg p-6 text-sm">
           <h2 className="font-semibold">No se han podido cargar tus datos</h2>

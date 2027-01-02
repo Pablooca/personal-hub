@@ -14,7 +14,7 @@ export function Mulligans({ mine, rival, onMine, onRival }: { mine: number; riva
 }
 
 function Stepper({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
-  const btn = 'grid size-8 place-items-center rounded-lg text-muted transition hover:bg-surface hover:text-fg disabled:opacity-40'
+  const btn = 'grid size-8 pointer-coarse:size-11 place-items-center rounded-lg text-muted transition hover:bg-surface hover:text-fg disabled:opacity-40'
   return (
     <div className="inline-flex items-center gap-1 rounded-xl border border-line px-1 py-0.5" role="group" aria-label={`Mulligans: ${label.toLowerCase()}`}>
       <span className="px-1.5 text-xs text-muted">{label}</span>

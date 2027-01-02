@@ -424,6 +424,7 @@ function SettingsModal({ settings, onClose }: { settings: Settings; onClose: () 
       open
       onClose={onClose}
       title="Ajustes del plan"
+      dirty={daily !== settings.max_daily_minutes || [...days].sort().join() !== [...settings.study_days].sort().join()}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

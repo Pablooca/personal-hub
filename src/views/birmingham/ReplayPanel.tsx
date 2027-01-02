@@ -4,6 +4,7 @@ import { Badge, Button, Card, cx } from '../../components/ui'
 import { parseDeck } from '../../lib/pokemon/deck'
 import { DEFAULT_PLAYER, parseLog, type Mon } from '../../lib/pokemon/ptcgl'
 import type { PtcglReplay, ReplayNote } from '../../lib/types'
+import { useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
 import { META } from '../pokemon/data'
 import { DeckIcons, RESULT_STYLES } from '../pokemon/parts'
@@ -50,7 +51,7 @@ function ReplayRow({ r, active, onOpen }: { r: PtcglReplay; active: boolean; onO
   const where = roundLabel(data, r)
   return (
     <li className={cx('flex w-64 shrink-0 items-center gap-2 rounded-xl border px-3 py-2', active ? 'border-accent bg-accent/10' : 'border-line bg-surface')}>
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left pointer-coarse:min-h-11">
         {r.result ? <span className={cx('grid size-7 shrink-0 place-items-center rounded-lg border text-xs font-bold', RESULT_STYLES[r.result].cls)}>{RESULT_STYLES[r.result].short}</span> : <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-line text-xs text-faint">?</span>}
         {arch && <DeckIcons icons={arch.icons} size={20} />}
         <span className="min-w-0">
@@ -62,7 +63,7 @@ function ReplayRow({ r, active, onOpen }: { r: PtcglReplay; active: boolean; onO
           </span>
         </span>
       </button>
-      <button type="button" aria-label="Borrar log" className="grid size-8 place-items-center rounded-lg text-faint hover:text-rose-600" onClick={() => void remove('ptcgl_replays', r.id)}>
+      <button type="button" aria-label="Borrar log" className="grid size-8 place-items-center rounded-lg text-faint hover:text-rose-600 pointer-coarse:size-11" onClick={() => void remove('ptcgl_replays', r.id)}>
         <Trash2 className="size-4" />
       </button>
     </li>
@@ -147,10 +148,10 @@ function Player({ replay }: { replay: PtcglReplay }) {
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  const { busy, run } = useSubmit()
   async function addNote() {
     const note: ReplayNote = { step: i, kind: noteKind, note: noteText.trim() }
-    await update('ptcgl_replays', replay.id, { annotations: [...replay.annotations, note].sort((a, b) => a.step - b.step) })
-    setNoteText('')
+    if (await update('ptcgl_replays', replay.id, { annotations: [...replay.annotations, note].sort((a, b) => a.step - b.step) })) setNoteText('')
   }
   const removeNote = (k: number) => void update('ptcgl_replays', replay.id, { annotations: replay.annotations.filter((_, j) => j !== k) })
 
@@ -199,7 +200,7 @@ function Player({ replay }: { replay: PtcglReplay }) {
                 ))}
               </div>
             </div>
-            <select className="field ml-auto h-8 w-16 px-1 text-xs sm:ml-0" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Velocidad">
+            <select className="field ml-auto h-8 w-16 px-1 text-xs sm:ml-0 pointer-coarse:h-11" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Velocidad">
               {SPEEDS.map((s) => (
                 <option key={s} value={s}>
                   {s}×
@@ -229,13 +230,13 @@ function Player({ replay }: { replay: PtcglReplay }) {
           <div className="space-y-2">
             <div className="flex flex-wrap gap-1.5">
               {NOTE_KINDS.map((k) => (
-                <button key={k.value} type="button" aria-pressed={noteKind === k.value} onClick={() => setNoteKind(k.value)} className={cx('flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs', noteKind === k.value ? 'border-accent bg-accent/10' : 'border-line text-muted')}>
+                <button key={k.value} type="button" aria-pressed={noteKind === k.value} onClick={() => setNoteKind(k.value)} className={cx('flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs pointer-coarse:min-h-11', noteKind === k.value ? 'border-accent bg-accent/10' : 'border-line text-muted')}>
                   <span className={cx('size-2 rounded-full', k.cls)} /> {k.label}
                 </button>
               ))}
             </div>
             <textarea className="field min-h-16" value={noteText} maxLength={1000} onChange={(e) => setNoteText(e.target.value)} placeholder="Qué debí hacer, por qué es clave…" aria-label="Nota" />
-            <Button size="sm" variant="primary" onClick={() => void addNote()}>
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => void run(addNote)}>
               <Flag className="size-3.5" /> Marcar la acción {i + 1}
             </Button>
             {notesHere.length > 0 && <p className="text-xs text-muted">Esta acción ya tiene {notesHere.length} {notesHere.length === 1 ? 'nota' : 'notas'}.</p>}
@@ -251,13 +252,13 @@ function Player({ replay }: { replay: PtcglReplay }) {
                 return (
                   <li key={k} className="flex items-start gap-2 px-4 py-2 text-sm">
                     <span className={cx('mt-1.5 size-2 shrink-0 rounded-full', kind.cls)} />
-                    <button type="button" className="min-w-0 flex-1 text-left" onClick={() => go(a.step)}>
+                    <button type="button" className="min-w-0 flex-1 text-left pointer-coarse:min-h-11" onClick={() => go(a.step)}>
                       <span className="block text-xs text-muted">
                         {kind.label} · acción {a.step + 1} · {game.turns[game.steps[a.step]?.turn ?? 0]?.label}
                       </span>
                       {a.note || <span className="text-faint">sin texto</span>}
                     </button>
-                    <button type="button" aria-label="Borrar nota" className="text-faint hover:text-rose-600" onClick={() => removeNote(k)}>
+                    <button type="button" aria-label="Borrar nota" className="grid shrink-0 place-items-center text-faint hover:text-rose-600 pointer-coarse:size-11" onClick={() => removeNote(k)}>
                       <Trash2 className="size-3.5" />
                     </button>
                   </li>

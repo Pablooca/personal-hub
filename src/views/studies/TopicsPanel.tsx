@@ -116,7 +116,7 @@ export function TopicsPanel({ subject }: { subject: StudySubject }) {
                   <div className="min-w-0 flex-1">
                     <input
                       key={t.name}
-                      className="w-full truncate rounded bg-transparent text-sm font-medium outline-none focus:bg-surface-2 focus:px-1"
+                      className="w-full truncate rounded bg-transparent text-sm font-medium outline-none pointer-coarse:text-base focus:bg-surface-2 focus:px-1"
                       defaultValue={t.name}
                       aria-label="Nombre del tema"
                       maxLength={160}

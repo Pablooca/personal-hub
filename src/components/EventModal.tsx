@@ -30,7 +30,7 @@ export function EventModal({ draft, onClose }: { draft: EventDraft | null; onClo
 }
 
 function EventForm({ draft, onClose }: { draft: EventDraft; onClose: () => void }) {
-  const { data, create, createMany, update, remove, removeMany, updateWhere } = useData()
+  const { data, create, createMany, update, remove, removeMany, updateWhere, savedMessage, savedManyMessage } = useData()
   const toast = useToast()
   const editing = Boolean(draft.id)
   const s0 = draft.start_at ? new Date(draft.start_at) : null
@@ -59,6 +59,9 @@ function EventForm({ draft, onClose }: { draft: EventDraft; onClose: () => void 
     [data.events, draft.series_id],
   )
   const [applyToSeries, setApplyToSeries] = useState(false)
+  // Category, days and boxes are buttons: typing alone would not notice them.
+  const fields = JSON.stringify([title, description, date, start, end, allDay, category, done, repeat, days, until, skipHolidays, markHolidays, applyToSeries])
+  const [initialFields] = useState(fields)
   const [confirmDelete, setConfirmDelete] = useState<null | 'one' | 'series' | 'future'>(null)
 
   // Holidays that apply depend on the category: work → national + Andalucía,
@@ -118,18 +121,19 @@ function EventForm({ draft, onClose }: { draft: EventDraft; onClose: () => void 
     // ------------------------------------------------ edit
     if (editing && draft.id) {
       const row = rowFor(date)
-      await update('events', draft.id, { ...row, series_id: draft.series_id ?? null })
+      if (!(await update('events', draft.id, { ...row, series_id: draft.series_id ?? null }))) return
       if (applyToSeries && draft.series_id) {
         // Same title/description/category for the whole series; each keeps its own date and time.
-        await updateWhere('events', 'series_id', draft.series_id, { title: row.title, description, category })
-        toast('success', `Serie actualizada (${series.length} eventos)`)
+        const ok = await updateWhere('events', 'series_id', draft.series_id, { title: row.title, description, category })
+        if (ok) toast('success', savedManyMessage([draft.id, draft.series_id], `Serie actualizada (${series.length} eventos)`))
       }
       return
     }
 
     // ------------------------------------------------ single
     if (!plan) {
-      if (await create('events', rowFor(date))) toast('success', 'Evento creado')
+      const created = await create('events', rowFor(date))
+      if (created) toast('success', savedMessage(created.id, 'Evento creado'))
       return
     }
 
@@ -158,7 +162,7 @@ function EventForm({ draft, onClose }: { draft: EventDraft; onClose: () => void 
     const saved = await createMany('events', [...rows, ...holidayRows])
     if (saved) {
       const extra = plan.skipped.length ? ` · ${plan.skipped.length} festivo${plan.skipped.length === 1 ? '' : 's'} omitido${plan.skipped.length === 1 ? '' : 's'}` : ''
-      toast('success', `${rows.length} eventos creados${extra}`)
+      toast('success', savedManyMessage(saved.map((e) => e.id), `${rows.length} eventos creados${extra}`))
     }
   }
 
@@ -166,13 +170,11 @@ function EventForm({ draft, onClose }: { draft: EventDraft; onClose: () => void 
     if (!draft.id) return
     onClose()
     if (scope === 'one') {
-      await remove('events', draft.id)
-      toast('success', 'Evento eliminado')
+      await remove('events', draft.id) // tells it, and offers to undo it
       return
     }
     const ids = (scope === 'series' ? series : series.filter((e) => e.start_at >= (draft.start_at ?? ''))).map((e) => e.id)
     await removeMany('events', ids)
-    toast('success', `${ids.length} eventos eliminados`)
   }
 
   const toggleDay = (d: number) => setDays((ds) => (ds.includes(d) ? ds.filter((x) => x !== d) : [...ds, d]))
@@ -183,6 +185,7 @@ function EventForm({ draft, onClose }: { draft: EventDraft; onClose: () => void 
       open
       onClose={onClose}
       title={editing ? 'Editar evento' : 'Nuevo evento'}
+      dirty={fields !== initialFields}
       footer={
         confirmDelete ? (
           <div className="flex w-full flex-wrap items-center gap-2">

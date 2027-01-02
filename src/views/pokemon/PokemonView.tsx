@@ -100,7 +100,7 @@ export function PokemonView() {
             aria-pressed={area === a.id}
             onClick={() => go({ area: a.id, ...(a.id === 'vgc' && tab === 'collection' ? { tab: 'library' as const } : {}) })}
             className={cx(
-              'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition',
+              'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition pointer-coarse:min-h-11',
               area === a.id ? 'bg-surface text-fg shadow-sm ring-1 ring-line' : 'text-muted hover:text-fg',
             )}
           >

@@ -143,7 +143,7 @@ interface Row {
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
 
 function WeekModal({ goal, week, plan, onWeek, onClose }: { goal: RaceGoal; week: string; plan: RunPlanSession[]; onWeek: (w: string) => void; onClose: () => void }) {
-  const { data, createMany, update, removeMany } = useData()
+  const { data, createMany, update, removeMany, savedManyMessage } = useData()
   const toast = useToast()
   const easy = useMemo(() => easyPace(data.runs, goalPace(goal)), [data.runs, goal])
   const [open, setOpen] = useState<number | null>(null)
@@ -202,12 +202,18 @@ function WeekModal({ goal, week, plan, onWeek, onClose }: { goal: RaceGoal; week
     const toData = (r: Row, w: string) => ({ goal_id: goal.id, date: shiftDay(w, r.day), type: r.type, distance_km: Math.round(parseKm(r.km)! * 100) / 100, pace_s: r.pace.trim() ? parsePace(r.pace) : null, description: r.description.trim(), blocks: r.blocks! })
     onClose()
     const keep = new Set(rows.map((r) => r.id).filter(Boolean))
-    await removeMany('run_plan', current.filter((p) => !keep.has(p.id)).map((p) => p.id), { silent: true })
+    const touched: string[] = []
+    const gone = current.filter((p) => !keep.has(p.id)).map((p) => p.id)
+    let done = await removeMany('run_plan', gone, { silent: true })
+    touched.push(...gone)
     for (const r of rows) {
       const old = r.id && current.find((p) => p.id === r.id)
       if (!old) continue
       const d = toData(r, week)
-      if (old.date !== d.date || old.type !== d.type || old.distance_km !== d.distance_km || old.pace_s !== d.pace_s || old.description !== d.description || formatWorkout(old.blocks) !== formatWorkout(d.blocks)) await update('run_plan', old.id, d)
+      if (old.date !== d.date || old.type !== d.type || old.distance_km !== d.distance_km || old.pace_s !== d.pace_s || old.description !== d.description || formatWorkout(old.blocks) !== formatWorkout(d.blocks)) {
+        done = (await update('run_plan', old.id, d)) && done
+        touched.push(old.id)
+      }
     }
     const fresh = rows.filter((r) => !r.id).map((r) => toData(r, week))
     // Repeating only fills weeks that are still empty.
@@ -216,8 +222,10 @@ function WeekModal({ goal, week, plan, onWeek, onClose }: { goal: RaceGoal; week
       if (plan.some((p) => weekOf(p.date) === w)) continue
       for (const r of rows) if (shiftDay(w, r.day) < goal.date) fresh.push(toData(r, w))
     }
-    if (fresh.length) await createMany('run_plan', fresh)
-    toast('success', 'Planning guardado')
+    const created = await createMany('run_plan', fresh)
+    touched.push(...(created ?? []).map((p) => p.id))
+    // Whatever failed has already been told.
+    if (done && created) toast('success', savedManyMessage(touched, 'Planning guardado'))
   }
 
   return (
@@ -336,7 +344,7 @@ function WeekModal({ goal, week, plan, onWeek, onClose }: { goal: RaceGoal; week
 const SAMPLE = 'fecha;tipo;distancia_km;ritmo;descripcion;estructura\n2026-12-01;Rodaje;8;6:30;Suave;\n2026-12-03;Series;8;;;5 min cal + 4x30s cortas rec 30s + 4x30s prog + 5-6x800 en 4:30 rec 3 min + 5 min enf\n2026-12-06;Larga;14;6:20;;'
 
 function ImportModal({ goal, existing, onClose }: { goal: RaceGoal; existing: RunPlanSession[]; onClose: () => void }) {
-  const { data, createMany } = useData()
+  const { data, createMany, savedManyMessage } = useData()
   const toast = useToast()
   const easy = useMemo(() => easyPace(data.runs, goalPace(goal)), [data.runs, goal])
   const input = useRef<HTMLInputElement>(null)
@@ -354,8 +362,8 @@ function ImportModal({ goal, existing, onClose }: { goal: RaceGoal; existing: Ru
   }
   async function save() {
     onClose()
-    const ok = await createMany('run_plan', fresh.map((s) => ({ ...s, goal_id: goal.id })))
-    if (ok) toast('success', `${fresh.length} sesiones importadas`)
+    const saved = await createMany('run_plan', fresh.map((s) => ({ ...s, goal_id: goal.id })))
+    if (saved) toast('success', savedManyMessage(saved.map((s) => s.id), `${fresh.length} sesiones importadas`))
   }
 
   return (

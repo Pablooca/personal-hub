@@ -68,7 +68,7 @@ const JIRA_PREFIX = /^([A-Za-z][A-Za-z0-9]+-\d+)[\s:·-]+(.+)$/
 
 /** A real task (it lands in Tareas), optionally with a date. */
 export function TaskForm({ onDone }: { onDone?: () => void }) {
-  const { data, create } = useData()
+  const { data, create, savedMessage } = useData()
   const toast = useToast()
   const [title, setTitle] = useState('')
   const [owner, setOwner] = useState('cat:personal')
@@ -81,11 +81,11 @@ export function TaskForm({ onDone }: { onDone?: () => void }) {
     const m = raw.match(JIRA_PREFIX)
     const [jira, text] = m ? [m[1], m[2].trim()] : [null, raw]
     setTitle('')
-    const ok = await create('project_tasks', newTask(text, owner.startsWith('cat:') ? { category: owner.slice(4) as TaskCategory } : { projectId: owner }, 'todo', jira, { due_date: due || null }))
-    if (ok) {
-      toast('success', 'Tarea añadida')
+    const saved = await create('project_tasks', newTask(text, owner.startsWith('cat:') ? { category: owner.slice(4) as TaskCategory } : { projectId: owner }, 'todo', jira, { due_date: due || null }))
+    if (saved) {
+      toast('success', savedMessage(saved.id, 'Tarea añadida'))
       onDone?.()
-    }
+    } else setTitle((now) => now || raw)
   }
   const today = new Date()
   const quick = (days: number) => {

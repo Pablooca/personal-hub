@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { Plus, Settings2, Trash2 } from 'lucide-react'
 import { Button, Card, Field, Modal, Segmented } from '../../components/ui'
+import { positiveAmount } from '../../lib/amount'
 import { matchRule } from '../../lib/budget'
 import { UNCATEGORIZED, categoryLabel, categoryNames, normaliseCategory } from '../../lib/categories'
 import { fmtMoney } from '../../lib/format'
 import { TX_STYLES } from '../../lib/theme'
 import { TX_TYPES, type Transaction, type TxType } from '../../lib/types'
+import { useChanged, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 
@@ -18,21 +20,11 @@ export interface TxDraft {
   account: string
 }
 
-/** Accepts "14,50", "1.234,56", "1,234.56", "14.50 €". Returns null if not a positive number. */
-export function parseAmount(raw: string): number | null {
-  let s = raw.replace(/[^\d.,-]/g, '')
-  const lastComma = s.lastIndexOf(',')
-  const lastDot = s.lastIndexOf('.')
-  if (lastComma > -1 && lastDot > -1) {
-    s = lastComma > lastDot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '')
-  } else if (lastComma > -1) {
-    s = /,\d{1,2}$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '')
-  } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
-    s = s.replace(/\./g, '')
-  }
-  const n = Math.abs(Number(s))
-  return Number.isFinite(n) && n > 0 && n < 100_000_000 ? Math.round(n * 100) / 100 : null
-}
+/**
+ * Category a new movement starts with. None is guessed: it goes to «Por revisar» unless you pick one or a rule
+ * recognises the concept (a type with a single category leaves nothing to choose).
+ */
+const startCategory = (names: string[]) => (names.length === 1 ? names[0] : UNCATEGORIZED)
 
 export function usePrimaryAccountName(): string {
   const { data } = useData()
@@ -44,7 +36,7 @@ const MANAGE = '__manage__'
 export function TxFields({ value, onChange, onManage }: { value: TxDraft; onChange: (patch: Partial<TxDraft>) => void; onManage: (tab: 'accounts' | 'categories') => void }) {
   const { data } = useData()
   const names = categoryNames(data, value.type)
-  const options = names.includes(value.category) || !value.category ? names : [value.category, ...names]
+  const options = [...new Set([UNCATEGORIZED, value.category || UNCATEGORIZED, ...names])]
   const accounts = data.accounts.map((a) => a.name)
   const accountOptions = accounts.includes(value.account) || !value.account ? accounts : [value.account, ...accounts]
 
@@ -53,7 +45,7 @@ export function TxFields({ value, onChange, onManage }: { value: TxDraft; onChan
       <Segmented
         className="w-full [&>button]:flex-1 [&>button]:justify-center"
         value={value.type}
-        onChange={(type) => onChange({ type, category: categoryNames(data, type)[0] ?? '' })}
+        onChange={(type) => onChange({ type, category: startCategory(categoryNames(data, type)) })}
         options={TX_TYPES.map((t) => ({ value: t, label: TX_STYLES[t].label }))}
       />
       <div className="grid grid-cols-2 gap-3">
@@ -71,7 +63,7 @@ export function TxFields({ value, onChange, onManage }: { value: TxDraft; onChan
           >
             {options.map((c) => (
               <option key={c} value={c}>
-                {c === UNCATEGORIZED ? '⚠ Sin categorizar' : categoryLabel(c)}
+                {c === UNCATEGORIZED ? '⚠ Sin categorizar (por revisar)' : categoryLabel(c)}
               </option>
             ))}
             <option value={MANAGE}>＋ Gestionar categorías…</option>
@@ -103,20 +95,21 @@ const toRow = (v: TxDraft, amount: number) => ({
   type: v.type,
   amount,
   date: v.date,
-  category: normaliseCategory(v.category) || 'other',
+  category: normaliseCategory(v.category) || UNCATEGORIZED,
   concept: v.concept.trim(),
   account: v.account.trim() || 'Cuenta principal',
 })
 
 export function QuickEntry({ defaultDate, onManage, bare, onDone }: { defaultDate: string; onManage: (tab: 'accounts' | 'categories') => void; bare?: boolean; onDone?: () => void }) {
-  const { data, create } = useData()
+  const { data, create, savedMessage } = useData()
   const toast = useToast()
+  const { busy, run, open: stillOpen } = useSubmit()
   const primary = usePrimaryAccountName()
   const blank = (type: TxType = 'expense'): TxDraft => ({
     type,
     amount: '',
     date: defaultDate,
-    category: categoryNames(data, type)[0] ?? '',
+    category: startCategory(categoryNames(data, type)),
     concept: '',
     account: type === 'investment' ? (data.accounts.find((a) => a.kind === 'savings')?.name ?? primary) : primary,
   })
@@ -131,18 +124,21 @@ export function QuickEntry({ defaultDate, onManage, bare, onDone }: { defaultDat
   const [categoryTouched, setCategoryTouched] = useState(false)
   const autoAccount = blank(v.type).account
   if (!accountTouched && v.account !== autoAccount) setV((x) => ({ ...x, account: autoAccount }))
-  if (!v.category && categoryNames(data, v.type)[0]) setV((x) => ({ ...x, category: categoryNames(data, x.type)[0] }))
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    const amount = parseAmount(v.amount)
+  async function save() {
+    const amount = positiveAmount(v.amount)
     if (amount === null || !v.date) return
-    if (await create('transactions', toRow(v, amount))) {
-      toast('success', `${TX_STYLES[v.type].label}: ${fmtMoney(amount)}`)
-      setV(blank(v.type))
-      setCategoryTouched(false)
-      onDone?.()
-    }
+    const saved = await create('transactions', toRow(v, amount))
+    if (!saved) return
+    toast('success', savedMessage(saved.id, `${TX_STYLES[v.type].label}: ${fmtMoney(amount)}${saved.category === UNCATEGORIZED ? ' · en «Por revisar»' : ''}`))
+    if (!stillOpen()) return
+    setV(blank(v.type))
+    setCategoryTouched(false)
+    onDone?.()
+  }
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    void run(save)
   }
 
   const form = (
@@ -154,17 +150,17 @@ export function QuickEntry({ defaultDate, onManage, bare, onDone }: { defaultDat
             setV((x) => {
               if (p.account !== undefined) setAccountTouched(true)
               if (p.type && p.type !== x.type) setAccountTouched(false)
-              if (p.category !== undefined && p.type === undefined) setCategoryTouched(true)
+              if (p.category !== undefined) setCategoryTouched(p.type === undefined)
               const next = { ...x, ...p }
               // A rule picks the category while you type, unless you already chose one.
-              if (p.concept !== undefined && !categoryTouched) next.category = matchRule(data.category_rules, p.concept, next.type)?.category ?? next.category
+              if (p.type !== undefined || (p.concept !== undefined && !categoryTouched)) next.category = matchRule(data.category_rules, next.concept, next.type)?.category ?? startCategory(categoryNames(data, next.type))
               // Switching to "Saved" pre-selects a savings account; switching back restores the primary.
               if (p.type && p.type !== x.type) next.account = blank(p.type).account
               return next
             })
           }
         />
-        <Button type="submit" variant="primary" className="w-full" disabled={parseAmount(v.amount) === null}>
+        <Button type="submit" variant="primary" className="w-full" disabled={busy || positiveAmount(v.amount) === null}>
           <Plus className="size-4" /> Añadir {TX_STYLES[v.type].label.toLowerCase()}
         </Button>
         {v.type === 'investment' && <p className="text-center font-mono text-[10px] text-faint">Mueve dinero de tu cuenta principal a «{v.account}».</p>}
@@ -186,16 +182,21 @@ export function QuickEntry({ defaultDate, onManage, bare, onDone }: { defaultDat
 }
 
 export function TxModal({ tx, onClose, onManage }: { tx: Transaction; onClose: () => void; onManage: (tab: 'accounts' | 'categories') => void }) {
-  const { data, create, update, remove } = useData()
+  const { data, create, update, remove, savedMessage } = useData()
+  const toast = useToast()
+  const { busy, run, open: stillOpen } = useSubmit()
   const [always, setAlways] = useState(false)
-  const [v, setV] = useState<TxDraft>({ type: tx.type, amount: String(tx.amount), date: tx.date, category: tx.category, concept: tx.concept, account: tx.account })
-  const amount = parseAmount(v.amount)
+  const [v, setV] = useState<TxDraft>({ type: tx.type, amount: String(tx.amount).replace('.', ','), date: tx.date, category: tx.category, concept: tx.concept, account: tx.account })
+  const amount = positiveAmount(v.amount)
+  const dirty = useChanged(v, always)
 
   async function save() {
     if (amount === null) return
-    onClose()
-    await update('transactions', tx.id, toRow(v, amount))
-    if (always && canRule) await create('category_rules', { pattern: pattern.slice(0, 120), type: v.type, category: normaliseCategory(v.category) })
+    // The rule first: if the movement then fails, trying again finds the rule made and does not repeat it.
+    if (always && canRule && !(await create('category_rules', { pattern: pattern.slice(0, 120), type: v.type, category: normaliseCategory(v.category) }))) return
+    if (!(await update('transactions', tx.id, toRow(v, amount)))) return
+    toast('success', savedMessage(tx.id, 'Movimiento guardado'))
+    if (stillOpen()) onClose()
   }
   const pattern = v.concept.trim().split(/[,*]/)[0].trim()
   const canRule = pattern.length >= 2 && v.category !== tx.category && v.category !== UNCATEGORIZED && matchRule(data.category_rules, v.concept, v.type)?.category !== normaliseCategory(v.category)
@@ -204,6 +205,7 @@ export function TxModal({ tx, onClose, onManage }: { tx: Transaction; onClose: (
     <Modal
       open
       onClose={onClose}
+      dirty={dirty}
       title="Editar movimiento"
       footer={
         <>
@@ -220,15 +222,15 @@ export function TxModal({ tx, onClose, onManage }: { tx: Transaction; onClose: (
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant="primary" onClick={save} disabled={amount === null}>
-            Guardar
+          <Button variant="primary" onClick={() => void run(save)} disabled={amount === null || busy}>
+            {busy ? 'Guardando…' : 'Guardar'}
           </Button>
         </>
       }
     >
       <TxFields value={v} onChange={(p) => setV((x) => ({ ...x, ...p }))} onManage={onManage} />
       {canRule && (
-        <label className="mt-3 flex min-h-9 items-center gap-2 text-sm">
+        <label className="mt-3 flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11">
           <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={always} onChange={(e) => setAlways(e.target.checked)} /> Hacerlo siempre con «{pattern.slice(0, 40)}»
         </label>
       )}

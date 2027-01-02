@@ -8,6 +8,7 @@ import { parseDeck, type ParsedDeck } from '../../lib/pokemon/deck'
 import { diffLists, versionOn } from '../../lib/pokemon/season'
 import { emptyTally, matchesOf, played, recordText, rivalKey, tally, winRate } from '../../lib/pokemon/stats'
 import type { MatchupNote, TcgDeck } from '../../lib/types'
+import { useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
 import { ARCHETYPE } from './data'
 import { DeckIcons, fmtRate } from './parts'
@@ -57,7 +58,7 @@ export function Versions({ deck }: { deck: TcgDeck }) {
               </ul>
             )}
             {i > 0 && (
-              <button type="button" className="mt-2 inline-flex min-h-8 items-center gap-1 text-xs text-faint hover:text-rose-600" onClick={() => void remove('deck_versions', v.id)}>
+              <button type="button" className="mt-2 inline-flex min-h-8 items-center gap-1 text-xs text-faint hover:text-rose-600 pointer-coarse:min-h-11" onClick={() => void remove('deck_versions', v.id)}>
                 <Trash2 className="size-3.5" /> Borrar esta versión
               </button>
             )}
@@ -68,18 +69,18 @@ export function Versions({ deck }: { deck: TcgDeck }) {
   )
 }
 
-/** Keep the history when a list changes. */
+/** Keep the history when a list changes. False if it could not be written. */
 export function useSaveVersion() {
   const { data, create, update } = useData()
-  return async (deck: TcgDeck, nextList: string, note: string, today: string) => {
+  return async (deck: TcgDeck, nextList: string, note: string, today: string): Promise<boolean> => {
     const same = (a: string, b: string) => diffLists(parseDeck(a).cards, parseDeck(b).cards).length === 0
-    if (same(deck.list_text, nextList)) return
+    if (same(deck.list_text, nextList)) return true
     const own = data.deck_versions.filter((v) => v.deck_id === deck.id)
-    if (!own.length) await create('deck_versions', { deck_id: deck.id, from_date: deck.created_at.slice(0, 10), list_text: deck.list_text, note: '' })
+    if (!own.length && !(await create('deck_versions', { deck_id: deck.id, from_date: deck.created_at.slice(0, 10), list_text: deck.list_text, note: '' }))) return false
     // Several edits in a day are one version — unless the first one started today.
-    const current = own.find((v) => v.from_date === today && own.length > 1)
-    if (current) await update('deck_versions', current.id, { list_text: nextList, note: note || current.note })
-    else await create('deck_versions', { deck_id: deck.id, from_date: today, list_text: nextList, note })
+    const current = own.length > 1 ? own.filter((v) => v.from_date === today).sort((a, b) => b.created_at.localeCompare(a.created_at))[0] : undefined
+    if (current) return update('deck_versions', current.id, { list_text: nextList, note: note || current.note })
+    return (await create('deck_versions', { deck_id: deck.id, from_date: today, list_text: nextList, note })) !== null
   }
 }
 
@@ -122,6 +123,7 @@ export function Owned({ deck, parsed, alloc, prints }: { deck: TcgDeck; parsed: 
 // ------------------------------------------------------------------- notes
 export function MatchupNotes({ deckId }: { deckId: string }) {
   const { data, create, update, remove } = useData()
+  const { busy, run } = useSubmit()
   const [adding, setAdding] = useState(false)
   const [rival, setRival] = useState<RivalDeck>({ id: '', icons: [], name: '' })
   const notes = data.matchup_notes.filter((n) => n.deck_id === deckId || n.deck_id === null).sort((a, b) => a.name.localeCompare(b.name))
@@ -130,8 +132,8 @@ export function MatchupNotes({ deckId }: { deckId: string }) {
 
   async function add() {
     if (!key || exists) return
+    if (!(await create('matchup_notes', { deck_id: deckId, archetype: key, name: rival.name || 'Personalizado', icons: rival.icons, notes: '' }))) return
     setAdding(false)
-    await create('matchup_notes', { deck_id: deckId, archetype: key, name: rival.name || 'Personalizado', icons: rival.icons, notes: '' })
     setRival({ id: '', icons: [], name: '' })
   }
   return (
@@ -145,7 +147,7 @@ export function MatchupNotes({ deckId }: { deckId: string }) {
       {adding && (
         <div className="rounded-xl border border-line p-3">
           <RivalDeckPicker value={rival} onChange={setRival} invalid={false} />
-          <Button className="mt-3" variant="primary" disabled={!key || exists || (rival.id === 'other' && !rival.icons.length)} onClick={() => void add()}>
+          <Button className="mt-3" variant="primary" disabled={busy || !key || exists || (rival.id === 'other' && !rival.icons.length)} onClick={() => void run(add)}>
             {exists ? 'Ya tiene notas' : 'Crear nota'}
           </Button>
         </div>
@@ -167,11 +169,14 @@ function NoteRow({ note, onSave, onRemove }: { note: MatchupNote; onSave: (t: st
       <div className="mb-2 flex items-center gap-2">
         <DeckIcons icons={note.icons} size={32} label={note.name} />
         <span className="min-w-0 flex-1 truncate text-sm font-semibold">{ARCHETYPE.get(note.archetype)?.name ?? note.name}</span>
-        <button type="button" aria-label={`Borrar notas contra ${note.name}`} onClick={onRemove} className="grid size-9 place-items-center rounded-lg text-faint hover:text-rose-600">
+        <button type="button" aria-label={`Borrar notas contra ${note.name}`} onClick={onRemove} className="grid size-9 place-items-center rounded-lg text-faint hover:text-rose-600 pointer-coarse:size-11">
           <Trash2 className="size-4" />
         </button>
       </div>
-      <textarea className="field min-h-20 text-sm" aria-label={`Notas contra ${note.name}`} value={text} maxLength={5000} placeholder="Salir primero o segundo, cartas clave, qué evitar…" onChange={(e) => setText(e.target.value)} onBlur={() => text !== note.notes && onSave(text)} />
+      <textarea className="field min-h-20 text-sm" aria-label={`Notas contra ${note.name}`} value={text} maxLength={5000} placeholder="Salir primero o segundo, cartas clave, qué evitar…" onChange={(e) => setText(e.target.value)} onBlur={() => text !== note.notes && onSave(text)}
+        // Esc closes the window without leaving the field: save first.
+        onKeyDown={(e) => e.key === 'Escape' && e.currentTarget.blur()}
+      />
     </li>
   )
 }
@@ -179,6 +184,7 @@ function NoteRow({ note, onSave, onRemove }: { note: MatchupNote; onSave: (t: st
 /** Shown while recording a round: the plan against that deck, editable in place. */
 export function RivalNote({ deckId, rival }: { deckId: string | null; rival: RivalDeck }) {
   const { data, create, update } = useData()
+  const { busy, run } = useSubmit()
   const key = rival.id ? rivalKey({ opponent_archetype: rival.id, opponent_icons: rival.icons, opponent_deck_name: rival.name }) : ''
   const note = data.matchup_notes.find((n) => n.archetype === key && n.deck_id === deckId) ?? data.matchup_notes.find((n) => n.archetype === key && n.deck_id === null)
   const [editing, setEditing] = useState(false)
@@ -186,9 +192,10 @@ export function RivalNote({ deckId, rival }: { deckId: string | null; rival: Riv
   if (!key || (rival.id === 'other' && !rival.icons.length)) return null
 
   async function save() {
-    setEditing(false)
-    if (note) await update('matchup_notes', note.id, { notes: text })
-    else if (text.trim()) await create('matchup_notes', { deck_id: deckId, archetype: key, name: rival.name || 'Personalizado', icons: rival.icons, notes: text })
+    const ok = note
+      ? await update('matchup_notes', note.id, { notes: text })
+      : !text.trim() || (await create('matchup_notes', { deck_id: deckId, archetype: key, name: rival.name || 'Personalizado', icons: rival.icons, notes: text })) !== null
+    if (ok) setEditing(false)
   }
   return (
     <div className="mt-4 rounded-xl border border-accent/40 bg-accent/5 p-3">
@@ -197,7 +204,7 @@ export function RivalNote({ deckId, rival }: { deckId: string | null; rival: Riv
         {!editing && (
           <button
             type="button"
-            className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-accent hover:underline"
+            className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-accent hover:underline pointer-coarse:min-h-11"
             onClick={() => {
               setText(note?.notes ?? '')
               setEditing(true)
@@ -210,8 +217,8 @@ export function RivalNote({ deckId, rival }: { deckId: string | null; rival: Riv
       {editing ? (
         <div className="mt-2 space-y-2">
           <textarea className="field min-h-24 text-sm" aria-label="Plan de partida" value={text} maxLength={5000} onChange={(e) => setText(e.target.value)} />
-          <Button type="button" size="sm" variant="primary" onClick={() => void save()}>
-            Guardar plan
+          <Button type="button" size="sm" variant="primary" disabled={busy} onClick={() => void run(save)}>
+            {busy ? 'Guardando…' : 'Guardar plan'}
           </Button>
         </div>
       ) : (

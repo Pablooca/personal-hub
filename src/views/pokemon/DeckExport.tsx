@@ -89,6 +89,7 @@ export function DeckExport({ deck, onClose }: { deck: TcgDeck; tournament: Tourn
       open
       wide
       onClose={onClose}
+      dirty={false}
       title="Mazo en imagen"
       footer={
         <>

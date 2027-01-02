@@ -110,6 +110,7 @@ export function DeckStatsExport({ deck: start, onClose, only, scope }: { deck: T
       open
       wide
       onClose={onClose}
+      dirty={false}
       title="Estadísticas del mazo"
       footer={
         <>
@@ -128,14 +129,14 @@ export function DeckStatsExport({ deck: start, onClose, only, scope }: { deck: T
       }
     >
       <div className="mb-3 grid gap-2 sm:grid-cols-2">
-        <select className="field h-9 min-w-0 text-sm" aria-label="Mazo" value={deckId} onChange={(e) => (setDeckId(e.target.value), setDay(''))}>
+        <select className="field h-9 min-w-0 text-sm pointer-coarse:h-11" aria-label="Mazo" value={deckId} onChange={(e) => (setDeckId(e.target.value), setDay(''))}>
           {decks.map((d) => (
             <option key={d.id} value={d.id}>
               {deckText(d)}
             </option>
           ))}
         </select>
-        <select className="field h-9 min-w-0 text-sm" aria-label="Día" value={day} onChange={(e) => setDay(e.target.value)}>
+        <select className="field h-9 min-w-0 text-sm pointer-coarse:h-11" aria-label="Día" value={day} onChange={(e) => setDay(e.target.value)}>
           <option value="">{filtered && scope ? `Todos los días (${scope})` : 'Todos los días'}</option>
           {days.map(([d, n]) => (
             <option key={d} value={d}>

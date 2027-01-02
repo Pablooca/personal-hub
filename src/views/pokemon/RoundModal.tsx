@@ -1,11 +1,13 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import prevo from '../../data/pokemon/prevo.json'
 import { detectArchetype } from '../../lib/pokemon/ptcgl'
 import { listPokemon } from '../../lib/pokemon/rivalList'
 import { rivalFields } from '../birmingham/shared'
-import { LossReasons, RivalConcedes } from '../birmingham/LossReasons'
+import { LessonField, LossReasons, RivalConcedes } from '../birmingham/LossReasons'
 import { Mulligans } from '../birmingham/Mulligans'
-import { fitReasons, reasonsOf } from '../../lib/pokemon/quickLog'
+import { reasonsOf } from '../../lib/pokemon/quickLog'
+import { customRivalIncomplete, logFields } from '../../lib/pokemon/matchRow'
+import { useChanged, useSubmit } from '../../lib/useSubmit'
 import { useMeta } from '../birmingham/useMeta'
 import { RivalListField, RoundLogsField, type PendingLog } from './RoundLogs'
 import { ClipboardPaste, Plus, Search, Trash2, X } from 'lucide-react'
@@ -16,6 +18,7 @@ import { AGREED_DRAW, decided, isAgreedDraw, isFreeWin, maxGames, resultFromGame
 import { NATURES, natureLabel, natureOf, parseTeam } from '../../lib/pokemon/team'
 import type { MatchFormat, RivalPokemon, RoundGame, RoundPhase, RoundResult, Tournament, TournamentRound, VgcTeam } from '../../lib/types'
 import { useData } from '../../state/data'
+import { useToast } from '../../state/toast'
 import { RivalNote } from './DeckExtras'
 import { readNextTable } from './Rivals'
 import { META, SPECIES, useChampions, type Champions } from './data'
@@ -33,7 +36,7 @@ export function Toggle<T extends string>({ label, value, options, onChange }: { 
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={cx('min-h-10 flex-1 rounded-lg border px-2.5 text-sm whitespace-nowrap transition', options.length > 4 && 'basis-[30%]', o.value === value ? cx('font-semibold', o.cls ?? 'border-accent bg-accent/10') : 'border-line bg-surface-2 text-muted hover:text-fg')}
+          className={cx('min-h-10 flex-1 rounded-lg border px-2.5 text-sm whitespace-nowrap transition pointer-coarse:min-h-11', options.length > 4 && 'basis-[30%]', o.value === value ? cx('font-semibold', o.cls ?? 'border-accent bg-accent/10') : 'border-line bg-surface-2 text-muted hover:text-fg')}
         >
           {o.label}
         </button>
@@ -86,7 +89,7 @@ export function GamesEditor({
                 options={RESULTS.map((r) => ({ value: r, label: RESULT_STYLES[r].label, cls: RESULT_STYLES[r].cls }))}
               />
             </div>
-            <button type="button" aria-label={`Quitar partida ${i + 1}`} className="grid size-8 shrink-0 place-items-center rounded-lg text-faint hover:bg-surface-2 hover:text-fg" onClick={() => onChange(games.filter((_, j) => j !== i))}>
+            <button type="button" aria-label={`Quitar partida ${i + 1}`} className="grid size-8 shrink-0 place-items-center rounded-lg text-faint hover:bg-surface-2 hover:text-fg pointer-coarse:size-11" onClick={() => onChange(games.filter((_, j) => j !== i))}>
               <X className="size-4" />
             </button>
           </div>
@@ -133,7 +136,9 @@ export function RoundModal({
   onClose: () => void
   onSaved: (another: boolean) => void
 }) {
-  const { data, create, update, remove } = useData()
+  const { data, create, update, remove, savedMessage } = useData()
+  const toast = useToast()
+  const { busy: saving, run, open: stillOpen } = useSubmit()
   const champions = useChampions()
   const tcg = t.game === 'tcg'
   const format: MatchFormat = roundFormat(t, { phase, number })
@@ -206,11 +211,12 @@ export function RoundModal({
     }
   }
 
-  const customInvalid = tcg && rival.id === 'other' && rival.icons.length === 0
+  const customInvalid = tcg && customRivalIncomplete(rival)
+  const changed = useChanged(games, result, dice, first, opponent, rival, mons, mine, notes, reasons, lesson, mulls, oppMulls, table, dropped, pending.length, list)
   /** Nothing was played: no games, dice or decks to record. A no-show still has a rival. */
   const unplayed = result !== null && (result === 'id' || isFreeWin(result))
   const tieInCut = phase === 'top_cut' && result === 'tie'
-  const ok = result !== null && !tieInCut && !(customInvalid && !unplayed)
+  const ok = !saving && result !== null && !tieInCut && !(customInvalid && !unplayed)
 
   function changeGames(next: RoundGame[]) {
     setGames(next)
@@ -221,14 +227,14 @@ export function RoundModal({
     if (games.length) setGames(games.map((g, i) => (i === 0 ? { ...g, first: v } : g)))
   }
 
+  /** What a previous try that failed half way did write, so that it is not written twice. */
+  const done = useRef<{ id: string | null; logs: Set<PendingLog> }>({ id: null, logs: new Set() })
   async function save(another: boolean) {
     if (!ok || result === null) return
     const bye = result === 'bye'
     const agreed = result === 'id'
     const free = agreed || isFreeWin(result)
     const team = mons.filter((m) => m.species)
-    const lost = tcg && result === 'loss'
-    const tags = tcg && (result === 'win' || result === 'loss' || result === 'tie') ? fitReasons(result, reasons) : []
     const played = tcg ? games : games.map((g) => cleanPicks(g, team))
     // The round keeps every Pokémon I brought in some game (or the old round-level choice).
     const brought = [...new Set(played.flatMap((g) => g.mine ?? []))]
@@ -249,26 +255,28 @@ export function RoundModal({
       opponent_list: free || !tcg ? '' : list.trim(),
       table_number: phase === 'swiss' && result !== 'bye' && Number(table) >= 1 ? Math.min(5000, Math.floor(Number(table))) : null,
       notes,
-      // New fields only when they matter, so rounds still save before schema.sql adds them.
-      ...(tags.length || round?.reasons?.length ? { reasons: tags } : {}),
-      ...((tcg && !free && mulls) || round?.mulligans ? { mulligans: tcg && !free ? mulls : 0 } : {}),
-      ...((tcg && !free && oppMulls) || round?.opp_mulligans ? { opp_mulligans: tcg && !free ? oppMulls : 0 } : {}),
-      ...((lost && lesson.trim()) || round?.lesson ? { lesson: lost ? lesson.trim().slice(0, 200) : '' } : {}),
+      ...(tcg ? logFields({ result: result === 'win' || result === 'loss' || result === 'tie' ? result : null, reasons, lesson, mulls, oppMulls }, round) : {}),
     }
-    onSaved(another)
     // The rival's record is kept in its own card: never overwrite it from here.
-    let id = round?.id ?? null
-    if (round) await update('tournament_rounds', round.id, bye ? { ...row, opponent_record: null } : row)
-    else id = (await create('tournament_rounds', { ...row, opponent_record: null }))?.id ?? null
+    let id = round?.id ?? done.current.id
+    if (id) {
+      if (!(await update('tournament_rounds', id, bye ? { ...row, opponent_record: null } : row))) return
+    } else id = done.current.id = (await create('tournament_rounds', { ...row, opponent_record: null }))?.id ?? null
+    if (!id) return
     // The logs are kept to replay each game board by board in Road to Birmingham.
     for (const r of dropped) await remove('ptcgl_replays', r)
-    if (!id || free) return
-    for (const p of pending)
-      await create('ptcgl_replays', {
+    for (const p of free ? [] : pending) {
+      if (done.current.logs.has(p)) continue
+      const kept = await create('ptcgl_replays', {
         match_id: null, round_id: id, deck_id: t.deck_id, date: t.date, player: p.parsed.player.slice(0, 60), opponent: p.parsed.opponent.slice(0, 60),
         archetype: (meta && detectArchetype(meta.decks, p.parsed.oppPokemon, prevo)?.id) || '',
         result: p.parsed.result, went_first: p.parsed.wentFirst, log_text: p.text, annotations: [],
       })
+      if (!kept) return
+      done.current.logs.add(p)
+    }
+    toast('success', savedMessage(id, round ? 'Ronda actualizada' : 'Ronda guardada'))
+    if (stillOpen()) onSaved(another)
   }
 
   const title = phase === 'swiss' ? `Ronda ${number}${isMultiPhase(t) ? ` · Fase ${phaseOf(t, number).index + 1}` : ''}` : cutRoundLabel(t.top_cut_size, number)
@@ -278,6 +286,8 @@ export function RoundModal({
       open
       full
       onClose={onClose}
+      // Anything typed in the blocks inside (the plan against the rival…) still counts when nothing here has changed.
+      dirty={changed || undefined}
       title={
         <span className="flex items-center gap-2">
           {title}
@@ -305,12 +315,12 @@ export function RoundModal({
             Cancelar
           </Button>
           {!round && (phase === 'swiss' ? t.swiss_rounds === null || number < t.swiss_rounds : result !== null && result !== 'id' && scored(result) === 'win') && (
-            <Button className="hidden sm:inline-flex" disabled={!ok} onClick={() => void save(true)}>
+            <Button className="max-sm:hidden" disabled={!ok} onClick={() => void run(() => save(true))}>
               Guardar y siguiente
             </Button>
           )}
-          <Button variant="primary" disabled={!ok} onClick={() => void save(false)}>
-            Guardar
+          <Button variant="primary" disabled={!ok} onClick={() => void run(() => save(false))}>
+            {saving ? 'Guardando…' : 'Guardar'}
           </Button>
         </>
       }
@@ -321,7 +331,7 @@ export function RoundModal({
           {phase === 'swiss' && result !== 'bye' && (
             <label className="flex items-center gap-3">
               <span className="label mb-0 shrink-0">Mesa</span>
-              <input className="field num h-9 w-24 px-2" inputMode="numeric" value={table} placeholder="—" aria-label="Número de mesa" onChange={(e) => setTable(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+              <input className="field num h-9 w-24 px-2 pointer-coarse:h-11" inputMode="numeric" value={table} placeholder="—" aria-label="Número de mesa" onChange={(e) => setTable(e.target.value.replace(/\D/g, '').slice(0, 4))} />
               <span className="text-xs text-muted">Afina la probabilidad de Top Cut</span>
             </label>
           )}
@@ -380,6 +390,7 @@ export function RoundModal({
           {tcg && result !== 'bye' && result !== 'id' && result !== 'no_show' && result !== null && <Mulligans mine={mulls} rival={oppMulls} onMine={setMulls} onRival={setOppMulls} />}
           {tcg && result === 'win' && <RivalConcedes reasons={reasons} onReasons={setReasons} />}
           {tcg && result === 'loss' && <LossReasons reasons={reasons} onReasons={setReasons} lesson={lesson} onLesson={setLesson} />}
+          {tcg && result !== null && result !== 'loss' && (lesson || round?.lesson) && <LessonField value={lesson} onChange={setLesson} />}
 
           {result !== 'bye' && (
             <Field label="Nombre del rival (opcional)">
@@ -494,7 +505,7 @@ export function RivalDeckPicker({ value, onChange, invalid }: { value: RivalDeck
       </div>
 
       {!q && list.length > TOP && (
-        <button type="button" className="mt-3 min-h-9 text-sm font-medium text-accent hover:underline" onClick={() => setAll((x) => !x)}>
+        <button type="button" className="mt-3 min-h-9 text-sm font-medium text-accent hover:underline pointer-coarse:min-h-11" onClick={() => setAll((x) => !x)}>
           {all ? 'Ver solo los más jugados' : `Ver los ${list.length} arquetipos`}
         </button>
       )}
@@ -504,9 +515,9 @@ export function RivalDeckPicker({ value, onChange, invalid }: { value: RivalDeck
           <div>
             <span className="label">Pokémon representativos (1 o 2)</span>
             <SpritePicker value={value.icons} onChange={(icons) => onChange({ ...value, icons })} />
-            {invalid && <p className="mt-1.5 text-xs text-amber-800 dark:text-amber-300">Elige al menos un Pokémon para identificar el mazo.</p>}
+            {invalid && <p className="mt-1.5 text-xs text-amber-800 dark:text-amber-300">Elige al menos un Pokémon o escribe el nombre del mazo.</p>}
           </div>
-          <Field label="Nombre del mazo (opcional)">
+          <Field label="Nombre del mazo">
             <input className="field" value={value.name} maxLength={120} onChange={(e) => onChange({ ...value, name: e.target.value })} placeholder="Personalizado" />
           </Field>
         </div>
@@ -585,7 +596,7 @@ export function VgcSide({ mons, setMons, mine, setMine, team, max = 4, perGame =
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="label">{max > 4 ? `Equipo del rival (hasta ${max})` : `Pokémon del rival (hasta ${max})`}</span>
           {max > 4 && (
-            <button type="button" className="mb-1.5 inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-accent hover:underline" onClick={() => setPasting((x) => !x)}>
+            <button type="button" className="mb-1.5 inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-accent hover:underline pointer-coarse:min-h-11" onClick={() => setPasting((x) => !x)}>
               <ClipboardPaste className="size-4" /> Pegar equipo
             </button>
           )}
@@ -655,7 +666,7 @@ function RivalMon({
         </span>
         <Combobox className="min-w-0 flex-1" label={`Especie del rival ${n}`} placeholder="Pokémon…" value={mon.species} options={speciesOptions} onChange={(species) => onChange({ ...mon, species })} />
         {onRemove && (
-          <button type="button" onClick={onRemove} aria-label={`Quitar Pokémon ${n}`} className="grid size-9 shrink-0 place-items-center rounded-lg text-faint hover:bg-surface-2 hover:text-fg">
+          <button type="button" onClick={onRemove} aria-label={`Quitar Pokémon ${n}`} className="grid size-9 shrink-0 place-items-center rounded-lg text-faint hover:bg-surface-2 hover:text-fg pointer-coarse:size-11">
             <X className="size-4" />
           </button>
         )}

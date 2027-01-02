@@ -215,7 +215,9 @@ curl -X POST "https://<project-ref>.supabase.co/functions/v1/apple-pay-webhook" 
 - **Cada gasto que entra por Apple Pay** → mensaje al instante, enviado por `apple-pay-webhook` tras registrarlo. Las importaciones y los gastos manuales no avisan.
 - **Eventos con hora** → avisos **10 y 5 minutos antes** y **al terminar**.
 - **Entregas de Estudios** (no marcadas como hechas ni calificadas) → avisos **1 día, 3 h, 1 h, 30 min y 5 min antes** (`DELIVERY_REMINDERS="1440,180,60,30,5"`).
-- **Exámenes de Estudios** → avisos **1 mes, 2 semanas, 1 semana, 2 días, 1 día, 3 h y 1 h antes** (`EXAM_REMINDERS="43200,20160,10080,2880,1440,180,60"`). Si añades un examen con menos margen, el aviso que corresponda salta en ese momento con el tiempo real que queda. `pg_cron` llama cada minuto a la función `telegram-notify` y `notification_log` garantiza que cada aviso se envía una sola vez. Los eventos de todo el día no avisan.
+- **Exámenes de Estudios** → avisos **1 mes, 2 semanas, 1 semana, 2 días, 1 día, 3 h y 1 h antes** (`EXAM_REMINDERS="43200,20160,10080,2880,1440,180,60"`). Si añades un examen con menos margen, el aviso que corresponda salta en ese momento con el tiempo real que queda. `pg_cron` llama cada minuto a la función `telegram-notify` y `notification_log` evita repetirlos. Los eventos de todo el día no avisan.
+- **Solo tus datos**: la función filtra por el secreto `OWNER_USER_ID` (Authentication → Users → User UID). Sin él, o si no es un UUID, no lee nada ni envía recordatorios: lo verás en sus logs.
+- **Si Telegram falla**, reintenta en el momento y luego cada minuto mientras el aviso siga vigente (los de «ha terminado», 5 minutos). Si lo rechaza todo (token mal o bot bloqueado), prueba una vez cada cuarto de hora.
 - **Resúmenes y alertas** (hora local; cada una se cambia con un secreto, `off` la desactiva):
 
   | Aviso | Por defecto | Secreto |
@@ -239,7 +241,7 @@ Configuración (una vez):
    ```bash
    supabase functions deploy telegram-notify --no-verify-jwt
    openssl rand -hex 32                     # → <notify-secret>
-   supabase secrets set NOTIFY_SECRET=<notify-secret>
+   supabase secrets set NOTIFY_SECRET=<notify-secret> OWNER_USER_ID=<tu-user-uuid>
    # SQL Editor:
    #   select vault.create_secret('https://<ref>.supabase.co/functions/v1/telegram-notify', 'telegram_notify_url');
    #   select vault.create_secret('<notify-secret>', 'telegram_notify_secret');
@@ -264,6 +266,7 @@ Opcional: `EVENT_REMINDERS="15,5"` y `DELIVERY_REMINDERS="1440,180,60,30,5"` cam
 | `npm run dev` | Servidor de desarrollo |
 | `npm run build` | Comprobación de tipos (`tsc -b`) y build de producción |
 | `npm run preview` | Sirve el build de producción en local |
+| `npm run e2e` | Pruebas en un iPhone simulado contra un Supabase de mentira (ver `e2e/browser.mjs`). En un Mac: `npm i --no-save playwright && npx playwright install chromium` y `npm run e2e -- chromium` |
 | `npm run typecheck` | Solo comprobación de tipos |
 | `npm test` | Tests unitarios (notas de Estudios, webhook de Apple Pay y mensajes de Telegram) |
 

@@ -84,7 +84,7 @@ export function RoundLogsField({
               <span className="num shrink-0 text-xs whitespace-nowrap text-muted">Partida {k + 1}</span>
               {outcome(r.result, r.went_first)}
               <span className="min-w-0 flex-1 truncate text-xs text-faint">vs {r.opponent} · guardado</span>
-              <button type="button" aria-label={`Quitar el log de la partida ${k + 1}`} className="grid size-8 shrink-0 place-items-center rounded-lg text-faint hover:text-rose-600" onClick={() => onRemoveSaved(r.id)}>
+              <button type="button" aria-label={`Quitar el log de la partida ${k + 1}`} className="grid size-8 shrink-0 place-items-center rounded-lg text-faint hover:text-rose-600 pointer-coarse:size-11" onClick={() => onRemoveSaved(r.id)}>
                 <Trash2 className="size-4" />
               </button>
             </li>
@@ -94,7 +94,7 @@ export function RoundLogsField({
               <span className="num shrink-0 text-xs whitespace-nowrap text-muted">Partida {saved.length + k + 1}</span>
               {outcome(p.parsed.result, p.parsed.wentFirst)}
               <span className="min-w-0 flex-1 truncate text-xs text-faint">vs {p.parsed.opponent} · {p.parsed.turns.length - 1} turnos · nuevo</span>
-              <button type="button" aria-label={`Quitar el log nuevo de la partida ${saved.length + k + 1}`} className="grid size-8 shrink-0 place-items-center rounded-lg text-faint hover:text-rose-600" onClick={() => onRemovePending(k)}>
+              <button type="button" aria-label={`Quitar el log nuevo de la partida ${saved.length + k + 1}`} className="grid size-8 shrink-0 place-items-center rounded-lg text-faint hover:text-rose-600 pointer-coarse:size-11" onClick={() => onRemovePending(k)}>
                 <Trash2 className="size-4" />
               </button>
             </li>
@@ -103,7 +103,7 @@ export function RoundLogsField({
       )}
 
       {!full && !open && (
-        <button type="button" className="mt-2 inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-accent hover:underline" onClick={() => setOpen(true)}>
+        <button type="button" className="mt-2 inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-accent hover:underline pointer-coarse:min-h-11" onClick={() => setOpen(true)}>
           <Plus className="size-4" /> {count ? `Pegar el log de la partida ${count + 1}` : 'Pegar log'}
         </button>
       )}
@@ -152,7 +152,7 @@ export function RivalListField({ value, onChange }: { value: string; onChange: (
   const deck = useMemo(() => (value.trim() ? parseDeck(value) : null), [value])
   if (!open)
     return (
-      <button type="button" className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-accent hover:underline" onClick={() => setOpen(true)}>
+      <button type="button" className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-accent hover:underline pointer-coarse:min-h-11" onClick={() => setOpen(true)}>
         <FileText className="size-4" /> Añadir la lista del rival
       </button>
     )

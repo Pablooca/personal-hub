@@ -2,7 +2,8 @@ import type { MetaFile } from '../../lib/pokemon/meta'
 import type { Match } from '../../lib/pokemon/stats'
 import type { TrainGame } from '../../lib/pokemon/training'
 import type { GameCause, MatchFormat } from '../../lib/types'
-import { ARCHETYPE, META } from '../pokemon/data'
+import { foldName, rivalOf as rivalIdentity } from '../../lib/pokemon/rivalId'
+import { ARCHETYPE, META, slugName } from '../pokemon/data'
 import { causeFor } from '../../lib/pokemon/quickLog'
 
 /** The single cause the Entreno analysis reads: the saved one, or the one the quick-log reasons imply (rounds only have reasons). */
@@ -16,22 +17,13 @@ export const TRAINING_START = '2026-12-12'
 /** Demo Mode has no history: its sample games are dated from two weeks ago. */
 export const trainingStart = (demo: boolean) => (demo ? '2000-01-01' : TRAINING_START)
 
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’']/g, "'").trim()
-
-/** Labs archetype of an opponent, from the app archetype (by name) or the custom deck name. */
-export function labsIdOf(meta: MetaFile, r: Pick<Match['r'], 'opponent_archetype' | 'opponent_deck_name'>): string | null {
-  if (meta.decks.some((d) => d.id === r.opponent_archetype)) return r.opponent_archetype
-  const byName = new Map(meta.decks.map((d) => [fold(d.name), d.id]))
-  if (r.opponent_archetype && r.opponent_archetype !== 'other') {
-    const a = ARCHETYPE.get(r.opponent_archetype)
-    if (a) return byName.get(fold(a.name)) ?? null
-  }
-  return r.opponent_deck_name ? (byName.get(fold(r.opponent_deck_name)) ?? null) : null
-}
+type Row = Parameters<typeof rivalIdentity>[1]
+/** Who the rival was: Labs archetype when known, else the app archetype or the custom deck, each by its own name. */
+export const rivalOf = (meta: MetaFile, r: Row) => rivalIdentity(meta, r, ARCHETYPE, slugName)
 
 /** How a Labs archetype is stored in a match: the app archetype when it exists, else a custom deck. */
 export function rivalFields(d: { id: string; name: string; icons: string[] }): { opponent_archetype: string; opponent_icons: string[]; opponent_deck_name: string } {
-  const app = META.archetypes.find((a) => fold(a.name) === fold(d.name))
+  const app = META.archetypes.find((a) => foldName(a.name) === foldName(d.name))
   return app ? { opponent_archetype: app.id, opponent_icons: app.icons, opponent_deck_name: '' } : { opponent_archetype: 'other', opponent_icons: d.icons, opponent_deck_name: d.name }
 }
 
@@ -42,7 +34,7 @@ export function trainGames(meta: MetaFile, ms: readonly Match[], deckIds: Readon
     if (m.t.game !== 'tcg' || !m.t.deck_id || !deckIds.has(m.t.deck_id) || m.t.date < from) continue
     const res = m.r.result
     if (res !== 'win' && res !== 'loss' && res !== 'tie') continue
-    out.push({ result: res, format: m.format, wentFirst: m.r.went_first, cause: causeOfRow(m.r as { cause?: GameCause; reasons?: string[] }), rival: labsIdOf(meta, m.r), date: m.t.date })
+    out.push({ result: res, format: m.format, wentFirst: m.r.went_first, cause: causeOfRow(m.r as { cause?: GameCause; reasons?: string[] }), rival: rivalOf(meta, m.r).rival || null, date: m.t.date })
   }
   return out
 }

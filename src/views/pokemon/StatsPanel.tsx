@@ -252,7 +252,7 @@ function MatchupGrid({ matrix, deckOf, deckName, name }: { matrix: Matrix; deckO
             ))}
           </div>
         )}
-        <select className="field ml-auto h-8 w-auto py-0 text-xs" aria-label="Ordenar rivales" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+        <select className="field ml-auto h-8 w-auto py-0 text-xs pointer-coarse:h-11" aria-label="Ordenar rivales" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
           {SORTS.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -320,7 +320,7 @@ function MatchupGrid({ matrix, deckOf, deckName, name }: { matrix: Matrix; deckO
 
 function DeckChip({ on, onClick, label, t, children }: { on: boolean; onClick: () => void; label: string; t: Tally | undefined; children: ReactNode }) {
   return (
-    <button type="button" aria-pressed={on} aria-label={label} title={label} onClick={onClick} className={cx('inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs transition', on ? 'border-accent bg-accent/10 font-medium' : 'border-line hover:bg-surface-2')}>
+    <button type="button" aria-pressed={on} aria-label={label} title={label} onClick={onClick} className={cx('inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs transition pointer-coarse:h-11', on ? 'border-accent bg-accent/10 font-medium' : 'border-line hover:bg-surface-2')}>
       {children}
       {t && <span className="num text-muted">{fmtRate(winRate(t))}</span>}
     </button>

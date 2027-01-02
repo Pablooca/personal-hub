@@ -176,7 +176,7 @@ export function Combobox({
           }}
         />
         {value && !open ? (
-          <button type="button" onClick={() => onChange('')} aria-label={`Quitar ${label}`} className="absolute inset-y-0 right-0 grid w-8 place-items-center text-faint hover:text-fg">
+          <button type="button" onClick={() => onChange('')} aria-label={`Quitar ${label}`} className="absolute inset-y-0 right-0 grid w-8 pointer-coarse:w-11 place-items-center text-faint hover:text-fg">
             <X className="size-3.5" />
           </button>
         ) : (
@@ -200,7 +200,7 @@ export function Combobox({
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => choose(o)}
               onMouseEnter={() => setActive(i)}
-              className={cx('flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-sm', i === active && 'bg-surface-2', o.value === value && 'font-semibold')}
+              className={cx('flex min-h-9 pointer-coarse:min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 text-sm', i === active && 'bg-surface-2', o.value === value && 'font-semibold')}
             >
               {o.icon}
               <span className="truncate">{o.label}</span>
