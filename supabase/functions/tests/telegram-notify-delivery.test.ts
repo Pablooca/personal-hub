@@ -218,6 +218,19 @@ test('the function itself: tick needs a valid owner; test and message do not', a
   await import('../telegram-notify/index.ts')
   const call = (body: unknown) => handler(new Request('https://x.invalid', { method: 'POST', headers: { Authorization: `Bearer ${env.NOTIFY_SECRET}` }, body: JSON.stringify(body) }))
 
+  // Deployed with --no-verify-jwt: this check is the only thing between the function and the internet.
+  const as = (authorization: string | undefined, method = 'POST') =>
+    handler(new Request('https://x.invalid', { method, headers: authorization === undefined ? {} : { Authorization: authorization }, ...(method === 'POST' ? { body: '{"kind":"test"}' } : {}) }))
+  for (const auth of [undefined, '', 'Bearer', 'Bearer ', 'Bearer mal', `Bearer ${env.NOTIFY_SECRET}x`, env.NOTIFY_SECRET, `Basic ${env.NOTIFY_SECRET}`]) assert.equal((await as(auth)).status, 401, String(auth))
+  assert.equal((await as(`Bearer ${env.NOTIFY_SECRET}`, 'GET')).status, 405)
+  const good = env.NOTIFY_SECRET
+  for (const weak of ['', 'corto']) {
+    env.NOTIFY_SECRET = weak // not set, or easy to guess: closed for everyone
+    assert.equal((await as(`Bearer ${weak}`)).status, 500)
+  }
+  env.NOTIFY_SECRET = good
+  assert.deepEqual([clients, db.reads.length, texts.length], [0, 0, 0])
+
   for (const bad of [undefined, 'yo']) {
     if (bad) env.OWNER_USER_ID = bad
     assert.equal((await call({ kind: 'tick' })).status, 500)
