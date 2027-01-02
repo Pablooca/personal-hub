@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import {
+  AlertTriangle,
   CloudOff,
   Database,
   Footprints,
@@ -93,7 +94,7 @@ export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, o
       return false
     }
   })
-  const { offline, pending } = useData()
+  const { offline, pending, refused } = useData()
   const [showData, setShowData] = useState(false)
   const [more, setMore] = useState(false)
   const [bar, setBar] = useState(readBar)
@@ -102,8 +103,12 @@ export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, o
   const [searching, setSearching] = useState(false)
   const inMore = !bar.includes(view)
   const current = NAV.find((n) => n.id === view) ?? NAV[0]
-  const syncLabel = offline ? 'Sin conexión' : `${pending} sin enviar`
-  const waiting = offline || pending > 0
+  // A refused change needs a decision; a pending one only time.
+  const rejected = refused.length > 0
+  const syncLabel = rejected ? `${refused.length} ${refused.length === 1 ? 'rechazado' : 'rechazados'}` : pending ? `${pending} sin enviar` : 'Sin conexión'
+  const waiting = rejected || offline || pending > 0
+  const syncTone = rejected ? 'bg-rose-500/10 text-rose-800 dark:text-rose-300' : 'bg-amber-500/10 text-amber-800 dark:text-amber-200'
+  const SyncIcon = rejected ? AlertTriangle : CloudOff
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -212,8 +217,8 @@ export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, o
               </div>
             )}
             {waiting && (
-              <button type="button" onClick={() => setShowData(true)} title={syncLabel} className={cx('flex w-full items-center gap-2 rounded-lg bg-amber-500/10 text-xs text-amber-800 dark:text-amber-200', collapsed ? 'h-8 justify-center' : 'px-3 py-1.5')}>
-                <CloudOff className="size-3.5 shrink-0" /> {!collapsed && syncLabel}
+              <button type="button" onClick={() => setShowData(true)} title={syncLabel} className={cx('flex w-full items-center gap-2 rounded-lg text-xs', syncTone, collapsed ? 'h-8 justify-center' : 'px-3 py-1.5')}>
+                <SyncIcon className="size-3.5 shrink-0" /> {!collapsed && syncLabel}
               </button>
             )}
             <div className={cx('flex gap-1', collapsed ? 'flex-col items-center' : 'items-center')}>
@@ -250,8 +255,8 @@ export function Shell({ view, onNavigate, demo, userLabel, theme, toggleTheme, o
             </div>
             <div className="flex items-center gap-1">
               {waiting && (
-                <button type="button" onClick={() => setShowData(true)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 text-xs text-amber-800 dark:text-amber-200">
-                  <CloudOff className="size-3.5" /> {syncLabel}
+                <button type="button" onClick={() => setShowData(true)} className={cx('inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-xs', syncTone)}>
+                  <SyncIcon className="size-3.5 shrink-0" /> {syncLabel}
                 </button>
               )}
               <button type="button" onClick={() => setSearching(true)} aria-label="Buscar" className="grid size-10 place-items-center rounded-lg text-muted">
