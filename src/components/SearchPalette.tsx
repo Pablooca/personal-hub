@@ -40,6 +40,12 @@ export function SearchPalette({ onAdd, onClose }: { onAdd: (kind: AddKind) => vo
   const deferred = useDeferredValue(query)
   const [active, setActive] = useState(0)
   const list = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  // After the dialog has taken the focus, which it doesn't give to a combobox by itself.
+  useEffect(() => {
+    const t = setTimeout(() => input.current?.focus())
+    return () => clearTimeout(t)
+  }, [])
   const found = useSheets()
   const [recents] = useState(readRecents)
 
@@ -87,7 +93,7 @@ export function SearchPalette({ onAdd, onClose }: { onAdd: (kind: AddKind) => vo
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
         <input
-          autoFocus
+          ref={input}
           className="field h-11 pl-9"
           role="combobox"
           aria-expanded

@@ -4,6 +4,7 @@ export default (t) => {
   const openSearch = async () => {
     await t.b.js(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true })))
     await t.b.find({ css: `${DIALOG} [role=combobox]` })
+    await t.b.until('se puede escribir sin tocar nada más', () => t.b.js(() => document.activeElement?.getAttribute('role') === 'combobox'))
   }
   const ask = async (text) => {
     await openSearch()
