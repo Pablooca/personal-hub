@@ -15,7 +15,7 @@ import type { NewRow, OwnedCard } from '../../lib/types'
 import { savedAll, useChanged, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
-import { parseAmount } from '../finance/TxForms'
+import { positiveAmount } from '../../lib/amount'
 import { META } from './data'
 import { SET_BY_ID, categoryOf, fetchByNumber, fetchCard, image, isStandard, standardPrint, priceOf, searchCards, usePrints, type ApiCard, type ApiHit } from './cards'
 
@@ -450,8 +450,8 @@ function CardModal({ card: c, alloc, onClose }: { card: OwnedCard; alloc: Alloca
     }
   }, [c.language, c.tcgdex_id])
 
-  const price = own.trim() ? parseAmount(own) : null
-  const cost = paid.trim() ? parseAmount(paid) : null
+  const price = own.trim() ? positiveAmount(own) : null
+  const cost = paid.trim() ? positiveAmount(paid) : null
   const ok = f.quantity >= 1 && (!own.trim() || price !== null) && (!paid.trim() || cost !== null)
 
   async function save() {
@@ -1102,7 +1102,7 @@ function PriceQueue({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const c = data.owned_cards.find((x) => x.id === queue[at])
-  const price = parseAmount(text)
+  const price = positiveAmount(text)
 
   async function save() {
     if (!c || price === null) return

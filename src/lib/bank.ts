@@ -1,4 +1,5 @@
 /** Bank statement → movements, with duplicate detection. Pure functions. */
+import { readAmount, roundCents } from './amount.ts'
 import type { Cell } from './xls'
 import type { Transaction } from './types'
 
@@ -23,14 +24,9 @@ export function parseBankDate(x: Cell): string | null {
 }
 
 export function parseBankAmount(x: Cell): number | null {
-  if (typeof x === 'number') return Math.round(x * 100) / 100
-  if (!x) return null
-  let s = x.replace(/[^\d,.\-−+]/g, '').replace('−', '-')
-  if (!/\d/.test(s)) return null
-  if (s.lastIndexOf(',') > s.lastIndexOf('.')) s = s.replace(/\./g, '').replace(',', '.')
-  else s = s.replace(/,/g, '')
-  const n = Number(s)
-  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null
+  // A numeric cell is already a number (1.234 there is one euro and a bit, not a thousand).
+  if (typeof x === 'number') return Number.isFinite(x) ? roundCents(x) : null
+  return x ? readAmount(x) : null
 }
 
 /** Card and account numbers never get into the database. */
@@ -109,19 +105,32 @@ export interface ImportRow extends BankRow {
 
 const DAY = 86_400_000
 const days = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / DAY
-/** Account-side sign of a stored movement. */
-const signed = (t: Transaction) => (t.type === 'income' ? t.amount : -t.amount)
+/**
+ * What a stored movement looks like in the statement of `account`; null if it cannot be there.
+ * A savings transfer is stored once, on the savings account, but both banks list it: as money in on the savings
+ * account and as money out on the primary one (the same as in `accountBalances`).
+ */
+function inStatement(t: Transaction, account: string, primary: string | undefined): number | null {
+  if (t.type !== 'investment') return t.account === account ? (t.type === 'income' ? t.amount : -t.amount) : null
+  // Without savings accounts they are noted on the primary one itself: there it is money out too.
+  if (account === primary || (primary === undefined && t.account !== account)) return -t.amount
+  return t.account === account ? t.amount : null
+}
 
 /**
  * Exact: same day and amount (counting repeats). Possible: same amount within
- * four days — typically a card payment already recorded by Apple Pay.
+ * four days — typically a card payment already recorded by Apple Pay. Both need the same sign:
+ * 200 € received is not the 200 € sent to savings that day.
  */
-export function markDuplicates(rows: BankRow[], existing: Transaction[], account: string): ImportRow[] {
-  const pool = existing.filter((t) => t.account === account || t.type === 'investment')
+export function markDuplicates(rows: BankRow[], existing: Transaction[], account: string, primary?: string): ImportRow[] {
+  const pool = existing.flatMap((t) => {
+    const amount = inStatement(t, account, primary)
+    return amount === null ? [] : [{ t, amount }]
+  })
   const used = new Set<string>()
   const out: ImportRow[] = rows.map((r) => ({ ...r, state: 'new' as ImportState, match: null }))
   const take = (r: ImportRow, state: ImportState, test: (t: Transaction) => boolean) => {
-    const t = pool.find((x) => !used.has(x.id) && Math.abs(Math.abs(signed(x)) - Math.abs(r.amount)) < 0.005 && (x.type === 'investment' || Math.sign(signed(x)) === Math.sign(r.amount)) && test(x))
+    const t = pool.find((x) => !used.has(x.t.id) && Math.abs(x.amount - r.amount) < 0.005 && test(x.t))?.t
     if (!t) return
     used.add(t.id)
     r.state = state
