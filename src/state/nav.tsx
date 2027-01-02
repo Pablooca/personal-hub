@@ -38,6 +38,8 @@ export function NavProvider({ onNavigate, children }: { onNavigate: (v: ViewId) 
           return to({ view: 'studies', parts: ['subject', t.id] })
         case 'plan':
           return to({ view: 'studies', parts: ['plan', t.id] })
+        case 'sheet':
+          return to({ view: 'cheatsheets', parts: t.id.split('/') })
         case 'tournament': {
           const page = pokemon(data.tournaments.find((x) => x.id === t.id)?.game, 'tournaments', null)
           return to({ ...page, parts: [...page.parts!, t.id] })

@@ -11,6 +11,8 @@ export const SOURCE_LABELS: Record<AgendaSource, string> = { run: 'Entrenos', st
 
 export type Target =
   | { kind: 'event' | 'task' | 'project' | 'subject' | 'run' | 'session' | 'goal' | 'tournament' | 'deck' | 'team' | 'tx' | 'card' | 'match' | 'bill' | 'plan' | 'lesson'; id: string }
+  /** Cheat sheet, or one of its sections: `docker`, `docker/<section>`. */
+  | { kind: 'sheet'; id: string }
 
 export interface AgendaItem {
   key: string

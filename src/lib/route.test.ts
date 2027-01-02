@@ -17,6 +17,7 @@ test('every address is read back the same', () => {
   const all = [
     r('overview'), r('projects', ['new']), r('studies', ['program', ID, 'subjects']), r('studies', ['plan', ID]), r('languages', ['de', 'workshop']),
     r('pokemon', ['vgc', 'library'], { kind: 'team', id: ID }), r('pokemon', ['calculator']), r('birmingham', ['day2']), r('projects', ['a/b ñ?#%']), r('calendar', [], { kind: 'event', id: 'x&y:z' }),
+    r('cheatsheets', ['docker', 'imagenes-y-capas']), r('cheatsheets', ['docker', 'plan']),
     ...readdirSync(new URL('../data/cheatsheets', import.meta.url)).filter((f) => f.endsWith('.md')).map((f) => r('cheatsheets', [f.slice(0, -3)])),
   ]
   for (const x of all) assert.deepEqual(parseRoute(fullUrl(x)), x, fullUrl(x))

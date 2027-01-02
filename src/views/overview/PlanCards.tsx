@@ -1,11 +1,12 @@
 import { ArrowRight, ListChecks } from 'lucide-react'
 import type { ViewId } from '../../components/Shell'
-import { Button, Card, Check, Empty, ProgressBar, cx } from '../../components/ui'
+import { Button, Card, Check, ProgressBar, cx } from '../../components/ui'
 import { fmtMinutes, totals } from '../../lib/dailyPlan'
 import { usePlanner, usePlannerActions } from '../../state/usePlanner'
 import { SourceBadge } from '../daily/parts'
 import { SubjectLegend } from '../studies/SubjectLegend'
 import { OpenTestButton } from '../studies/TestsPanel'
+import { ShortList } from './ShortList'
 
 /** Today's Master blocks with a quick checkbox and the minutes left. */
 export function TodayPlanCard({ onNavigate }: { onNavigate: (v: ViewId) => void }) {
@@ -33,10 +34,11 @@ export function TodayPlanCard({ onNavigate }: { onNavigate: (v: ViewId) => void 
         {week.exam.active && <span className="text-xs text-amber-700 dark:text-amber-400">Semana de exámenes</span>}
       </div>
       {list.length === 0 ? (
-        <Empty>Hoy no hay bloques: día libre.</Empty>
+        <p className="text-sm text-muted">Hoy no hay bloques: día libre.</p>
       ) : (
-        <ul className="space-y-1.5">
-          {list.map((e) => (
+        <ShortList
+          max={4}
+          rows={list.map((e) => (
             <li key={e.key} className={cx('flex items-center gap-3 rounded-lg border border-l-[3px] border-line bg-surface-2 px-3 py-2', e.source === 'master' ? 'border-l-violet-500' : 'border-l-sky-500')}>
               <Check checked={e.done} onChange={(v) => void toggle(e, v)} label={`Completar ${e.title}`} />
               <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onNavigate('daily')}>
@@ -49,7 +51,7 @@ export function TodayPlanCard({ onNavigate }: { onNavigate: (v: ViewId) => void 
               {e.item && !e.done && <OpenTestButton item={e.item} />}
             </li>
           ))}
-        </ul>
+        />
       )}
       <SubjectLegend className="mt-2" ids={list.map((e) => e.subject_id)} />
     </Card>

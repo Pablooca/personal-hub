@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { useEffect, Fragment, useMemo, useState } from 'react'
 import { Check, Copy, ExternalLink, FileDown, Search } from 'lucide-react'
 import { PageHeader } from '../../components/Shell'
 import { Button, Card, Empty, Segmented, cx } from '../../components/ui'
@@ -44,7 +44,7 @@ function quick(blocks: Block[]) {
 }
 
 export function CheatSheetsView() {
-  const [asked] = useRoute().parts
+  const [asked, section] = useRoute().parts
   const language = CHEATSHEETS.find((s) => s.id === asked)?.id ?? readLanguage()
   const [query, setQuery] = useState('')
   const [detail, setDetail] = useState<'quick' | 'full'>(() => {
@@ -59,10 +59,17 @@ export function CheatSheetsView() {
   const sheet = CHEATSHEETS.find((s) => s.id === language) ?? CHEATSHEETS[0]
   const sections = useMemo(() => parseSheet(sheet.source), [sheet])
 
+  // An address may ask for a section: `#/chuletas/docker/<section>`.
+  useEffect(() => {
+    if (!section) return
+    const t = setTimeout(() => document.getElementById(`cs-${section}`)?.scrollIntoView())
+    return () => clearTimeout(t)
+  }, [sheet, section])
+
   const isReference = sheet.pillar === 'reference'
 
-  function pick(id: string, section?: string) {
-    if (id !== language) router().navigate({ view: 'cheatsheets', parts: [id] })
+  function pick(id: string, at?: string) {
+    if (id !== language || at) router().navigate({ view: 'cheatsheets', parts: at ? [id, at] : [id] })
     setQuery('')
     setFailed(false)
     try {
@@ -70,7 +77,6 @@ export function CheatSheetsView() {
     } catch {
       /* ignore */
     }
-    if (section) setTimeout(() => document.getElementById(`cs-${section}`)?.scrollIntoView())
   }
 
   function pickDetail(value: 'quick' | 'full') {
