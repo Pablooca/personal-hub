@@ -9,7 +9,7 @@ import { useData } from '../../state/data'
 import { DeckIcons, RESULT_STYLES } from '../pokemon/parts'
 import { useBirmingham, type Evaluation } from './context'
 import { listDiff, openingOf } from './deckMath'
-import { labsIdOf, pct, rec3Text } from './shared'
+import { pct, rec3Text, rivalOf } from './shared'
 import { Bar, DeckSelect, Kpi, Light, deckLabel } from './ui'
 
 const STATUS: { value: TestingStatus; label: string }[] = [
@@ -217,10 +217,16 @@ function BlindSpots({ spots, games, deck }: { spots: BlindSpot[]; games: number;
 
 // ---------------------------------------------------------------- ladder vs tournament meta
 function LadderVsMeta({ ev }: { ev: Evaluation }) {
-  const { meta, shares } = useBirmingham()
+  const { file, meta, shares, ms } = useBirmingham()
   const ladder = ladderShares(ev.stats)
+  // Decks outside the meta (typed by hand) keep their own name and icons.
+  const outside = new Map<string, { id: string; name: string; icons: string[] }>()
+  for (const m of ms) {
+    const r = m.t.game === 'tcg' ? rivalOf(file, m.r) : null
+    if (r && ladder.has(r.rival)) outside.set(r.rival, { id: r.rival, name: r.rivalName, icons: r.rivalIcons })
+  }
   const ids = [...new Set([...meta.decks.slice(0, 8).map((d) => d.id), ...[...ladder].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id]) => id)])]
-  const rows = ids.map((id) => ({ d: meta.decks.find((x) => x.id === id)!, real: shares.get(id) ?? 0, mine: ladder.get(id) ?? 0, rec: ev.stats.byRival.get(id) })).filter((r) => r.d)
+  const rows = ids.map((id) => ({ d: meta.decks.find((x) => x.id === id) ?? outside.get(id)!, real: shares.get(id) ?? 0, mine: ladder.get(id) ?? 0, rec: ev.stats.byRival.get(id) })).filter((r) => r.d)
   const max = Math.max(...rows.map((r) => Math.max(r.real, r.mine)), 1)
   return (
     <Card title="Ladder vs meta real de torneo" bodyClass="p-0">
@@ -320,7 +326,7 @@ function Volume({ deck }: { deck: TcgDeck }) {
 
 function Recent({ deck }: { deck: TcgDeck }) {
   const { data, remove } = useData()
-  const { file, meta, family, from } = useBirmingham()
+  const { file, family, from } = useBirmingham()
   const ids = new Set(family ? familyOf(data.tcg_decks, deck.id).map((d) => d.id) : [deck.id])
   const recent = data.pokemon_matches.filter((m) => m.game === 'tcg' && m.deck_id && ids.has(m.deck_id) && m.date >= from).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at)).slice(0, 6)
   return (
@@ -333,7 +339,7 @@ function Recent({ deck }: { deck: TcgDeck }) {
             <li key={m.id} className="flex items-center gap-2 px-4 py-1.5 text-sm">
               <span className={cx('grid size-7 shrink-0 place-items-center rounded-lg border text-xs font-bold', RESULT_STYLES[m.result].cls)}>{RESULT_STYLES[m.result].short}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate">{meta.decks.find((d) => d.id === labsIdOf(file, m))?.name ?? (m.opponent_deck_name || 'Rival')}</span>
+                <span className="block truncate">{rivalOf(file, m).rivalName || 'Rival'}</span>
                 <span className="block truncate text-[11px] text-faint">
                   {m.date.slice(8)}/{m.date.slice(5, 7)} · {m.format.toUpperCase()}
                   {m.went_first !== null ? ` · ${m.went_first ? '1.º' : '2.º'}` : ''}

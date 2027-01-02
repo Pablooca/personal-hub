@@ -10,7 +10,7 @@ export interface TrainGame {
   format: 'bo1' | 'bo3'
   wentFirst: boolean | null
   cause: GameCause
-  /** Limitless Labs archetype of the rival; null = unknown / not in the meta. */
+  /** Limitless Labs archetype of the rival, or its own key when it is not in the meta (see rivalId.ts); null = unknown. */
   rival: string | null
   date: string
 }
