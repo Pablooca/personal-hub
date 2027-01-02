@@ -39,10 +39,9 @@ export function OwnIcons({ deck, team, size = 32 }: { deck?: TcgDeck | null; tea
 
 const ORDER: Record<TournamentStatus, number> = { in_progress: 0, planned: 1, finished: 2, dropped: 2 }
 
-export function Tournaments({ game, initialId = null, onCalculator, since }: { game: PokemonGame; initialId?: string | null; onCalculator: (s: CalcSeed) => void; /** Only tournaments from this day (Road to Birmingham training). */ since?: string }) {
+export function Tournaments({ game, openId, onOpen, onCalculator, since }: { game: PokemonGame; /** The one open, and how to open another (null = back to the list). */ openId: string | null; onOpen: (id: string | null) => void; onCalculator: (s: CalcSeed) => void; /** Only tournaments from this day (Road to Birmingham training). */ since?: string }) {
   const { data } = useData()
   const [editing, setEditing] = useState<Tournament | 'new' | null>(null)
-  const [openId, setOpenId] = useState<string | null>(initialId)
   const open = data.tournaments.find((t) => t.id === openId)
 
   const all = useMemo(
@@ -62,7 +61,7 @@ export function Tournaments({ game, initialId = null, onCalculator, since }: { g
   const record = tally(matchesOf(list, list.flatMap((t) => rounds.get(t.id) ?? [])))
   const totalCp = list.reduce((a, t) => a + (t.cp ?? 0), 0)
 
-  if (open) return <TournamentDetail tournament={open} onBack={() => setOpenId(null)} onCalculator={onCalculator} />
+  if (open) return <TournamentDetail tournament={open} onBack={() => onOpen(null)} onCalculator={onCalculator} />
 
   return (
     <>
@@ -106,7 +105,7 @@ export function Tournaments({ game, initialId = null, onCalculator, since }: { g
             const cut = rs.filter((r) => r.phase === 'top_cut')
             return (
               <li key={t.id} className="min-w-0">
-                <button type="button" onClick={() => setOpenId(t.id)} className="card flex w-full items-start gap-3 p-4 text-left transition hover:border-line-strong">
+                <button type="button" onClick={() => onOpen(t.id)} className="card flex w-full items-start gap-3 p-4 text-left transition hover:border-line-strong">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge className={STATUS_LABELS[t.status].cls}>{STATUS_LABELS[t.status].label}</Badge>
@@ -159,7 +158,7 @@ export function Tournaments({ game, initialId = null, onCalculator, since }: { g
           tournament={editing === 'new' ? null : editing}
           defaultGame={game}
           onClose={() => setEditing(null)}
-          onCreated={(id) => setOpenId(id)}
+          onCreated={onOpen}
         />
       )}
     </>

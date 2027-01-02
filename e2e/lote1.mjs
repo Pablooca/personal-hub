@@ -373,6 +373,106 @@ check('2A · Dos dispositivos con valores distintos: ninguno se pisa', async () 
   return 'cada uno conserva el suyo hasta que cambies uno'
 })
 
+const hash = () => b.js(() => location.hash)
+const at = (want) => b.until(`la dirección ${want}`, async () => (want instanceof RegExp ? want.test(await hash()) : (await hash()) === want))
+const dialogs = () => b.count({ css: DIALOG })
+/** Opens the app at an address, as from a link or reloading. */
+const visit = async (h) => {
+  await b.goto('about:blank').catch(() => {})
+  await b.goto(APP + h)
+  await b.find({ css: 'main button' })
+  await b.sleep(400)
+}
+check('2B · Cada sección y ficha se abre y se recarga por su dirección bajo /personal-hub/', async () => {
+  await start('overview')
+  const p = rows('projects')[0]
+  const s = rows('study_subjects')[0]
+  const t = rows('tournaments')[0]
+  const d = rows('tcg_decks')[0]
+  const places = [
+    ['#/inicio'], ['#/plan-diario'], ['#/idiomas/fr/examenes'], ['#/calendario'], ['#/tareas'], ['#/finanzas'], ['#/running/estimador'], ['#/salud/pasos'], ['#/birmingham/metajuego'], ['#/chuletas/docker'],
+    [`#/proyectos/${p.id}`, p.title, 'Todos los proyectos'], [`#/estudios/asignatura/${s.id}`, s.name, rows('study_programs').find((x) => x.id === s.program_id).name], [`#/pokemon/${t.game}/torneos/${t.id}`, t.name, 'Torneos'], [`#/pokemon/tcg/mazos?ver=mazo:${d.id}`, d.name],
+  ]
+  for (const [h, name, parent] of places) {
+    const dialog = h.includes('?ver=')
+    await visit(h)
+    if (name) await b.until(`${h} enseña «${name}»`, () => b.js((n, css) => [...document.querySelectorAll(css)].some((e) => (e.value ?? '').includes(n) || e.textContent.includes(n)), name, dialog ? `${DIALOG}, ${DIALOG} input` : 'main'))
+    // The card itself, not the list that also names it.
+    if (parent) await b.find({ css: 'main button', text: parent })
+    if (h.includes('/torneos/')) await b.find({ css: 'main h2', text: t.name })
+    await at(h)
+    assert.equal(await dialogs(), dialog ? 1 : 0, h)
+  }
+  return `${places.length} direcciones`
+})
+check('2B · Atrás vuelve de la ficha a la lista, donde estaba, y luego a la sección anterior', async () => {
+  await start('overview')
+  await b.js(() => (location.hash = '#/proyectos'))
+  await b.click({ css: 'main article', nth: 3 })
+  await at(/^#\/proyectos\/.+/)
+  await b.back()
+  await at('#/proyectos')
+  await b.find({ css: 'main article' })
+  await b.until('la lista vuelve a su sitio', () => b.js(() => scrollY > 50))
+  await b.back()
+  await at('#/inicio')
+  return 'ficha, lista con su desplazamiento, Inicio'
+})
+check('2B · Atrás cierra la ventana y no la página; con cambios, pregunta', async () => {
+  await start('tasks')
+  await b.click({ css: 'main button, main article, main [role=button]', text: new RegExp(rows('project_tasks').find((t) => t.status === 'todo').title.replace(/[.*+?^${}()|[\]\\]/g, '.')).toString() })
+  await at(/^#\/tareas\?ver=tarea:/)
+  await b.back()
+  await b.until('se cierra', async () => (await dialogs()) === 0)
+  assert.equal(await hash(), '#/tareas')
+  // And with something written.
+  await b.js(() => history.forward())
+  await b.sleep(300)
+  assert.equal(await dialogs(), 0)
+  const t = rows('project_tasks')[0]
+  await visit(`#/tareas?ver=tarea:${t.id}`)
+  await b.fill({ css: `${DIALOG} input:not([type=checkbox]):not([type=date])` }, 'Título a medias')
+  for (let i = 0; i < 2; i++) {
+    await b.back()
+    await b.find({ css: '[role=alertdialog] button', text: 'Seguir editando' })
+    await b.click({ css: '[role=alertdialog] button', text: 'Seguir editando' })
+    await b.until('sigue abierta', async () => (await b.count({ css: '[role=alertdialog]' })) === 0)
+  }
+  assert.equal(await b.on({ css: `${DIALOG} input:not([type=checkbox]):not([type=date])` }, (e) => e.value), 'Título a medias')
+  await b.back()
+  await b.click({ css: '[role=alertdialog] button', text: 'Descartar' })
+  await b.until('se cierra', async () => (await dialogs()) === 0)
+  await at('#/tareas')
+  assert.notEqual(t.title, 'Título a medias')
+  return 'limpia se cierra; con cambios pregunta 3 de 3 veces y no pierde el texto'
+})
+check('2B · Atrás en un proyecto sin guardar pregunta; descartar lleva a la lista', async () => {
+  await openProject()
+  await at(/^#\/proyectos\/.+/)
+  await b.back()
+  await b.click({ css: '[role=alertdialog] button', text: 'Seguir editando' })
+  assert.equal(await b.on({ label: 'Nombre del proyecto' }, (e) => e.value), 'Nombre nuevo')
+  await b.sleep(200)
+  await b.back()
+  await b.click({ css: '[role=alertdialog] button', text: 'Descartar' })
+  await at('#/proyectos')
+  await b.find({ css: 'main article' })
+  assert.equal(rows('projects').some((p) => p.title === 'Nombre nuevo'), false)
+  return 'nada guardado, nada perdido sin preguntar'
+})
+check('2B · Buscar y abrir un resultado deja un solo paso atrás', async () => {
+  await start('finance')
+  await b.js(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true })))
+  const p = rows('projects')[1]
+  await b.fill({ css: `${DIALOG} [role=combobox]` }, p.title)
+  await b.click({ css: `${DIALOG} button, ${DIALOG} [role=option]`, text: new RegExp(p.title.slice(0, 12).replace(/[^\w ]/g, '.')).toString() })
+  await at(`#/proyectos/${p.id}`)
+  await b.back()
+  await at('#/finanzas')
+  assert.equal(await dialogs(), 0)
+  return 'Finanzas → búsqueda → proyecto → Atrás → Finanzas'
+})
+
 // ------------------------------------------------------------ run
 const root = fileURLToPath(new URL('..', import.meta.url))
 const dist = mkdtempSync(join(tmpdir(), 'hub-e2e-'))

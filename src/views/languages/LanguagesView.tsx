@@ -6,6 +6,7 @@ import { LANGUAGE_FLAGS, LANGUAGE_NAMES, PHASES, STATUS_LABELS, courseProgress, 
 import { LANGUAGE_STATUSES, type LanguageId, type LanguageStatus } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useFocusTarget } from '../../state/nav'
+import { router, useRoute } from '../../state/router'
 import { lessonStates, useCourses, usePlannerActions } from '../../state/usePlanner'
 import { Exams } from './Exams'
 import { LevelTag, useLanguageState, useWeeklyActivity } from './parts'
@@ -13,12 +14,16 @@ import { Syllabus } from './Syllabus'
 import { Workshop, type Draft } from './Workshop'
 
 type Tab = 'syllabus' | 'workshop' | 'exams'
+const TABS: Tab[] = ['syllabus', 'workshop', 'exams']
 
 export function LanguagesView() {
   const courses = useCourses()
   const { settings, status } = useLanguageState(null)
-  const [lang, setLang] = useState<LanguageId>(() => (status.de !== 'waiting' ? 'de' : status.fr !== 'waiting' ? 'fr' : 'it'))
-  const [tab, setTab] = useState<Tab>('syllabus')
+  const { parts } = useRoute()
+  const [usual] = useState<LanguageId>(() => (status.de !== 'waiting' ? 'de' : status.fr !== 'waiting' ? 'fr' : 'it'))
+  const lang = (['de', 'fr', 'it'] as const).find((l) => l === parts[0]) ?? usual
+  const tab = TABS.find((t) => t === parts[1]) ?? 'syllabus'
+  const go = useCallback((l: LanguageId, t: Tab) => router().navigate({ view: 'languages', parts: [l, t] }, { replace: true }), [])
   const [focus, setFocus] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const { saveSettings } = usePlannerActions()
@@ -27,21 +32,17 @@ export function LanguagesView() {
   useFocusTarget(['lesson'], (t) => {
     const [key, task] = t.id.split('#')
     const { language } = parseKey(key)
-    setLang(language)
-    if (task === 'test' || task === 'review' || key.endsWith('-exam')) setTab('exams')
-    else if (task === 'writing') setTab('workshop')
-    else {
-      setTab('syllabus')
-      setFocus(key)
-    }
+    const next = task === 'test' || task === 'review' || key.endsWith('-exam') ? 'exams' : task === 'writing' ? 'workshop' : 'syllabus'
+    go(language, next)
+    if (next === 'syllabus') setFocus(key)
   })
 
   const course = courses?.find((c) => c.language === lang) ?? null
   const onWrite = useCallback((chapter: Chapter, prompt: WritingPrompt) => {
     setDraft({ chapter, prompt })
-    setTab('workshop')
+    go(lang, 'workshop')
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [])
+  }, [go, lang])
   const clearDraft = useCallback(() => setDraft(null), [])
 
   async function choosePhase(n: number) {
@@ -77,7 +78,7 @@ export function LanguagesView() {
         <>
           <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
             {courses.map((c) => (
-              <LanguageCard key={c.language} course={c} selected={c.language === lang} status={status[c.language]} onSelect={() => setLang(c.language)} onStatus={(s) => void chooseStatus(c.language, s)} />
+              <LanguageCard key={c.language} course={c} selected={c.language === lang} status={status[c.language]} onSelect={() => go(c.language, tab)} onStatus={(s) => void chooseStatus(c.language, s)} />
             ))}
           </div>
 
@@ -90,7 +91,7 @@ export function LanguagesView() {
                 </h2>
                 <Segmented
                   value={tab}
-                  onChange={setTab}
+                  onChange={(t) => go(lang, t)}
                   options={[
                     { value: 'syllabus', label: 'Temario' },
                     { value: 'workshop', label: 'Taller de redacciones' },

@@ -7,6 +7,7 @@ import { fmtDate } from '../../lib/format'
 import { evaluate, fmtDuration, fmtKm, fmtPace, goalPace } from '../../lib/running'
 import type { RaceGoal, Run } from '../../lib/types'
 import { useData } from '../../state/data'
+import { useTab } from '../../state/nav'
 import { EstimatorPanel } from './Estimator'
 import { EvolutionPanel } from './Evolution'
 import { GoalModal } from './GoalModal'
@@ -26,7 +27,7 @@ const TABS: { id: Tab; label: string; icon: typeof Gauge }[] = [
 export function RunningView() {
   const { data } = useData()
   const today = toDateKey(new Date())
-  const [tab, setTab] = useState<Tab>('ready')
+  const [tab, setTab] = useTab<Tab>(TABS.map((t) => t.id), 'ready')
   const [goalId, setGoalId] = useState<string | null>(null)
   const [goalModal, setGoalModal] = useState<RaceGoal | 'new' | null>(null)
   const [runModal, setRunModal] = useState<{ run: Run | null; seed?: RunSeed } | null>(null)

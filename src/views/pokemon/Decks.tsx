@@ -9,6 +9,7 @@ import { emptyTally, matchesOf, played, recordText, tally, winRate } from '../..
 import type { TcgDeck } from '../../lib/types'
 import { savedAll, useChanged, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
+import { useDialogId } from '../../state/nav'
 import { useToast } from '../../state/toast'
 import { useAllocation } from './Collection'
 import { DecklistExport } from './DecklistExport'
@@ -36,9 +37,9 @@ export function suggestIcons(deck: ParsedDeck): string[] {
   return out
 }
 
-export function Decks({ initialId = null }: { initialId?: string | null }) {
+export function Decks() {
   const { data, create } = useData()
-  const [openId, setOpenId] = useState<string | null>(initialId)
+  const [openId, setOpenId] = useDialogId('deck')
   const [editing, setEditing] = useState<TcgDeck | 'new' | { versionOf: TcgDeck } | null>(null)
   const [organizing, setOrganizing] = useState(false)
   const groups = useMemo(() => families(data.tcg_decks), [data.tcg_decks])

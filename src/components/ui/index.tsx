@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { useLayer } from '../../state/router'
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 
@@ -149,6 +150,7 @@ export function DiscardDialog({ onKeep, onDiscard }: { onKeep: () => void; onDis
   const id = useId()
   const keep = useRef(onKeep)
   keep.current = onKeep
+  useLayer(true, { back: onKeep, isTop: () => isTop(overlay.current) })
 
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
@@ -233,10 +235,11 @@ export function Modal({
     const el = e.target as HTMLInputElement
     if (el.type !== 'search' && el.getAttribute('role') !== 'combobox' && el.closest('[role=dialog]') === panel.current) touched.current = true
   }
-  /** ✕, Escape and the backdrop. Whoever closes it from outside (after saving, say) never goes through here. */
+  /** ✕, Escape, the backdrop and Back. Whoever closes it from outside (after saving, say) never goes through here. */
   const attempt = () => (dirty ?? touched.current ? setAsking(true) : onClose())
   const close = useRef(attempt)
   close.current = attempt
+  useLayer(open, { back: attempt, isTop: () => isTop(overlay.current), dirty: () => dirty ?? touched.current })
 
   useEffect(() => {
     if (!open) return

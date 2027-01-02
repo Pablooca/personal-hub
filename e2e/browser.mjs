@@ -109,6 +109,7 @@ async function webkit({ width, height }) {
         if (text) await call('POST', `${s}/element/${id}/value`, { text })
       },
       escape: () => keys('\uE00C'),
+      back: () => js('history.back()'),
       async shot() {
         await call('POST', `${s}/frame`, { id: null })
         const png = Buffer.from(await call('GET', `${s}/screenshot`), 'base64')
@@ -129,14 +130,19 @@ async function chromium({ width, height }) {
   const phone = width < 640
   const ctx = await browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone, colorScheme: 'light' })
   const page = await ctx.newPage()
+  // Leaving with something half-written asks; the tests do leave.
+  page.on('dialog', (d) => d.accept())
   const at = () => page.locator('[data-e2e]')
   return wrap({
     name: `Chromium ${browser.version()}`,
     js: (script, args = []) => page.evaluate(([code, a]) => new Function(code).apply(null, a), [script, args]),
-    goto: (url) => page.goto(url),
+    /** A dialog that closes as we leave takes its entry off the history, and that cancels the visit: once more. */
+    goto: (url) => page.goto(url).catch((e) => (/ERR_ABORTED/.test(e.message) ? sleep(200).then(() => page.goto(url)) : Promise.reject(e))),
     click: () => (phone ? at().tap({ timeout: 5000 }) : at().click({ timeout: 5000 })),
     fill: (text) => at().fill(text, { timeout: 5000 }),
     escape: () => page.keyboard.press('Escape'),
+    /** The browser's own button: history.back() from the page, which is what it does inside one document. */
+    back: () => page.evaluate(() => history.back()),
     shot: () => page.screenshot(),
     close: () => browser.close(),
   })

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Loader2 } from 'lucide-react'
 import { supabase } from './lib/supabase'
@@ -6,6 +6,7 @@ import { LOTE2_TABLES } from './data/dataset'
 import { clearLocalCopy, createHybridRepository } from './data/hybrid'
 import { createLocalRepository, createSupabaseRepository, resetDemoData, type Repository } from './data/repository'
 import { DataProvider, useData } from './state/data'
+import { router, useRoute } from './state/router'
 import { NavProvider } from './state/nav'
 import { UnsavedProvider, useLeave } from './state/unsaved'
 import { SettingsSync } from './state/SettingsSync'
@@ -48,7 +49,6 @@ const CheatSheetsView = lazy(() => load.cheatsheets().then((m) => ({ default: m.
 type Mode = { kind: 'loading' } | { kind: 'login' } | { kind: 'demo' } | { kind: 'supabase'; session: Session }
 
 const MODE_KEY = 'ph-mode'
-const VIEW_KEY = 'ph-view'
 
 const readDemoFlag = () => {
   try {
@@ -156,46 +156,16 @@ function Workspace(props: {
   onSignOut: () => void
   onResetDemo: () => void
 }) {
-  const [view, setView] = useState<ViewId>(() => {
-    try {
-      const v = localStorage.getItem(VIEW_KEY) as ViewId | null
-      return v && NAV.some((n) => n.id === v) ? v : 'overview'
-    } catch {
-      return 'overview'
-    }
-  })
+  const { view } = useRoute()
   const { loading, error, reload, missingTables } = useData()
-  const [openProjectId, setOpenProjectId] = useState<string | null>(null)
 
   const leave = useLeave()
-  const viewRef = useRef(view)
-  viewRef.current = view
-  const navigate = useCallback(
-    (v: ViewId) => {
-      const go = () => {
-        setView(v)
-        window.scrollTo({ top: 0 })
-        try {
-          localStorage.setItem(VIEW_KEY, v)
-        } catch {
-          /* ignore */
-        }
-      }
-      // The section already open stays as it is: nothing to lose.
-      if (v === viewRef.current) go()
-      else leave(go)
-    },
-    [leave],
-  )
-
-  const openProject = useCallback(
-    (id: string) =>
-      leave(() => {
-        setOpenProjectId(id)
-        navigate('projects')
-      }),
-    [leave, navigate],
-  )
+  const navigate = useCallback((v: ViewId) => {
+    // The section already open stays as it is: nothing to lose.
+    if (v === router().get().view) window.scrollTo({ top: 0 })
+    else leave(() => router().navigate({ view: v }))
+  }, [leave])
+  const openProject = useCallback((id: string) => leave(() => router().navigate({ view: 'projects', parts: [id] })), [leave])
   useEffect(() => {
     document.title = `${NAV.find((n) => n.id === view)?.label ?? 'Personal Hub'} · Personal Hub`
   }, [view])
@@ -205,8 +175,6 @@ function Workspace(props: {
     const t = setTimeout(() => Object.values(load).forEach((get) => get().catch(() => {})), 3000)
     return () => clearTimeout(t)
   }, [])
-
-  const clearOpenProject = useCallback(() => setOpenProjectId(null), [])
 
   return (
     <NavProvider onNavigate={navigate}>
@@ -242,8 +210,8 @@ function Workspace(props: {
             {view === 'overview' && <Overview onNavigate={navigate} onOpenProject={openProject} />}
             {view === 'daily' && <DailyPlanView />}
             {view === 'calendar' && <CalendarView />}
-            {view === 'projects' && <ProjectsView openProjectId={openProjectId} onOpenHandled={clearOpenProject} />}
-            {view === 'tasks' && <TasksView onOpenProject={openProject} />}
+            {view === 'projects' && <ProjectsView />}
+            {view === 'tasks' && <TasksView />}
             {view === 'studies' && <StudiesView />}
             {view === 'languages' && <LanguagesView />}
             {view === 'finance' && <FinanceView />}

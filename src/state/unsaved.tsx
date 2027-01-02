@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DiscardDialog } from '../components/ui'
+import { useLayer } from './router'
 
 interface UnsavedApi {
   /** Goes on with `run`, asking first if a page has changes that would be lost. */
@@ -61,6 +62,8 @@ export const useLeave = () => useUnsaved().leave
 /** While `dirty`, leaving the page (or closing the tab) asks first. Returns `leave`, for the page's own way out. */
 export function useUnsavedChanges(dirty: boolean) {
   const { leave, hold } = useUnsaved()
+  // Back would take the page away: ask first.
+  useLayer(dirty, { back: leave })
   useEffect(() => (dirty ? hold() : undefined), [dirty, hold])
   return leave
 }

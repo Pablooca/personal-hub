@@ -5,6 +5,8 @@ import { Button, Modal, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import { daysBetween } from '../../lib/studyPlan'
 import { useData } from '../../state/data'
+import { useTab } from '../../state/nav'
+import { router, useRoute } from '../../state/router'
 import { Calculator, type CalcSeed } from '../pokemon/Calculator'
 import { MatchModal } from '../pokemon/MatchModal'
 import { Tournaments } from '../pokemon/Tournaments'
@@ -43,7 +45,7 @@ export function BirminghamView() {
   const file = useMeta()
   const { data } = useData()
   // Always opens on today's plan.
-  const [tab, setTab] = useState<Tab>('today')
+  const [tab, setTab] = useTab<Tab>(TABS.map((t) => t.id), 'today')
   const [registering, setRegistering] = useState<number | null>(null)
   // Quick log: `n` remounts it; edit / tournament prefill it.
   const [quick, setQuick] = useState<{ n: number; edit?: LogEntry; tournament?: Tournament } | null>(null)
@@ -226,6 +228,15 @@ function MetaStrip() {
 
 /** Tournaments of the preparation (from the training start), with the same form as Pokémon. */
 function TournamentsTab({ onCalculator }: { onCalculator: (s: CalcSeed) => void }) {
+  const [, id] = useRoute().parts
   const { from } = useBirmingham()
-  return <Tournaments game="tcg" since={from === '2000-01-01' ? undefined : from} onCalculator={onCalculator} />
+  return (
+    <Tournaments
+      game="tcg"
+      since={from === '2000-01-01' ? undefined : from}
+      openId={id ?? null}
+      onOpen={(next) => (next ? router().navigate({ view: 'birmingham', parts: ['tournaments', next] }) : router().up({ view: 'birmingham', parts: ['tournaments'] }))}
+      onCalculator={onCalculator}
+    />
+  )
 }
