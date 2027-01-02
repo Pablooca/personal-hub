@@ -26,7 +26,7 @@ export interface SimConfig {
   /** Of them too, late registrations given a bye for every round they missed: `lateBye[i]` join after round i + 1 at 1-0, 2-0… */
   lateBye?: number[]
   rounds: number
-  /** Probability that a match ends in a tie (TCG BO3 ≈ 0.02; 0 for BO1 and VGC). */
+  /** Probability that a match ends in a tie (TCG BO3: the real one, see tieRate.ts; 0 for BO1 and VGC). */
   tieRate: number
   /** Players that dropped after each round already played (index 0 = after round 1). */
   drops: number[]

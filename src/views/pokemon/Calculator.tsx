@@ -7,6 +7,8 @@ import { gatesOf, myChance, myFinalPoints, myGates, scenarios, simulateSwiss, ty
 import { capitalize } from '../../lib/format'
 import { recordText } from '../../lib/pokemon/stats'
 import type { AdvanceRule, MatchFormat, PokemonGame, TopCutType } from '../../lib/types'
+import { useTies } from '../birmingham/useMeta'
+import { TieNote } from './TieNote'
 import { Choice, fmtRate } from './parts'
 
 export interface CalcSeed {
@@ -72,7 +74,8 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
   const players = int(playersText, 2, 20000) ?? 0
   const official = structureFor(game, kind, players)
   const rounds = int(roundsText, 1, 20) ?? official?.swiss ?? 0
-  const tieRate = game === 'tcg' && format === 'bo3' ? 0.02 : 0
+  const ties = useTies(game === 'tcg' && format === 'bo3')
+  const tieRate = ties.rate
   const [type, size] = cut === 'official' ? [official?.topCutType ?? 'standard', official?.topCut ?? 0] : cut === '0' ? (['standard', 0] as const) : ([cut.split('-')[0] as TopCutType, Number(cut.split('-')[1])] as const)
   // The tournament's own phases, while its rounds (and its cut) are not changed here.
   const gates = seed?.gates && rounds === seed.rounds ? seed.gates : undefined
@@ -88,7 +91,7 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
 
   const cfg = useMemo<SimConfig | null>(
     () =>
-      players >= MIN_PLAYERS && rounds > 0
+      players >= MIN_PLAYERS && rounds > 0 && tieRate !== null
         ? { players, late, lateBye, rounds, tieRate, drops: knownDrops, dropRate: dropRate / 100, phase, gates, cutRule, topCut: size, topCutType: type, cap: asymmetricCap(game), sims: 600 }
         : null,
     // `phase` is a fresh object each render; its values depend on these.
@@ -98,9 +101,9 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
   const deferred = useDeferredValue(cfg)
   const sim = useMemo(() => (deferred ? simulateSwiss(deferred) : null), [deferred])
   const overplayed = me.wins + me.losses + me.ties > rounds
-  const chance = sim && deferred ? myChance(myFinalPoints(me, deferred.rounds, winPct / 100, tieRate, sim.gates), sim) : 0
+  const chance = sim && deferred ? myChance(myFinalPoints(me, deferred.rounds, winPct / 100, deferred.tieRate, sim.gates), sim) : 0
   const list = sim && deferred ? scenarios(me, deferred.rounds, sim) : []
-  const passes = sim ? myGates(me, winPct / 100, tieRate, sim.gates) : []
+  const passes = sim && deferred ? myGates(me, winPct / 100, deferred.tieRate, sim.gates) : []
   const cuts = cfg ? gatesOf(cfg) : []
   const played = me.wins + me.losses + me.ties
   // The next phase cut still to be decided.
@@ -145,7 +148,7 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
           <div>
             <span className="label">Formato del suizo</span>
             <Choice<MatchFormat> label="Formato del suizo" value={format} onChange={setFormat} options={[{ value: 'bo1', label: 'BO1' }, { value: 'bo3', label: 'BO3' }]} />
-            <p className="mt-1.5 text-xs text-muted">{tieRate ? 'En TCG a BO3 se estima un 2 % de empates.' : 'Sin empates.'}</p>
+            <TieNote ties={ties} className="mt-1.5 text-xs text-muted" />
           </div>
         </div>
       </Card>
@@ -153,7 +156,7 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
       <div className="min-w-0 space-y-4">
         {!cfg || !sim ? (
           <Card>
-            <p className="text-sm text-muted">Indica al menos {MIN_PLAYERS} inscritos.</p>
+            {players >= MIN_PLAYERS && rounds > 0 && tieRate === null ? <TieNote ties={ties} className="text-sm text-muted" /> : <p className="text-sm text-muted">Indica al menos {MIN_PLAYERS} inscritos.</p>}
           </Card>
         ) : (
           <>
@@ -207,7 +210,7 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
 
                 <div className="mt-4">
                   <label className="label" htmlFor="calc-win">
-                    Probabilidad de ganar cada ronda: <span className="num">{winPct} %</span>
+                    Probabilidad de ganar cada ronda{tieRate ? ' (si no hay empate)' : ''}: <span className="num">{winPct} %</span>
                   </label>
                   <input id="calc-win" type="range" className="w-full" min={10} max={90} step={1} value={winPct} onChange={(e) => setWinPct(Number(e.target.value))} />
                 </div>

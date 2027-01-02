@@ -3,6 +3,8 @@ import { Check, RotateCcw, UserMinus } from 'lucide-react'
 import { Card, cx } from '../../components/ui'
 import { isMultiPhase, owpRuleOf, ruleText, swissPhases } from '../../lib/pokemon/phases'
 import { gatesOf, type Gate, type SimConfig } from '../../lib/pokemon/simulate'
+import { TieNote } from './TieNote'
+import type { Ties } from '../birmingham/useMeta'
 import type { TableFit } from '../../lib/pokemon/standings'
 import { bracketChances, chances, placeSteps, outAtGate, phaseStart, projectedOwp, projectedWinPct, estimatedRival, recordRounds, recordsBefore, simulateField, tableFit } from '../../lib/pokemon/standings'
 import { toMine } from '../../lib/pokemon/runSummary'
@@ -273,7 +275,7 @@ function DropsByRound({ tournament: t, played }: { tournament: Tournament; playe
   )
 }
 
-export function ChancesCard({ tournament: t, cfg, swiss, cut, win }: { tournament: Tournament; cfg: SimConfig; swiss: TournamentRound[]; cut: TournamentRound[]; win: WinRate }) {
+export function ChancesCard({ tournament: t, cfg, swiss, cut, win, ties }: { tournament: Tournament; cfg: SimConfig; swiss: TournamentRound[]; cut: TournamentRound[]; win: WinRate; ties: Ties }) {
   const winPct = win.pct
   const played = swiss.length
   const left = Math.max(0, cfg.rounds - played)
@@ -426,8 +428,9 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut, win }: { tournamen
           <dd className="num font-medium">{stage.left}</dd>
         </div>
       </dl>
-      {next && <NextRound {...next} goal={cutName} winRate={deferredWin / 100} />}
-      <WinSlider win={win} label="Probabilidad de ganar cada ronda" game={t.game} />
+      {next && <NextRound {...next} goal={cutName} winRate={deferredWin / 100} tieRate={deferredCfg.tieRate} />}
+      <WinSlider win={win} label={`Probabilidad de ganar cada ronda${cfg.tieRate ? ' (si no hay empate)' : ''}`} game={t.game} />
+      {ties.source && <TieNote ties={ties} className="mt-1 text-xs text-muted" />}
       {left > 0 && (
         <label className="mt-4 flex items-center gap-3">
           <span className="label mb-0 shrink-0">Mesa en la ronda {played + 1}</span>
@@ -516,9 +519,10 @@ interface Outcome {
   goal: number
 }
 /** Win, intentional draw or loss in the next round: what each one leaves me with. */
-function NextRound({ round, phase, win, id, loss, goal, winRate }: { round: number; phase: number; win: Outcome; id: Outcome | null; loss: Outcome; goal: string; winRate: number }) {
+function NextRound({ round, phase, win, id, loss, goal, winRate, tieRate }: { round: number; phase: number; win: Outcome; id: Outcome | null; loss: Outcome; goal: string; winRate: number; tieRate: number }) {
   const rows: [string, Outcome][] = [['Si gano', win], ...(id ? [['Si hacemos ID', id] as [string, Outcome]] : []), ['Si pierdo', loss]]
-  const play = (k: (o: Outcome) => number) => winRate * k(win) + (1 - winRate) * k(loss)
+  // Playing it out can end in a tie too, which leaves the same as an ID.
+  const play = (k: (o: Outcome) => number) => (id ? tieRate * k(id) : 0) + (1 - (id ? tieRate : 0)) * (winRate * k(win) + (1 - winRate) * k(loss))
   const top = play((o) => o.goal)
   /** Within two points the simulation cannot tell them apart. */
   const better = (a: number, b: number) => (Math.abs(a - b) < 0.02 ? 0 : Math.sign(a - b))
