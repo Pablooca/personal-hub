@@ -16,15 +16,18 @@
  *
  * Auth: `Authorization: Bearer <NOTIFY_SECRET>` (the database reads the same
  * value from Supabase Vault). Deployed with --no-verify-jwt.
- * Env: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, NOTIFY_SECRET, optional
- * EVENT_REMINDERS, TIMEZONE, OWNER_USER_ID and the times
+ * Failed sends are retried within the tick and on the next ones: deliver.ts, notices.ts.
+ * Env: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, NOTIFY_SECRET, OWNER_USER_ID (only that user's
+ * data is read; without it 'tick' answers 500), optional EVENT_REMINDERS, TIMEZONE and the times
  * in _shared/daily.ts. SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are injected.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { localNow, parseAt } from '../_shared/brief.ts'
 import { runDaily } from '../_shared/daily.ts'
 import { isPriceTime } from '../_shared/prices.ts'
-import { DELIVERY_SLOTS, EXAM_SLOTS, deadlineMessage, eventEndMessage, eventStartMessage, escapeHtml, examMessage, parseSlots, reminderSlot, sendTelegram } from '../_shared/telegram.ts'
+import { DELIVERY_SLOTS, EXAM_SLOTS, escapeHtml, parseSlots, sendTelegram } from '../_shared/telegram.ts'
+import { createDeliverer } from './deliver.ts'
+import { buildNotices, isPaused, loadDue, parseOwner, pause, sendNotices, type Slots } from './notices.ts'
 
 const json = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -47,9 +50,11 @@ Deno.serve(async (req) => {
   const url = Deno.env.get('SUPABASE_URL')
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
   const timeZone = Deno.env.get('TIMEZONE') || 'Europe/Madrid'
-  const slots = parseSlots(Deno.env.get('EVENT_REMINDERS'))
-  const deliverySlots = parseSlots(Deno.env.get('DELIVERY_REMINDERS'), DELIVERY_SLOTS)
-  const examSlots = parseSlots(Deno.env.get('EXAM_REMINDERS'), EXAM_SLOTS)
+  const slots: Slots = {
+    event: parseSlots(Deno.env.get('EVENT_REMINDERS')),
+    delivery: parseSlots(Deno.env.get('DELIVERY_REMINDERS'), DELIVERY_SLOTS),
+    exam: parseSlots(Deno.env.get('EXAM_REMINDERS'), EXAM_SLOTS),
+  }
 
   if (!secret || secret.length < 24 || !url || !serviceKey) {
     console.error('telegram-notify: missing NOTIFY_SECRET or Supabase env')
@@ -78,75 +83,34 @@ Deno.serve(async (req) => {
   }
   if (body.kind !== 'tick') return json(400, { ok: false, message: 'unknown kind' })
 
+  // The service role sees every user's rows: without a valid owner nothing is read.
+  const owner = parseOwner(Deno.env.get('OWNER_USER_ID'))
+  if (!owner) {
+    console.error('telegram-notify: OWNER_USER_ID is missing or is not a UUID; no reminders are sent until it is set')
+    return json(500, { ok: false, message: 'OWNER_USER_ID not configured' })
+  }
+
   const db = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
   try {
     const now = Date.now()
-    const iso = (ms: number) => new Date(ms).toISOString()
-    const maxLead = Math.max(...slots)
-    const cols = 'id, title, start_at, end_at, category'
-    const maxDeadline = Math.max(...deliverySlots, ...examSlots)
-    const [starting, ending, deadlines] = await Promise.all([
-      db.from('events').select(cols).eq('all_day', false).gt('start_at', iso(now)).lte('start_at', iso(now + maxLead * 60_000)),
-      db.from('events').select(cols).eq('all_day', false).gt('end_at', iso(now - 5 * 60_000)).lte('end_at', iso(now)),
-      db
-        .from('study_assessments')
-        .select('id, name, kind, due_at, weight, subject:study_subjects(name)')
-        .eq('is_done', false)
-        .is('grade', null)
-        .gt('due_at', iso(now))
-        .lte('due_at', iso(now + maxDeadline * 60_000)),
-    ])
-    if (starting.error) throw starting.error
-    if (ending.error) throw ending.error
-    if (deadlines.error) throw deadlines.error
+    const out = createDeliverer({ token, chatId })
+    if (await isPaused(db, now)) out.stop()
 
-    let sent = 0
-    // Claim first (insert … on conflict do nothing), send only if we won the claim.
-    const once = async (eventId: string, kind: string, text: string) => {
-      const { data, error } = await db
-        .from('notification_log')
-        .upsert({ event_id: eventId, kind }, { onConflict: 'event_id,kind', ignoreDuplicates: true })
-        .select('event_id')
-      if (error) throw error
-      if (data && data.length && (await sendTelegram(token, chatId, text))) sent++
-    }
-
-    for (const e of starting.data ?? []) {
-      const minutesLeft = Math.max(1, Math.ceil((new Date(e.start_at).getTime() - now) / 60_000))
-      const slot = reminderSlot(minutesLeft, slots)
-      if (slot !== null) await once(e.id, `start${slot}`, eventStartMessage(e, minutesLeft, timeZone))
-    }
-    for (const e of ending.data ?? []) await once(e.id, 'end', eventEndMessage(e, timeZone))
-
-    for (const a of deadlines.data ?? []) {
-      const minutesLeft = Math.max(1, Math.ceil((new Date(a.due_at as string).getTime() - now) / 60_000))
-      const isExam = a.kind === 'exam'
-      const slot = reminderSlot(minutesLeft, isExam ? examSlots : deliverySlots)
-      if (slot === null) continue
-      const { data: claimed, error } = await db
-        .from('study_notification_log')
-        .upsert({ assessment_id: a.id, kind: `before${slot}` }, { onConflict: 'assessment_id,kind', ignoreDuplicates: true })
-        .select('assessment_id')
-      if (error) throw error
-      const subject = Array.isArray(a.subject) ? a.subject[0] : a.subject
-      const row = { name: a.name, due_at: a.due_at as string, weight: Number(a.weight) }
-      const subjectName = (subject as { name?: string } | null)?.name ?? 'Estudios'
-      const text = (isExam ? examMessage : deadlineMessage)(row, subjectName, minutesLeft, timeZone)
-      if (claimed && claimed.length && (await sendTelegram(token, chatId, text))) sent++
-    }
-
-    const owner = Deno.env.get('OWNER_USER_ID')
-    if (owner) sent += await runDaily(db, owner, timeZone, (k) => Deno.env.get(k), (text) => sendTelegram(token, chatId, text), now)
+    const notices = out.ready() ? buildNotices(await loadDue(db, owner, now, slots), owner, now, slots, timeZone) : []
+    const failed = await sendNotices(db, notices, out)
+    // A text Telegram will never accept counts as done: otherwise it would be built and refused again and again.
+    if (out.ready()) await runDaily(db, owner, timeZone, (k) => Deno.env.get(k), async (text) => ['sent', 'rejected'].includes(await out.deliver(text)), now)
+    if (out.isBlocked()) await pause(db, now)
 
     // Daily Cardmarket prices, in their own function: the guide is a 16 MB file.
-    if (owner && isPriceTime(parseAt(Deno.env.get('PRICES_AT'), '09:00'), localNow(now, timeZone).minutes))
+    if (isPriceTime(parseAt(Deno.env.get('PRICES_AT'), '09:00'), localNow(now, timeZone).minutes))
       try {
         const r = await fetch(`${url}/functions/v1/card-prices`, { method: 'POST', headers: { Authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(90_000) })
         console.log('card-prices:', r.status, (await r.text()).slice(0, 200))
       } catch (e) {
         console.error('card-prices: not reachable', e)
       }
-    return json(200, { ok: true, sent })
+    return json(200, { ok: true, sent: out.sent(), failed })
   } catch (err) {
     console.error('telegram-notify: error', err)
     return json(500, { ok: false })
