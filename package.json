@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "e2e": "node e2e/lote1.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "test:webhook": "npm test",

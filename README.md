@@ -266,6 +266,7 @@ Opcional: `EVENT_REMINDERS="15,5"` y `DELIVERY_REMINDERS="1440,180,60,30,5"` cam
 | `npm run dev` | Servidor de desarrollo |
 | `npm run build` | Comprobación de tipos (`tsc -b`) y build de producción |
 | `npm run preview` | Sirve el build de producción en local |
+| `npm run e2e` | Pruebas en un iPhone simulado contra un Supabase de mentira (ver `e2e/browser.mjs`). En un Mac: `npm i --no-save playwright && npx playwright install chromium` y `npm run e2e -- chromium` |
 | `npm run typecheck` | Solo comprobación de tipos |
 | `npm test` | Tests unitarios (notas de Estudios, webhook de Apple Pay y mensajes de Telegram) |
 
