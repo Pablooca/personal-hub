@@ -1,20 +1,23 @@
 import { useMemo, useState } from 'react'
 import { CalendarClock, Plus, Repeat, Sparkles, Trash2, TrendingDown, TrendingUp } from 'lucide-react'
 import { Badge, Button, Card, Empty, Field, Modal, cx } from '../../components/ui'
+import { positiveAmount, roundCents } from '../../lib/amount'
 import { PERIOD_LABELS, BILL_PERIODS, budgetLines, chargeDates, compareCategories, detectRecurring, monthlyCost, type Detected } from '../../lib/budget'
 import { categoryLabel, categoryNames } from '../../lib/categories'
 import { fromDateKey, toDateKey } from '../../lib/dates'
 import { fmtDate, fmtMoney } from '../../lib/format'
 import type { Bill, Transaction } from '../../lib/types'
+import { useChanged, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
-import { parseAmount, usePrimaryAccountName } from './TxForms'
+import { useToast } from '../../state/toast'
+import { usePrimaryAccountName } from './TxForms'
 
 // ------------------------------------------------------------------- budgets
 export function BudgetCard({ ym, monthTxs, onManage }: { ym: string; monthTxs: Transaction[]; onManage: () => void }) {
   const { data } = useData()
   const lines = useMemo(() => budgetLines(data.categories, monthTxs, ym, toDateKey(new Date())), [data.categories, monthTxs, ym])
-  const limit = lines.reduce((a, l) => a + l.limit, 0)
-  const spent = lines.reduce((a, l) => a + l.spent, 0)
+  const limit = roundCents(lines.reduce((a, l) => a + l.limit, 0))
+  const spent = roundCents(lines.reduce((a, l) => a + l.spent, 0))
   return (
     <Card
       title="Presupuestos"
@@ -47,7 +50,7 @@ export function BudgetCard({ ym, monthTxs, onManage }: { ym: string; monthTxs: T
                   <div className={cx('h-full rounded-full', l.state === 'over' ? 'bg-rose-500' : l.state === 'warn' ? 'bg-amber-500' : 'bg-sky-500')} style={{ width: `${Math.min(100, l.pct)}%` }} />
                 </div>
                 <div className="mt-0.5 text-[11px] text-muted">
-                  {l.state === 'over' ? `Superado en ${fmtMoney(l.spent - l.limit)}` : l.projected > l.limit * 1.02 ? `A este ritmo acabarás en ${fmtMoney(l.projected)}` : `Quedan ${fmtMoney(l.limit - l.spent)}`}
+                  {l.state === 'over' ? `Superado en ${fmtMoney(roundCents(l.spent - l.limit))}` : l.projected > l.limit * 1.02 ? `A este ritmo acabarás en ${fmtMoney(l.projected)}` : `Quedan ${fmtMoney(roundCents(l.limit - l.spent))}`}
                 </div>
               </li>
             ))}
@@ -70,7 +73,7 @@ export function BillsCard() {
     [data.bills, today, horizon],
   )
   const found = useMemo(() => detectRecurring(data.transactions, data.bills, today), [data.transactions, data.bills, today])
-  const monthly = data.bills.filter((b) => b.active).reduce((a, b) => a + monthlyCost(b), 0)
+  const monthly = roundCents(data.bills.filter((b) => b.active).reduce((a, b) => a + monthlyCost(b), 0))
 
   const add = (d: Detected) => void create('bills', { name: d.name.slice(0, 200), amount: d.amount, category: d.category, account: d.account, period: d.period, anchor_date: d.last, notify_days: 1, active: true })
 
@@ -127,7 +130,7 @@ export function BillsCard() {
             ))}
           </ul>
           {found.length > 4 && (
-            <button type="button" className="mt-1 min-h-8 text-xs font-medium text-accent hover:underline" onClick={() => setShowAll((x) => !x)}>
+            <button type="button" className="mt-1 min-h-8 text-xs font-medium text-accent hover:underline pointer-coarse:min-h-11" onClick={() => setShowAll((x) => !x)}>
               {showAll ? 'Ver menos' : `Ver los ${found.length}`}
             </button>
           )}
@@ -139,7 +142,9 @@ export function BillsCard() {
 }
 
 export function BillModal({ bill, onClose }: { bill: Partial<Bill>; onClose: () => void }) {
-  const { data, create, update, remove } = useData()
+  const { data, create, update, remove, savedMessage } = useData()
+  const toast = useToast()
+  const { busy, run, open: stillOpen } = useSubmit()
   const primary = usePrimaryAccountName()
   const [name, setName] = useState(bill.name ?? '')
   const [amount, setAmount] = useState(bill.amount ? String(bill.amount).replace('.', ',') : '')
@@ -149,20 +154,23 @@ export function BillModal({ bill, onClose }: { bill: Partial<Bill>; onClose: () 
   const [anchor, setAnchor] = useState(bill.anchor_date ?? toDateKey(new Date()))
   const [notify, setNotify] = useState(String(bill.notify_days ?? 1))
   const [active, setActive] = useState(bill.active ?? true)
-  const value = parseAmount(amount)
+  const value = positiveAmount(amount)
+  const dirty = useChanged(name, amount, category, account, period, anchor, notify, active)
   const names = categoryNames(data, 'expense')
 
   async function save() {
     if (!name.trim() || value === null || !anchor) return
     const row = { name: name.trim(), amount: value, category, account, period, anchor_date: anchor, notify_days: Number(notify), active }
-    onClose()
-    if (bill.id) await update('bills', bill.id, row)
-    else await create('bills', row)
+    const id = bill.id ? ((await update('bills', bill.id, row)) ? bill.id : null) : ((await create('bills', row))?.id ?? null)
+    if (!id) return
+    toast('success', savedMessage(id, 'Cobro guardado'))
+    if (stillOpen()) onClose()
   }
   return (
     <Modal
       open
       onClose={onClose}
+      dirty={dirty}
       title={bill.id ? 'Editar cobro' : 'Nuevo cobro'}
       footer={
         <>
@@ -181,8 +189,8 @@ export function BillModal({ bill, onClose }: { bill: Partial<Bill>; onClose: () 
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant="primary" disabled={!name.trim() || value === null} onClick={() => void save()}>
-            Guardar
+          <Button variant="primary" disabled={busy || !name.trim() || value === null} onClick={() => void run(save)}>
+            {busy ? 'Guardando…' : 'Guardar'}
           </Button>
         </>
       }
@@ -235,7 +243,7 @@ export function BillModal({ bill, onClose }: { bill: Partial<Bill>; onClose: () 
             </select>
           </Field>
         </div>
-        <label className="flex min-h-9 items-center gap-2 text-sm">
+        <label className="flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11">
           <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={active} onChange={(e) => setActive(e.target.checked)} /> Activo
         </label>
         <p className="text-xs text-muted">No crea movimientos: solo lo muestra en la agenda y te avisa por Telegram. El gasto se registra cuando se cobra.</p>
