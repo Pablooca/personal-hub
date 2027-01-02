@@ -195,11 +195,11 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
                     <div key={k} className="rounded-lg border border-line bg-surface-2 p-2 text-center">
                       <div className="text-xs text-muted">{label}</div>
                       <div className="mt-1 flex items-center justify-between">
-                        <button type="button" aria-label={`Quitar: ${label}`} className="grid size-9 place-items-center rounded-lg hover:bg-line" onClick={() => step(k, -1)}>
+                        <button type="button" aria-label={`Quitar: ${label}`} className="grid size-9 place-items-center rounded-lg hover:bg-line pointer-coarse:size-11" onClick={() => step(k, -1)}>
                           −
                         </button>
                         <span className="num text-lg font-semibold">{me[k]}</span>
-                        <button type="button" aria-label={`Añadir: ${label}`} className="grid size-9 place-items-center rounded-lg hover:bg-line" onClick={() => step(k, 1)}>
+                        <button type="button" aria-label={`Añadir: ${label}`} className="grid size-9 place-items-center rounded-lg hover:bg-line pointer-coarse:size-11" onClick={() => step(k, 1)}>
                           +
                         </button>
                       </div>

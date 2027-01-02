@@ -91,6 +91,7 @@ export function DecklistExport({ deck, tournament = null, onClose }: { deck: Tcg
     <Modal
       open
       onClose={onClose}
+      dirty={false}
       title={`Lista oficial en PDF · ${deck.name}`}
       footer={
         <>

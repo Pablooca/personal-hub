@@ -293,7 +293,7 @@ function Builds({ lists }: { lists: StudyList[] }) {
             <Copy className="size-3.5" /> Copiar para PTCGL
           </Button>
           {e && (
-            <a href={listUrl(e, m.pid)} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium text-muted hover:text-fg">
+            <a href={listUrl(e, m.pid)} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium text-muted hover:text-fg pointer-coarse:h-11">
               <ExternalLink className="size-3.5" /> Limitless
             </a>
           )}
@@ -367,7 +367,7 @@ function BestLists({ lists, file }: { lists: StudyList[]; file: StudyFile }) {
               const e = ev.get(l.ev)
               return (
                 <li key={l.id}>
-                  <button type="button" onClick={() => setOpenId(l.id)} aria-pressed={open?.id === l.id} className={cx('flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition', open?.id === l.id ? 'border-accent bg-accent/10' : 'border-line hover:border-line-strong')}>
+                  <button type="button" onClick={() => setOpenId(l.id)} aria-pressed={open?.id === l.id} className={cx('flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition pointer-coarse:min-h-11', open?.id === l.id ? 'border-accent bg-accent/10' : 'border-line hover:border-line-strong')}>
                     <DeckIcons icons={file.decks[l.variant]?.icons ?? []} size={22} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5 text-sm">
@@ -386,7 +386,7 @@ function BestLists({ lists, file }: { lists: StudyList[]; file: StudyFile }) {
             })}
           </ul>
           {best.length > SHOWN && (
-            <button type="button" className="mt-2 min-h-9 text-sm font-medium text-accent hover:underline" onClick={() => setAll((x) => !x)}>
+            <button type="button" className="mt-2 min-h-9 text-sm font-medium text-accent hover:underline pointer-coarse:min-h-11" onClick={() => setAll((x) => !x)}>
               {all ? 'Ver solo las mejores' : `Ver las ${best.length} listas`}
             </button>
           )}
@@ -441,7 +441,7 @@ function ListDetail({ list, file }: { list: StudyList; file: StudyFile }) {
           <Button size="sm" variant="primary" onClick={() => void copy()}>
             <Copy className="size-3.5" /> Copiar para PTCGL
           </Button>
-          <a href={e ? listUrl(e, list.pid) : '#'} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium text-muted hover:text-fg">
+          <a href={e ? listUrl(e, list.pid) : '#'} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium text-muted hover:text-fg pointer-coarse:h-11">
             <ExternalLink className="size-3.5" /> Limitless
           </a>
         </div>
@@ -470,7 +470,7 @@ function ListDetail({ list, file }: { list: StudyList; file: StudyFile }) {
                       <span className="ml-1.5 text-xs text-faint">{r.opp}</span>
                     </span>
                     {r.oid && e && (
-                      <a href={listUrl(e, r.oid)} target="_blank" rel="noreferrer" aria-label={`Lista de ${r.opp} en Limitless`} className="grid size-7 shrink-0 place-items-center rounded text-faint hover:text-fg">
+                      <a href={listUrl(e, r.oid)} target="_blank" rel="noreferrer" aria-label={`Lista de ${r.opp} en Limitless`} className="grid size-7 shrink-0 place-items-center rounded text-faint hover:text-fg pointer-coarse:size-11">
                         <ExternalLink className="size-3.5" />
                       </a>
                     )}

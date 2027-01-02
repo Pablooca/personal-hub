@@ -127,7 +127,7 @@ export function BirminghamView() {
         </BirminghamProvider>
       )}
       {calc && (
-        <Modal open full onClose={() => setCalc(null)} title={`Calculadora · ${calc.name}`}>
+        <Modal open full dirty={false} onClose={() => setCalc(null)} title={`Calculadora · ${calc.name}`}>
           <Calculator key={calc.key} seed={calc} />
         </Modal>
       )}

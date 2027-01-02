@@ -10,6 +10,7 @@ import { gatesOf, observedDropRate, type SimConfig } from '../../lib/pokemon/sim
 import { isMultiPhase, phaseOf, ruleText, standing, swissFormatOf, swissPhases, type PhaseSpan } from '../../lib/pokemon/phases'
 import { cutFormatOf, fieldSize, lateByeList, lateList, lateTotal, knownDrops, recordText, roundFormat, shownResult, swissRecord, wasPlayed } from '../../lib/pokemon/stats'
 import type { MatchFormat, RoundPhase, Tournament, TournamentRound } from '../../lib/types'
+import { useChanged, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import type { CalcSeed } from './Calculator'
@@ -59,7 +60,7 @@ export function simFor(t: Tournament, tieRate: number): SimConfig | null {
 }
 
 export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tournament: Tournament; onBack: () => void; onCalculator: (s: CalcSeed) => void }) {
-  const { data, update, remove, create } = useData()
+  const { data, update, remove, create, savedMessage } = useData()
   const toast = useToast()
   const [editing, setEditing] = useState(false)
   const [pdf, setPdf] = useState(false)
@@ -111,8 +112,9 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
 
   async function duplicate() {
     const { id: _i, user_id: _u, created_at: _c, ...rest } = t
-    await create('tournaments', { ...rest, name: `${t.name} (copia)`.slice(0, 160), status: 'planned', placement_bracket: null, placement: null, cp: null, made_top_cut: false, round_drops: [], swiss_phases: t.swiss_phases.map((p) => ({ rounds: p.rounds, format: p.format, advance: p.advance })) })
-    toast('success', 'Torneo duplicado')
+    const copy = await create('tournaments', { ...rest, name: `${t.name} (copia)`.slice(0, 160), status: 'planned', placement_bracket: null, placement: null, cp: null, made_top_cut: false, round_drops: [], swiss_phases: t.swiss_phases.map((p) => ({ rounds: p.rounds, format: p.format, advance: p.advance })) })
+    if (!copy) return
+    toast('success', savedMessage(copy.id, 'Torneo duplicado'))
     onBack()
   }
 
@@ -195,7 +197,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
 
   return (
     <>
-      <button type="button" onClick={onBack} className="mb-3 inline-flex min-h-9 items-center gap-1.5 text-sm text-muted hover:text-fg">
+      <button type="button" onClick={onBack} className="mb-3 inline-flex min-h-9 items-center gap-1.5 text-sm text-muted hover:text-fg pointer-coarse:min-h-11">
         <ArrowLeft className="size-4" /> Torneos
       </button>
 
@@ -399,9 +401,9 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
           tournament={t}
           onClose={() => setAskCut(false)}
           onDone={async (patch) => {
+            if (!(await update('tournaments', t.id, { ...patch, has_top_cut: true, made_top_cut: true }))) return
+            toast('success', savedMessage(t.id, `Top Cut a ${FORMAT_LABEL[patch.top_cut_format]}`))
             setAskCut(false)
-            await update('tournaments', t.id, { ...patch, has_top_cut: true, made_top_cut: true })
-            toast('success', `Top Cut a ${FORMAT_LABEL[patch.top_cut_format]}`)
           }}
         />
       )}
@@ -410,6 +412,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
         <Modal
           open
           onClose={() => setConfirming(false)}
+          dirty={false}
           title="Eliminar torneo"
           footer={
             <>
@@ -468,21 +471,24 @@ function AdvanceNote({ phase, last, points, remaining }: { phase: PhaseSpan; las
   )
 }
 
-function TopCutModal({ tournament: t, onClose, onDone }: { tournament: Tournament; onClose: () => void; onDone: (p: { top_cut_format: MatchFormat; top_cut_size: number }) => void }) {
+function TopCutModal({ tournament: t, onClose, onDone }: { tournament: Tournament; onClose: () => void; onDone: (p: { top_cut_format: MatchFormat; top_cut_size: number }) => Promise<void> }) {
+  const { busy, run } = useSubmit()
   const [format, setFormat] = useState<MatchFormat | null>(t.top_cut_format)
   const [size, setSize] = useState(t.top_cut_size ?? 8)
+  const dirty = useChanged(format, size)
   return (
     <Modal
       open
       onClose={onClose}
+      dirty={dirty}
       title="Avanzar a Top Cut"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant="primary" disabled={!format} onClick={() => format && onDone({ top_cut_format: format, top_cut_size: size })}>
-            Continuar
+          <Button variant="primary" disabled={!format || busy} onClick={() => format && void run(() => onDone({ top_cut_format: format, top_cut_size: size }))}>
+            {busy ? 'Guardando…' : 'Continuar'}
           </Button>
         </>
       }
@@ -504,7 +510,9 @@ function TopCutModal({ tournament: t, onClose, onDone }: { tournament: Tournamen
 }
 
 function FinishModal({ tournament: t, onClose }: { tournament: Tournament; onClose: () => void }) {
-  const { update } = useData()
+  const { update, savedMessage } = useData()
+  const toast = useToast()
+  const { busy, run, open: stillOpen } = useSubmit()
   const [placement, setPlacement] = useState(t.placement?.toString() ?? '')
   const [bracket, setBracket] = useState(t.placement_bracket ?? (t.placement ? bracketOf(t.placement) : null))
   const [cp, setCp] = useState(t.cp?.toString() ?? '')
@@ -512,25 +520,26 @@ function FinishModal({ tournament: t, onClose }: { tournament: Tournament; onClo
   const place = Number(placement) > 0 ? Math.floor(Number(placement)) : null
   const range = cpForPlacement(t.category, bracket, place, fieldSize(t))
   const auto = range && range.min === range.max ? range.min : null
+  const dirty = useChanged(placement, bracket, cp, dropped)
+  async function save() {
+    const points = cp.trim() === '' ? auto : Math.max(0, Math.floor(Number(cp) || 0))
+    if (!(await update('tournaments', t.id, { status: dropped ? 'dropped' : 'finished', placement_bracket: bracket, placement: place, cp: points }))) return
+    toast('success', savedMessage(t.id, 'Torneo finalizado'))
+    if (stillOpen()) onClose()
+  }
   return (
     <Modal
       open
       onClose={onClose}
+      dirty={dirty}
       title="Finalizar torneo"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              onClose()
-              const points = cp.trim() === '' ? auto : Math.max(0, Math.floor(Number(cp) || 0))
-              void update('tournaments', t.id, { status: dropped ? 'dropped' : 'finished', placement_bracket: bracket, placement: place, cp: points })
-            }}
-          >
-            Guardar
+          <Button variant="primary" disabled={busy} onClick={() => void run(save)}>
+            {busy ? 'Guardando…' : 'Guardar'}
           </Button>
         </>
       }
@@ -553,7 +562,7 @@ function FinishModal({ tournament: t, onClose }: { tournament: Tournament; onClo
           </p>
         )}
         {auto !== null && <p className="text-xs text-muted">Según la tabla 2027 y {fieldSize(t)} inscritos corresponden {auto} CP. Si lo dejas vacío se guarda ese valor.</p>}
-        <label className="flex min-h-9 items-center gap-2 text-sm">
+        <label className="flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11">
           <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={dropped} onChange={(e) => setDropped(e.target.checked)} /> Abandoné antes de terminar
         </label>
       </div>

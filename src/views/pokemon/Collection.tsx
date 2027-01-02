@@ -12,6 +12,7 @@ import {
 import { parseDeck } from '../../lib/pokemon/deck'
 import { isPlayable, needsCheck } from '../../lib/pokemon/legality'
 import type { NewRow, OwnedCard } from '../../lib/types'
+import { savedAll, useChanged, useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
 import { parseAmount } from '../finance/TxForms'
@@ -339,7 +340,7 @@ export function Collection({ initialId = null }: { initialId?: string | null }) 
             <Empty>
               <p>{found.length ? `Ninguna carta ${legal === 'yes' ? 'jugable' : 'no jugable'} coincide.` : 'Ninguna carta coincide.'}</p>
               {found.length > 0 && (
-                <button type="button" className="mt-1 min-h-9 text-sm font-medium text-accent hover:underline" onClick={() => setLegal('all')}>
+                <button type="button" className="mt-1 min-h-9 text-sm font-medium text-accent hover:underline pointer-coarse:min-h-11" onClick={() => setLegal('all')}>
                   Ver también las {legal === 'yes' ? 'no jugables' : 'jugables'} ({found.length})
                 </button>
               )}
@@ -430,13 +431,16 @@ function CardRow({ c, alloc, day, onOpen }: { c: OwnedCard; alloc: Allocation; d
 
 // ----------------------------------------------------------------- one card
 function CardModal({ card: c, alloc, onClose }: { card: OwnedCard; alloc: Allocation; onClose: () => void }) {
-  const { update, remove } = useData()
+  const { update, remove, savedMessage } = useData()
+  const toast = useToast()
+  const { busy, run, open: stillOpen } = useSubmit()
   const [f, setF] = useState(c)
   const [own, setOwn] = useState(c.own_price === null ? '' : String(c.own_price).replace('.', ','))
   const [paid, setPaid] = useState(c.paid === null ? '' : String(c.paid).replace('.', ','))
   const [info, setInfo] = useState<ApiCard | null>(null)
   const set = <K extends keyof OwnedCard>(k: K, v: OwnedCard[K]) => setF((x) => ({ ...x, [k]: v }))
   const used = alloc.usedIn.get(c.id)
+  const dirty = useChanged(f, own, paid)
 
   useEffect(() => {
     let live = true
@@ -452,19 +456,20 @@ function CardModal({ card: c, alloc, onClose }: { card: OwnedCard; alloc: Alloca
 
   async function save() {
     if (!ok) return
-    onClose()
     const { id: _i, user_id: _u, created_at: _c, ...row } = f
     row.location = row.location.trim()
+    let keepPrice = true
     if (f.language !== c.language) {
       // Another language: its own name and scan, and the old price no longer applies.
       const local = await fetchCard(f.language, c.tcgdex_id).catch(() => null)
       if (local) Object.assign(row, { name: local.name, image: local.image ?? c.image, rarity: local.rarity ?? c.rarity })
-      if (price === c.own_price) {
-        await update('owned_cards', c.id, { ...row, paid: cost, own_price: null, own_price_date: null })
-        return
-      }
+      keepPrice = price !== c.own_price
     }
-    await update('owned_cards', c.id, { ...row, paid: cost, own_price: price, own_price_date: price === null ? null : price !== c.own_price ? today() : (c.own_price_date ?? today()) })
+    const value = keepPrice ? price : null
+    const saved = await update('owned_cards', c.id, { ...row, paid: cost, own_price: value, own_price_date: value === null ? null : price !== c.own_price ? today() : (c.own_price_date ?? today()) })
+    if (!saved) return
+    toast('success', savedMessage(c.id, 'Carta guardada'))
+    if (stillOpen()) onClose()
   }
 
   return (
@@ -472,6 +477,7 @@ function CardModal({ card: c, alloc, onClose }: { card: OwnedCard; alloc: Alloca
       open
       full
       onClose={onClose}
+      dirty={dirty}
       title={c.name}
       footer={
         <>
@@ -488,8 +494,8 @@ function CardModal({ card: c, alloc, onClose }: { card: OwnedCard; alloc: Alloca
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant="primary" disabled={!ok} onClick={() => void save()}>
-            Guardar
+          <Button variant="primary" disabled={!ok || busy} onClick={() => void run(save)}>
+            {busy ? 'Guardando…' : 'Guardar'}
           </Button>
         </>
       }
@@ -505,7 +511,7 @@ function CardModal({ card: c, alloc, onClose }: { card: OwnedCard; alloc: Alloca
               <Field label={`Mínimo en ${languageOf(f.language)[1].toLowerCase()} (€)`} className="min-w-40 flex-1">
                 <input className={cx('field num', own.trim() && price === null && 'border-rose-500')} inputMode="decimal" value={own} onChange={(e) => setOwn(e.target.value)} placeholder={c.ref_low ? `≈ ${String(c.ref_low).replace('.', ',')} en cualquier idioma` : '—'} />
               </Field>
-              <a href={cardmarketUrl(f)} target="_blank" rel="noreferrer noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium hover:bg-surface-2">
+              <a href={cardmarketUrl(f)} target="_blank" rel="noreferrer noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium hover:bg-surface-2 pointer-coarse:h-11">
                 Ver en Cardmarket <ExternalLink className="size-4" />
               </a>
             </div>
@@ -578,7 +584,7 @@ function CardModal({ card: c, alloc, onClose }: { card: OwnedCard; alloc: Alloca
                 ['altered', 'Alterada'],
               ] as const
             ).map(([k, label]) => (
-              <label key={k} className="flex min-h-9 items-center gap-2 text-sm">
+              <label key={k} className="flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11">
                 <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={f[k]} onChange={(e) => set(k, e.target.checked)} /> {label}
               </label>
             ))}
@@ -598,11 +604,11 @@ function CardModal({ card: c, alloc, onClose }: { card: OwnedCard; alloc: Alloca
 function Quantity({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   return (
     <span className="flex items-center rounded-lg border border-line bg-surface-2">
-      <button type="button" aria-label="Una menos" disabled={value <= 1} onClick={() => onChange(value - 1)} className="grid size-9 place-items-center disabled:opacity-30">
+      <button type="button" aria-label="Una menos" disabled={value <= 1} onClick={() => onChange(value - 1)} className="grid size-9 place-items-center disabled:opacity-30 pointer-coarse:size-11">
         <Minus className="size-4" />
       </button>
-      <input className="num w-full min-w-0 bg-transparent text-center outline-none" aria-label="Cantidad" inputMode="numeric" value={value} onChange={(e) => onChange(Math.min(9999, Math.max(1, Math.floor(Number(e.target.value.replace(/\D/g, '')) || 1))))} />
-      <button type="button" aria-label="Una más" onClick={() => onChange(Math.min(9999, value + 1))} className="grid size-9 place-items-center">
+      <input className="num w-full min-w-0 bg-transparent text-center outline-none max-sm:text-base" aria-label="Cantidad" inputMode="numeric" value={value} onChange={(e) => onChange(Math.min(9999, Math.max(1, Math.floor(Number(e.target.value.replace(/\D/g, '')) || 1))))} />
+      <button type="button" aria-label="Una más" onClick={() => onChange(Math.min(9999, value + 1))} className="grid size-9 place-items-center pointer-coarse:size-11">
         <Plus className="size-4" />
       </button>
     </span>
@@ -700,22 +706,36 @@ export function buildRow(local: ApiCard, en: ApiCard | null, d: Defaults, quanti
   }
 }
 
-/** Add to an existing identical stack or create it. */
+/** Add to an existing identical stack or create it. Says which rows were saved and which were not. */
 function useAddRows() {
   const { data, createMany, update } = useData()
   return async (rows: NewRow<'owned_cards'>[]) => {
     // Without a place it joins the stack you have; with one, the stack in that place.
     const key = (c: NewRow<'owned_cards'>) => `${stackKey(c)}|${c.location}`
     const fresh = new Map<string, NewRow<'owned_cards'>>()
+    const grown = new Map<string, { quantity: number; rows: NewRow<'owned_cards'>[] }>()
+    const ids: string[] = []
+    const failed: NewRow<'owned_cards'>[] = []
     for (const r of rows) {
       const k = key(r)
       const old = data.owned_cards.find((c) => (r.location ? key(c) === k : stackKey(c) === stackKey(r)))
-      if (old) await update('owned_cards', old.id, { quantity: old.quantity + r.quantity })
-      else if (fresh.has(k)) fresh.get(k)!.quantity += r.quantity
+      if (old) {
+        // Two lines of the same stack add up, instead of the second one overwriting the first.
+        const g = grown.get(old.id) ?? { quantity: old.quantity, rows: [] }
+        grown.set(old.id, { quantity: g.quantity + r.quantity, rows: [...g.rows, r] })
+      } else if (fresh.has(k)) fresh.get(k)!.quantity += r.quantity
       else fresh.set(k, { ...r })
     }
-    if (fresh.size) return (await createMany('owned_cards', [...fresh.values()])) !== null
-    return true
+    for (const [id, g] of grown) {
+      if (await update('owned_cards', id, { quantity: g.quantity })) ids.push(id)
+      else failed.push(...g.rows)
+    }
+    if (fresh.size) {
+      const made = await createMany('owned_cards', [...fresh.values()])
+      if (made) ids.push(...made.map((c) => c.id))
+      else failed.push(...rows.filter((r) => fresh.has(key(r)) && !failed.includes(r) && ![...grown.values()].some((g) => g.rows.includes(r))))
+    }
+    return { ids, failed }
   }
 }
 
@@ -804,7 +824,7 @@ function AddCard({ onClose }: { onClose: () => void }) {
       const [local, en] = await Promise.all([fetchCard(d.language, h.id), isWestern(d.language) ? fetchCard('en', h.id) : Promise.resolve(null)])
       const base = local ?? en
       if (!base) throw new Error('not found')
-      if (await addRows([buildRow(base, en, d, 1)])) setAdded((a) => ({ ...a, [h.id]: (a[h.id] ?? 0) + 1 }))
+      if (!(await addRows([buildRow(base, en, d, 1)])).failed.length) setAdded((a) => ({ ...a, [h.id]: (a[h.id] ?? 0) + 1 }))
     } catch {
       toast('error', 'No se han podido leer los datos de la carta.')
     } finally {
@@ -814,7 +834,7 @@ function AddCard({ onClose }: { onClose: () => void }) {
   const setOf = (id: string) => SET_BY_ID.get(id.slice(0, id.lastIndexOf('-')))
 
   return (
-    <Modal open full onClose={onClose} title="Añadir cartas" footer={<Button variant="primary" onClick={onClose}>Listo</Button>}>
+    <Modal open full onClose={onClose} dirty={false} title="Añadir cartas" footer={<Button variant="primary" onClick={onClose}>Listo</Button>}>
       <div className="mx-auto max-w-5xl space-y-4">
         <DefaultsBar value={d} onChange={setD} />
         <label className="relative block">
@@ -848,19 +868,23 @@ function AddCard({ onClose }: { onClose: () => void }) {
 }
 
 function AddList({ onClose }: { onClose: () => void }) {
-  const { data } = useData()
+  const { data, savedMessage } = useData()
   const toast = useToast()
+  const { busy, run, open: stillOpen } = useSubmit()
   const addRows = useAddRows()
   const [d, setD] = useState(readDefaults)
   const [text, setText] = useState('')
   const [progress, setProgress] = useState<number | null>(null)
   const [failed, setFailed] = useState<string[]>([])
+  const [unsaved, setUnsaved] = useState(0)
   const cards = useMemo(() => parseDeck(text).cards, [text])
   const total = cards.reduce((a, c) => a + c.count, 0)
 
   async function save() {
     setFailed([])
+    setUnsaved(0)
     setProgress(0)
+    const lineOf = new Map<NewRow<'owned_cards'>, string>()
     const rows: NewRow<'owned_cards'>[] = []
     const bad: string[] = []
     let i = 0
@@ -869,25 +893,33 @@ function AddList({ onClose }: { onClose: () => void }) {
       Array.from({ length: 4 }, async () => {
         while (i < cards.length) {
           const line = cards[i++]
+          const raw = [line.count, line.name, line.set, line.number].filter(Boolean).join(' ')
           try {
             if (!line.set) throw new Error('no set')
             const en = await fetchByNumber('en', line.set, line.number)
             if (!en) throw new Error('not found')
             const local = d.language === 'en' ? en : ((await fetchCard(d.language, en.id)) ?? en)
-            rows.push(buildRow(local, en, d, line.count))
+            const row = buildRow(local, en, d, line.count)
+            lineOf.set(row, raw)
+            rows.push(row)
           } catch {
-            bad.push([line.count, line.name, line.set, line.number].filter(Boolean).join(' '))
+            bad.push(raw)
           }
           setProgress(++done)
         }
       }),
     )
-    if (rows.length) await addRows(rows)
+    const result = rows.length ? await addRows(rows) : { ids: [], failed: [] }
     setProgress(null)
     setFailed(bad)
-    toast(bad.length ? 'error' : 'success', bad.length ? bad.length === 1 ? 'Una línea no se ha encontrado' : `${bad.length} líneas no se han encontrado` : `${total} cartas añadidas`)
-    if (!bad.length) onClose()
-    else setText(bad.join('\n'))
+    if (result.failed.length) {
+      // The lines that could not be saved stay in the box with the ones not found: trying again adds only those.
+      setUnsaved(result.failed.length)
+      return setText([...bad, ...result.failed.map((r) => lineOf.get(r)!)].join('\n'))
+    }
+    toast(bad.length ? 'error' : 'success', bad.length ? bad.length === 1 ? 'Una línea no se ha encontrado' : `${bad.length} líneas no se han encontrado` : savedAll(savedMessage, result.ids, `${total} cartas añadidas`))
+    if (!bad.length) return stillOpen() && onClose()
+    setText(bad.join('\n'))
   }
 
   return (
@@ -895,13 +927,14 @@ function AddList({ onClose }: { onClose: () => void }) {
       open
       wide
       onClose={onClose}
+      dirty={Boolean(text.trim())}
       title="Añadir una lista"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant="primary" disabled={!total || progress !== null} onClick={() => void save()}>
+          <Button variant="primary" disabled={!total || busy} onClick={() => void run(save)}>
             {progress !== null ? `${progress} de ${cards.length}…` : `Añadir ${total || ''} cartas`}
           </Button>
         </>
@@ -924,6 +957,7 @@ function AddList({ onClose }: { onClose: () => void }) {
         <Field label="Lista (una carta por línea, con código y número)">
           <textarea className="field min-h-56 font-mono text-xs" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} placeholder={'4 Mega Kangaskhan ex MEG 104\n2 Latias ex SSP 76'} />
         </Field>
+        {unsaved > 0 && <p className="text-sm text-rose-700 dark:text-rose-400">{unsaved === 1 ? 'Una línea no se ha podido guardar' : `${unsaved} líneas no se han podido guardar`}: siguen en la lista para volver a probar. El resto ya está añadido.</p>}
         {failed.length > 0 && <p className="text-sm text-rose-700 dark:text-rose-400">No se han encontrado estas líneas; corrígelas y vuelve a probar. El resto ya está añadido.</p>}
       </div>
     </Modal>
@@ -959,6 +993,7 @@ function MissingModal({ alloc, onClose }: { alloc: Allocation; onClose: () => vo
       open
       full
       onClose={onClose}
+      dirty={false}
       title="¿Qué me falta?"
       footer={
         <>
@@ -1050,7 +1085,9 @@ function MissingModal({ alloc, onClose }: { alloc: Allocation; onClose: () => vo
 // ------------------------------------------------------------------ prices
 /** One card after another: open Cardmarket filtered by language, type the lowest price, next. */
 function PriceQueue({ onClose }: { onClose: () => void }) {
-  const { data, update } = useData()
+  const { data, update, savedMessage } = useData()
+  const toast = useToast()
+  const { busy, run, open: stillOpen } = useSubmit()
   const day = today()
   const [queue] = useState(() =>
     data.owned_cards
@@ -1069,15 +1106,18 @@ function PriceQueue({ onClose }: { onClose: () => void }) {
 
   async function save() {
     if (!c || price === null) return
-    const id = c.id
+    if (!(await update('owned_cards', c.id, { own_price: price, own_price_date: day }))) return
+    // The next card on screen is the confirmation: only speak up if it has not reached the server.
+    const message = savedMessage(c.id, '')
+    if (message) toast('success', message)
+    if (!stillOpen()) return
     setText('')
     setAt((i) => i + 1)
     input.current?.focus()
-    await update('owned_cards', id, { own_price: price, own_price_date: day })
   }
 
   return (
-    <Modal open wide onClose={onClose} title={`Poner precios · ${Math.min(at + 1, queue.length)} de ${queue.length}`} footer={<Button onClick={onClose}>Cerrar</Button>}>
+    <Modal open wide onClose={onClose} dirty={Boolean(text.trim())} title={`Poner precios · ${Math.min(at + 1, queue.length)} de ${queue.length}`} footer={<Button onClick={onClose}>Cerrar</Button>}>
       {!c ? (
         <Empty>{queue.length ? '¡Hecho! Todas tienen precio en su idioma.' : 'Todas tus cartas tienen un precio reciente en su idioma.'}</Empty>
       ) : (
@@ -1105,19 +1145,19 @@ function PriceQueue({ onClose }: { onClose: () => void }) {
             className="flex gap-2"
             onSubmit={(e) => {
               e.preventDefault()
-              void save()
+              void run(save)
             }}
           >
             <input ref={input} autoFocus className="field num h-11" inputMode="decimal" aria-label="Precio mínimo en su idioma" placeholder={`Mínimo en ${languageOf(c.language)[1].toLowerCase()} (€)`} value={text} onChange={(e) => setText(e.target.value)} />
-            <Button type="submit" variant="primary" className="h-11" disabled={price === null}>
+            <Button type="submit" variant="primary" className="h-11" disabled={price === null || busy}>
               Guardar y siguiente
             </Button>
           </form>
           <div className="flex justify-between text-sm">
-            <button type="button" className="min-h-9 text-muted hover:text-fg disabled:opacity-40" disabled={at === 0} onClick={() => setAt((i) => i - 1)}>
+            <button type="button" className="min-h-9 text-muted hover:text-fg disabled:opacity-40 pointer-coarse:min-h-11" disabled={at === 0 || busy} onClick={() => setAt((i) => i - 1)}>
               ← Anterior
             </button>
-            <button type="button" className="min-h-9 text-muted hover:text-fg" onClick={() => setAt((i) => i + 1)}>
+            <button type="button" className="min-h-9 text-muted hover:text-fg disabled:opacity-40 pointer-coarse:min-h-11" disabled={busy} onClick={() => setAt((i) => i + 1)}>
               Saltar →
             </button>
           </div>

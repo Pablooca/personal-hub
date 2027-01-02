@@ -14,8 +14,10 @@ import { GamesEditor, RivalDeckPicker, Toggle, VgcSide, type RivalDeck } from '.
 import { Choice, FORMAT_LABEL, RESULT_STYLES, SpeciesSprite } from './parts'
 import { loadSets, savedMatch } from './replays'
 import { detectArchetype, isPtcglLog, parseLog } from '../../lib/pokemon/ptcgl'
-import { causeFor, fitReasons, reasonsOf } from '../../lib/pokemon/quickLog'
-import { LossReasons, RivalConcedes } from '../birmingham/LossReasons'
+import { causeFor, reasonsOf } from '../../lib/pokemon/quickLog'
+import { customRivalIncomplete, logFields } from '../../lib/pokemon/matchRow'
+import { savedAll, useChanged, useSubmit } from '../../lib/useSubmit'
+import { LessonField, LossReasons, RivalConcedes } from '../birmingham/LossReasons'
 import { Mulligans } from '../birmingham/Mulligans'
 import prevo from '../../data/pokemon/prevo.json'
 import { useMeta } from '../birmingham/useMeta'
@@ -58,8 +60,9 @@ function useMyNames() {
 }
 
 export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: PokemonGame; match: PokemonMatch | null; onClose: () => void; onSaved: (another: boolean) => void; defaults?: { deckId?: string; format?: MatchFormat } }) {
-  const { data, create, update, remove } = useData()
+  const { data, create, update, remove, savedMessage } = useData()
   const toast = useToast()
+  const { busy: saving, run, open: stillOpen } = useSubmit()
   const tcg = game === 'tcg'
   const teams = useTeams()
   const myNames = useMyNames()
@@ -194,8 +197,11 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
   const already = !match && sets.length === 1 ? savedMatch(data.pokemon_matches, sets[0]) : undefined
   const withReplays = replays.length > 0
 
-  const customInvalid = tcg && rival.id === 'other' && rival.icons.length === 0
-  const ok = !busy && (several ? summaries.some((x) => x.s) : result !== null && !customInvalid && Boolean(date) && (!sets.length || Boolean(me)))
+  const customInvalid = tcg && customRivalIncomplete(rival)
+  const changed = useChanged(format, date, deckId, teamId, games, result, dice, first, venue, opponent, rival, mons, mine, notes, reasons, lesson, mulls, oppMulls, log, text)
+  // Anything typed in the blocks inside (the plan against the rival…) still counts when nothing here has changed.
+  const dirty = changed || replays !== (match?.replays ?? replays) || undefined
+  const ok = !busy && !saving && (several ? summaries.some((x) => x.s) : result !== null && !customInvalid && Boolean(date) && (!sets.length || Boolean(me)))
 
   function changeGames(next: RoundGame[]) {
     setGames(next)
@@ -210,33 +216,48 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
     if (games.length) setGames(games.map((g, i) => (i === 0 ? { ...g, first: v } : g)))
   }
 
+  const madeTeam = useRef<{ paste: string; id: string } | null>(null)
   /** Team sheets do not show the stat points: those are left for you to fill in. */
   async function teamFrom(sheet: ReplayMon[]): Promise<string | null> {
     const zero = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }
     const list = sheet.map((m): TeamMon => ({ nickname: '', species: m.species, gender: '', item: m.item, ability: m.ability, level: 50, teraType: m.tera, nature: m.nature, evs: zero, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, moves: m.moves }))
-    const row = await create('vgc_teams', { name: `${sheet.slice(0, 2).map((m) => m.species).join(' + ')} (Showdown)`.slice(0, 120), regulation: shortFormat(replays[0]?.format ?? '').slice(0, 60), paste: formatTeam(list), notes: '' })
+    const paste = formatTeam(list)
+    // Saving the match failed after creating the team: the next try uses the same one.
+    if (madeTeam.current?.paste === paste) return madeTeam.current.id
+    const row = await create('vgc_teams', { name: `${sheet.slice(0, 2).map((m) => m.species).join(' + ')} (Showdown)`.slice(0, 120), regulation: shortFormat(replays[0]?.format ?? '').slice(0, 60), paste, notes: '' })
+    if (row) madeTeam.current = { paste, id: row.id }
     return row?.id ?? null
   }
 
   const base = { game, won_dice: null, went_first: null, deck_id: null, opponent_archetype: '', opponent_icons: [], opponent_deck_name: '' } as const
 
   async function saveSeveral() {
-    onSaved(false)
     let added = 0
     let updated = 0
+    let failed = 0
+    const ids: string[] = []
     for (const { set, s } of summaries) {
       if (!s) continue
       const f = fieldsOf(s, set)
       const row = { ...base, ...f, opponent_icons: [], result: resultFromGames(f.games) ?? ('tie' as const) }
       const old = savedMatch(data.pokemon_matches, set)
       if (old) {
-        await update('pokemon_matches', old.id, { games: f.games, result: row.result, replays: f.replays, teams: f.teams, opponent_pokemon: f.opponent_pokemon, my_pokemon: f.my_pokemon })
-        updated++
-      } else if (await create('pokemon_matches', { ...row, team_id: closestTeam(s.mine, teams)?.id ?? null, notes: '' })) added++
+        if (await update('pokemon_matches', old.id, { games: f.games, result: row.result, replays: f.replays, teams: f.teams, opponent_pokemon: f.opponent_pokemon, my_pokemon: f.my_pokemon })) (updated++, ids.push(old.id))
+        else failed++
+      } else {
+        const saved = await create('pokemon_matches', { ...row, team_id: closestTeam(s.mine, teams)?.id ?? null, notes: '' })
+        if (saved) (added++, ids.push(saved.id))
+        else failed++
+      }
     }
-    toast('success', [added && `${added} guardadas`, updated && `${updated} actualizadas`].filter(Boolean).join(' · ') || 'Nada que guardar')
+    // Trying again is safe: the sets already saved are recognised and only updated.
+    if (failed) return toast('error', `${failed === 1 ? 'Un enfrentamiento no se ha guardado' : `${failed} enfrentamientos no se han guardado`}. Vuelve a intentarlo: los demás no se duplican.`)
+    toast('success', savedAll(savedMessage, ids, [added && `${added} guardadas`, updated && `${updated} actualizadas`].filter(Boolean).join(' · ') || 'Nada que guardar'))
+    if (stillOpen()) onSaved(false)
   }
 
+  /** Written in a previous try that failed half way: that row is used instead of a second one. */
+  const savedId = useRef<string | null>(null)
   async function save(another: boolean) {
     if (!ok) return
     if (several) return saveSeveral()
@@ -259,29 +280,34 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
       notes,
       cause: tcg && result === 'loss' ? causeFor(reasons, match?.cause ?? '') : '',
     }
-    // New fields only when they matter, so games still save before schema.sql adds them.
-    const lost = tcg && result === 'loss'
-    const tags = tcg && result ? fitReasons(result, reasons) : []
-    if (tags.length || match?.reasons?.length) row.reasons = tags
-    if ((tcg && mulls) || match?.mulligans) row.mulligans = tcg ? mulls : 0
-    if ((tcg && oppMulls) || match?.opp_mulligans) row.opp_mulligans = tcg ? oppMulls : 0
-    if ((lost && lesson.trim()) || match?.lesson) row.lesson = lost ? lesson.trim().slice(0, 200) : ''
-    onSaved(another)
-    if (!tcg && teamId === NEW_TEAM && sheets) row.team_id = await teamFrom(sheets.mine)
+    if (tcg) Object.assign(row, logFields({ result, reasons, lesson, mulls, oppMulls }, match))
+    if (!tcg && teamId === NEW_TEAM && sheets) {
+      row.team_id = await teamFrom(sheets.mine)
+      if (!row.team_id) return
+    }
+    let id = match?.id ?? already?.id ?? savedId.current
     if (match) {
       const { replays: r, teams: t, ...rest } = row
       // Untouched replays are not written again: the copy at hand may lack their turn by turn.
-      await update('pokemon_matches', match.id, replays === match.replays ? rest : { ...rest, replays: r, teams: t })
-    } else if (already) await update('pokemon_matches', already.id, { ...row, notes: notes || already.notes })
-    else {
-      const saved = await create('pokemon_matches', row)
+      if (!(await update('pokemon_matches', match.id, replays === match.replays ? rest : { ...rest, replays: r, teams: t }))) return
+    } else if (already) {
+      if (!(await update('pokemon_matches', already.id, { ...row, notes: notes || already.notes }))) return
+    } else {
+      if (id) {
+        if (!(await update('pokemon_matches', id, row))) return
+      } else id = savedId.current = (await create('pokemon_matches', row))?.id ?? null
+      if (!id) return
       // The log is kept to replay the game board by board in Road to Birmingham.
-      if (saved && parsed)
-        await create('ptcgl_replays', {
-          match_id: saved.id, round_id: null, deck_id: row.deck_id, date, player: parsed.player.slice(0, 60), opponent: parsed.opponent.slice(0, 60), archetype: logArch,
+      if (parsed) {
+        const kept = await create('ptcgl_replays', {
+          match_id: id, round_id: null, deck_id: row.deck_id, date, player: parsed.player.slice(0, 60), opponent: parsed.opponent.slice(0, 60), archetype: logArch,
           result: row.result === 'win' || row.result === 'loss' || row.result === 'tie' ? row.result : null, went_first: row.went_first, log_text: log.slice(0, 300000), annotations: [],
         })
+        if (!kept) return
+      }
     }
+    toast('success', savedMessage(id!, match || already ? 'Partida actualizada' : 'Partida guardada'))
+    if (stillOpen()) onSaved(another)
   }
 
   const team = data.vgc_teams.find((t) => t.id === teamId) ?? null
@@ -291,6 +317,7 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
       open
       full
       onClose={onClose}
+      dirty={dirty}
       title={
         <span className="flex items-center gap-2">
           {match ? (opponent ? `Contra ${opponent}` : 'Partida') : several ? `${sets.length} enfrentamientos` : 'Nueva partida'}
@@ -320,12 +347,12 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
             Cancelar
           </Button>
           {!match && !several && (
-            <Button className="hidden sm:inline-flex" disabled={!ok} onClick={() => void save(true)}>
+            <Button className="max-sm:hidden" disabled={!ok} onClick={() => void run(() => save(true))}>
               Guardar y otra
             </Button>
           )}
-          <Button variant="primary" disabled={!ok} onClick={() => void save(false)}>
-            {several ? 'Guardar todas' : already ? 'Actualizar la guardada' : 'Guardar'}
+          <Button variant="primary" disabled={!ok} onClick={() => void run(() => save(false))}>
+            {saving ? 'Guardando…' : several ? 'Guardar todas' : already ? 'Actualizar la guardada' : 'Guardar'}
           </Button>
         </>
       }
@@ -397,11 +424,11 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
               {(withReplays || several) && (
                 <>
                   {match && !sets.length && (
-                    <button type="button" className="inline-flex min-h-8 items-center gap-1 font-medium text-accent hover:underline" onClick={() => void read(replays.map((g) => g.id))}>
+                    <button type="button" className="inline-flex min-h-8 items-center gap-1 font-medium text-accent hover:underline pointer-coarse:min-h-11" onClick={() => void read(replays.map((g) => g.id))}>
                       <RefreshCw className="size-3.5" /> Volver a leer
                     </button>
                   )}
-                  <button type="button" className="inline-flex min-h-8 items-center gap-1 font-medium text-accent hover:underline" onClick={detach}>
+                  <button type="button" className="inline-flex min-h-8 items-center gap-1 font-medium text-accent hover:underline pointer-coarse:min-h-11" onClick={detach}>
                     <Unlink className="size-3.5" /> Quitar repeticiones
                   </button>
                 </>
@@ -503,6 +530,7 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
               {tcg && <Mulligans mine={mulls} rival={oppMulls} onMine={setMulls} onRival={setOppMulls} />}
               {tcg && result === 'win' && <RivalConcedes reasons={reasons} onReasons={setReasons} />}
               {tcg && result === 'loss' && <LossReasons reasons={reasons} onReasons={setReasons} lesson={lesson} onLesson={setLesson} />}
+              {tcg && result !== null && result !== 'loss' && (lesson || match?.lesson) && <LessonField value={lesson} onChange={setLesson} />}
 
               <Field label="Nombre del rival (opcional)">
                 <input className="field" value={opponent} maxLength={120} autoComplete="off" onChange={(e) => setOpponent(e.target.value)} />

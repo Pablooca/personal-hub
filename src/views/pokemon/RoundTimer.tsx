@@ -97,7 +97,7 @@ export function RoundTimer({ id, format }: { id: string; format: MatchFormat }) 
         <RotateCcw className="size-4" />
       </Button>
       {[30, 50, 75].map((m) => (
-        <button key={m} type="button" onClick={() => setMinutes(m)} aria-pressed={s.total === m * 60} className={cx('num min-h-9 rounded-lg border px-2.5 text-xs', s.total === m * 60 ? 'border-accent bg-accent/10 font-semibold' : 'border-line text-muted')}>
+        <button key={m} type="button" onClick={() => setMinutes(m)} aria-pressed={s.total === m * 60} className={cx('num min-h-9 rounded-lg border px-2.5 text-xs pointer-coarse:min-h-11', s.total === m * 60 ? 'border-accent bg-accent/10 font-semibold' : 'border-line text-muted')}>
           {m}
         </button>
       ))}
@@ -117,7 +117,7 @@ export function RoundTimer({ id, format }: { id: string; format: MatchFormat }) 
         {fmt(left)}
       </div>
       {controls}
-      <Modal open={big} full onClose={() => setBig(false)} title="Reloj de ronda">
+      <Modal open={big} full dirty={false} onClose={() => setBig(false)} title="Reloj de ronda">
         <div className="flex min-h-full flex-col items-center justify-center gap-8">
           <div className={cx('num text-[26vw] leading-none font-semibold sm:text-[20vw]', tone)}>{fmt(left)}</div>
           {controls}

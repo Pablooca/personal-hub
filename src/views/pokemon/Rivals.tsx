@@ -185,7 +185,7 @@ function RivalRow({ t, round: r, estimate, played, max, gates, limitless, phase 
                 Tuvo bye
               </Chip>
             )}
-            <button type="button" aria-label={`Borrar el récord del rival de la ${label}`} title="Volver a estimar" onClick={() => change(null)} className="grid size-9 place-items-center rounded-lg text-faint hover:bg-surface-2 hover:text-fg">
+            <button type="button" aria-label={`Borrar el récord del rival de la ${label}`} title="Volver a estimar" onClick={() => change(null)} className="grid size-9 place-items-center rounded-lg text-faint hover:bg-surface-2 hover:text-fg pointer-coarse:size-11">
               <RotateCcw className="size-3.5" />
             </button>
           </>
@@ -212,14 +212,14 @@ function RivalRow({ t, round: r, estimate, played, max, gates, limitless, phase 
 function Stepper({ label, short, value, faint, onStep }: { label: string; short: string; value: number; faint: boolean; onStep: (d: 1 | -1) => void }) {
   return (
     <div className="flex items-center rounded-lg border border-line bg-surface-2" role="group" aria-label={label}>
-      <button type="button" aria-label={`Quitar: ${label}`} disabled={value <= 0} onClick={() => onStep(-1)} className="grid h-9 w-8 place-items-center rounded-l-lg sm:w-9 hover:bg-line disabled:opacity-30">
+      <button type="button" aria-label={`Quitar: ${label}`} disabled={value <= 0} onClick={() => onStep(-1)} className="grid h-9 w-8 place-items-center rounded-l-lg sm:w-9 hover:bg-line disabled:opacity-30 pointer-coarse:h-11">
         −
       </button>
       <span className={cx('num min-w-7 text-center sm:min-w-9 text-sm', faint ? 'text-muted' : 'font-semibold')} aria-live="polite">
         {value}
         {short}
       </span>
-      <button type="button" aria-label={`Añadir: ${label}`} onClick={() => onStep(1)} className="grid h-9 w-8 place-items-center rounded-r-lg sm:w-9 hover:bg-line">
+      <button type="button" aria-label={`Añadir: ${label}`} onClick={() => onStep(1)} className="grid h-9 w-8 place-items-center rounded-r-lg sm:w-9 hover:bg-line pointer-coarse:h-11">
         +
       </button>
     </div>
@@ -227,7 +227,7 @@ function Stepper({ label, short, value, faint, onStep }: { label: string; short:
 }
 
 const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) => (
-  <button type="button" aria-pressed={on} onClick={onClick} className={cx('inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium', on ? 'border-accent bg-accent/10' : 'border-line text-muted hover:text-fg')}>
+  <button type="button" aria-pressed={on} onClick={onClick} className={cx('inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium pointer-coarse:min-h-11', on ? 'border-accent bg-accent/10' : 'border-line text-muted hover:text-fg')}>
     {children}
   </button>
 )
@@ -254,7 +254,7 @@ function DropsByRound({ tournament: t, played }: { tournament: Tournament; playe
           <label key={i} className="block">
             <span className="block text-[11px] text-muted">R{i + 1}</span>
             <input
-              className="field num h-9 px-2"
+              className="field num h-9 px-2 pointer-coarse:h-11"
               inputMode="numeric"
               value={text[i] ?? ''}
               placeholder="—"
@@ -435,7 +435,7 @@ export function ChancesCard({ tournament: t, cfg, swiss, cut, win, ties }: { tou
         <label className="mt-4 flex items-center gap-3">
           <span className="label mb-0 shrink-0">Mesa en la ronda {played + 1}</span>
           <input
-            className="field num h-9 w-24 px-2"
+            className="field num h-9 w-24 px-2 pointer-coarse:h-11"
             inputMode="numeric"
             value={nextTable}
             placeholder="—"
@@ -504,7 +504,7 @@ function WinSlider({ win, label, game }: { win: WinRate; label: string; game: To
         {win.custom && win.pct !== auto.pct && (
           <>
             {' '}
-            <button type="button" className="font-medium text-accent hover:underline" onClick={() => win.set(null)}>
+            <button type="button" className="font-medium text-accent hover:underline pointer-coarse:min-h-11" onClick={() => win.set(null)}>
               Volver al {auto.pct} %
             </button>
           </>
@@ -585,7 +585,7 @@ function WentOn({ tournament: t, round, next }: { tournament: Tournament; round:
       <label className="flex items-center gap-3">
         <span className="label mb-0">Jugadores en la Fase {next}</span>
         <input
-          className="field num h-9 w-24 shrink-0 px-2"
+          className="field num h-9 w-24 shrink-0 px-2 pointer-coarse:h-11"
           inputMode="numeric"
           value={text}
           placeholder="—"

@@ -33,7 +33,7 @@ export function RivalConcedes({
           )
         }
         className={cx(
-          "min-h-8 rounded-full border px-3 text-xs transition",
+          "min-h-8 rounded-full border px-3 text-xs transition pointer-coarse:min-h-11",
           on
             ? "border-emerald-500/60 bg-emerald-500/15 font-semibold text-emerald-800 dark:text-emerald-200"
             : "border-line bg-surface text-muted hover:text-fg",
@@ -42,6 +42,27 @@ export function RivalConcedes({
         🏳️ El rival concede
       </button>
     </div>
+  );
+}
+
+/** The one-line note of a game that was not lost (QuickLog can write it on any result). */
+export function LessonField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <label className="block">
+      <span className="label">Nota de la partida</span>
+      <input
+        className="field"
+        maxLength={200}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
   );
 }
 
@@ -105,7 +126,7 @@ export function LossReasons({
         <span className="label mb-0">¿Por qué perdiste?</span>
         <button
           type="button"
-          className="text-xs text-muted hover:text-fg"
+          className="text-xs text-muted hover:text-fg pointer-coarse:-my-2 pointer-coarse:min-h-11 pointer-coarse:px-2"
           onClick={() => setEditChips((x) => !x)}
           aria-pressed={editChips}
         >
@@ -123,7 +144,7 @@ export function LossReasons({
                 aria-pressed={on}
                 onClick={() => toggleReason(c)}
                 className={cx(
-                  "min-h-8 rounded-full border px-3 text-xs transition",
+                  "min-h-8 rounded-full border px-3 text-xs transition pointer-coarse:min-h-11",
                   on
                     ? "border-rose-500/60 bg-rose-500/20 font-semibold text-rose-800 dark:text-rose-200"
                     : "border-line bg-surface text-muted hover:text-fg",
@@ -137,7 +158,7 @@ export function LossReasons({
                   type="button"
                   aria-label={`Quitar el motivo ${c}`}
                   onClick={() => dropChip(c)}
-                  className="grid min-h-8 place-items-center rounded-r-full border border-l-0 border-line px-1.5 text-muted hover:text-rose-600"
+                  className="grid min-h-8 place-items-center rounded-r-full border border-l-0 border-line px-1.5 text-muted hover:text-rose-600 pointer-coarse:min-h-11"
                 >
                   <X className="size-3" />
                 </button>
@@ -154,7 +175,7 @@ export function LossReasons({
             }}
           >
             <input
-              className="field h-8 w-40 rounded-r-none py-0 text-xs"
+              className="field h-8 w-40 rounded-r-none py-0 text-xs pointer-coarse:h-11"
               placeholder="Nuevo motivo…"
               maxLength={40}
               value={newChip}
@@ -163,7 +184,7 @@ export function LossReasons({
             />
             <button
               type="submit"
-              className="grid h-8 place-items-center rounded-r-lg border border-l-0 border-line px-2 text-muted hover:text-fg"
+              className="grid h-8 place-items-center rounded-r-lg border border-l-0 border-line px-2 text-muted hover:text-fg pointer-coarse:h-11"
               aria-label="Añadir motivo"
             >
               <Plus className="size-3.5" />

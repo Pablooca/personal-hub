@@ -334,7 +334,7 @@ export function TurnStrip({ game, current, onGo }: { game: ParsedLog; current: n
             aria-current={t.index === current}
             onClick={() => onGo(t.first)}
             className={cx(
-              'flex shrink-0 flex-col items-center rounded-lg border px-2 py-1 text-[10px] leading-tight transition',
+              'flex shrink-0 flex-col items-center justify-center rounded-lg border px-2 py-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-[10px] leading-tight transition',
               t.index === current ? 'border-accent bg-accent/15 text-fg' : 'border-line text-muted hover:border-line-strong',
               t.who === 'me' && 'border-b-sky-500',
               t.who === 'opp' && 'border-b-rose-500',
@@ -389,7 +389,7 @@ export function ActionFeed({ game, current, notes, onGo }: { game: ParsedLog; cu
             const on = s.i === current
             if (s.kind === 'turn') return null
             return (
-              <button key={s.i} data-step={s.i} type="button" onClick={() => onGo(s.i)} className={cx('flex w-full items-start gap-2 border-l-2 px-3 py-1 text-left text-xs transition', on ? 'bg-accent/10 text-fg' : 'text-muted hover:bg-surface-2', s.who === 'me' ? 'border-sky-500' : s.who === 'opp' ? 'border-rose-500' : 'border-transparent')}>
+              <button key={s.i} data-step={s.i} type="button" onClick={() => onGo(s.i)} className={cx('flex w-full items-start gap-2 border-l-2 px-3 py-1 text-left text-xs transition pointer-coarse:min-h-11', on ? 'bg-accent/10 text-fg' : 'text-muted hover:bg-surface-2', s.who === 'me' ? 'border-sky-500' : s.who === 'opp' ? 'border-rose-500' : 'border-transparent')}>
                 <Icon className={cx('mt-0.5 size-3.5 shrink-0', s.kind === 'ko' ? 'text-rose-500' : s.kind === 'attack' ? 'text-amber-500' : s.kind === 'prize' ? 'text-emerald-500' : 'text-faint')} />
                 <span className="min-w-0 flex-1">
                   <span className={cx(on && 'font-medium')}>{s.line}</span>
@@ -416,7 +416,7 @@ export function ActionFeed({ game, current, notes, onGo }: { game: ParsedLog; cu
 /** Big card with its state on the board. */
 export function CardZoom({ name, mon, art, onClose }: { name: string; mon?: Mon; art: CardArt | null; onClose: () => void }) {
   return (
-    <Modal open onClose={onClose} title={name}>
+    <Modal open dirty={false} onClose={onClose} title={name}>
       <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
         <div className="w-64 max-w-full shrink-0">{art?.big ? <img src={art.big} alt={name} referrerPolicy="no-referrer" className="w-full rounded-xl shadow-xl" /> : <Face name={name} art={art} />}</div>
         {mon && (
@@ -457,7 +457,7 @@ export function DiscardView({ side, arts, onClose }: { side: Side; arts: Arts; o
   const counts = new Map<string, number>()
   for (const c of side.discard) counts.set(c, (counts.get(c) ?? 0) + 1)
   return (
-    <Modal open onClose={onClose} title={`Descarte de ${side.name} · ${side.discard.length}`}>
+    <Modal open dirty={false} onClose={onClose} title={`Descarte de ${side.name} · ${side.discard.length}`}>
       {counts.size === 0 ? (
         <p className="text-sm text-muted">Vacío.</p>
       ) : (

@@ -39,7 +39,7 @@ export function PoolBar({ compare, onCompare }: { compare?: boolean; onCompare?:
             type="button"
             aria-pressed={!compare && d.id === deckId}
             onClick={() => (setDeckId(d.id), onCompare?.(false))}
-            className={cx('flex min-h-9 items-center gap-1.5 rounded-lg border px-2 text-sm transition', !compare && d.id === deckId ? 'border-accent bg-accent/10 font-semibold' : 'border-line hover:border-line-strong')}
+            className={cx('flex min-h-9 items-center gap-1.5 rounded-lg border px-2 text-sm transition pointer-coarse:min-h-11', !compare && d.id === deckId ? 'border-accent bg-accent/10 font-semibold' : 'border-line hover:border-line-strong')}
           >
             <DeckIcons icons={d.icons} size={20} /> {deckLabel(d)}
           </button>
@@ -346,7 +346,7 @@ function Recent({ deck }: { deck: TcgDeck }) {
                   {m.cause ? ` · ${CAUSE_LABELS[m.cause as Exclude<GameCause, ''>]}` : ''}
                 </span>
               </span>
-              <button type="button" aria-label="Borrar partida" className="grid size-8 place-items-center rounded-lg text-faint hover:text-rose-600" onClick={() => void remove('pokemon_matches', m.id)}>
+              <button type="button" aria-label="Borrar partida" className="grid size-8 place-items-center rounded-lg text-faint hover:text-rose-600 pointer-coarse:size-11" onClick={() => void remove('pokemon_matches', m.id)}>
                 <Trash2 className="size-4" />
               </button>
             </li>
