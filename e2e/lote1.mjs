@@ -7,12 +7,12 @@
  * Nothing here touches the real Supabase project: see server.mjs. Requirements: see browser.mjs.
  */
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
-import { open } from './browser.mjs'
+import { SLOT, open } from './browser.mjs'
 import { BASE, INSETS, USER, session, startServer } from './server.mjs'
 
 const SIZE = { width: 390, height: 844 }
@@ -24,7 +24,7 @@ const args = process.argv.slice(2)
 const engines = ['webkit', 'chromium'].filter((e) => !args.some((a) => a === 'webkit' || a === 'chromium') || args.includes(e))
 const only = args.find((a) => a !== 'webkit' && a !== 'chromium')
 // A port for each, so that the two engines can run at the same time in two terminals.
-const PORT = engines[0] === 'webkit' ? 5398 : 5399
+const PORT = (engines[0] === 'webkit' ? 5398 : 5399) + SLOT * 2
 const APP = `http://localhost:${PORT}${BASE}`
 
 // ------------------------------------------------------------ helpers
@@ -472,6 +472,14 @@ check('2B · Buscar y abrir un resultado deja un solo paso atrás', async () => 
   assert.equal(await dialogs(), 0)
   return 'Finanzas → búsqueda → proyecto → Atrás → Finanzas'
 })
+
+// Each later task has its own file in checks/, with the same helpers.
+for (const f of readdirSync(new URL('./checks/', import.meta.url)).sort())
+  (await import(`./checks/${f}`)).default({
+    check, assert, start, view, visit, at, hash, dialogs, rows, seen, box, uncovered, online, today, APP, DIALOG, PENDING,
+    get b() { return b },
+    get srv() { return srv },
+  })
 
 // ------------------------------------------------------------ run
 const root = fileURLToPath(new URL('..', import.meta.url))
