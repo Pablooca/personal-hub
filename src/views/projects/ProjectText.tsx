@@ -2,16 +2,17 @@ import { Fragment, useState } from 'react'
 import { Check, ChevronRight, Copy, Download, ExternalLink, Square, SquareCheck } from 'lucide-react'
 import { Badge, cx } from '../../components/ui'
 import { blocksOf, isDataSection, linkOf, parseDescription, parseNotes, termOf, type NoteBlock, type NotesSection } from '../../lib/projectText'
+import { isHttps } from '../../lib/projectSheets'
 
-/** Text with its web addresses as links. */
+/** Text with its web addresses as links (only the secure ones). */
 function Linked({ text }: { text: string }) {
   const parts = text.split(/(https?:\/\/[^\s)»,]+)/g)
   return (
     <>
       {parts.map((p, i) =>
-        /^https?:\/\//.test(p) ? (
+        isHttps(p) ? (
           <a key={i} href={p} target="_blank" rel="noreferrer" className="break-all text-accent hover:underline">
-            {p.replace(/^https?:\/\//, '')}
+            {p.replace(/^https:\/\//i, '')}
           </a>
         ) : (
           <Fragment key={i}>{p}</Fragment>
@@ -147,8 +148,12 @@ export function DataView({ notes }: { notes: string }) {
   const sections = parseNotes(notes).sections.filter((s) => isDataSection(s.title))
   if (!sections.length) return null
   const lines = sections.flatMap((s) => s.lines)
-  const links = lines.map(linkOf).filter((l) => l !== null)
-  const rest = lines.filter((l) => !linkOf(l))
+  const secure = (line: string) => {
+    const l = linkOf(line)
+    return l && isHttps(l.url) ? l : null
+  }
+  const links = lines.map(secure).filter((l) => l !== null)
+  const rest = lines.filter((l) => !secure(l))
   return (
     <div className="space-y-3 text-sm leading-relaxed">
       {rest.some((l) => l.trim()) && <Blocks lines={rest} />}

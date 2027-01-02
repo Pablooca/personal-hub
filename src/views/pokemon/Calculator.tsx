@@ -7,7 +7,9 @@ import { gatesOf, myChance, myFinalPoints, myGates, scenarios, simulateSwiss, ty
 import { capitalize } from '../../lib/format'
 import { recordText } from '../../lib/pokemon/stats'
 import type { AdvanceRule, MatchFormat, PokemonGame, TopCutType } from '../../lib/types'
+import { useData } from '../../state/data'
 import { useTies } from '../birmingham/useMeta'
+import { OwnMatchups } from './OwnMatchups'
 import { TieNote } from './TieNote'
 import { Choice, fmtRate } from './parts'
 
@@ -24,6 +26,8 @@ export interface CalcSeed {
   me: MyState
   /** Chance of winning a round used in the tournament. */
   winPct?: number
+  /** My deck in it (TCG), to work the chance out from my matchups. */
+  deckId?: string | null
   /** Late registrations per round (index 0 = 0-1 after round 1, 1 = 0-2 after round 2), included in `players`. */
   late?: number[]
   lateBye?: number[]
@@ -70,6 +74,8 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
   const [dropRate, setDropRate] = useState(0)
   const [me, setMe] = useState<MyState>(seed?.me ?? { wins: 0, losses: 0, ties: 0 })
   const [winPct, setWinPct] = useState(seed?.winPct ?? 50)
+  const { data } = useData()
+  const [deckId, setDeckId] = useState(seed?.deckId ?? '')
 
   const players = int(playersText, 2, 20000) ?? 0
   const official = structureFor(game, kind, players)
@@ -296,6 +302,21 @@ export function Calculator({ seed }: { seed: CalcSeed | null }) {
                 )}
               </Card>
             </div>
+
+            {game === 'tcg' && data.tcg_decks.length > 0 && (
+              <Card title="Con mis emparejamientos">
+                <select className="field mb-3 w-full sm:w-80" aria-label="Mazo de mis partidas" value={deckId} onChange={(e) => setDeckId(e.target.value)}>
+                  <option value="">Elige tu mazo</option>
+                  {data.tcg_decks.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                      {d.version ? ` · v${d.version}` : ''}
+                    </option>
+                  ))}
+                </select>
+                {deckId ? <OwnMatchups deckId={deckId} current={winPct} onUse={setWinPct} /> : <p className="text-sm text-muted">Calcula tu probabilidad de ganar cada ronda con tus partidas contra cada arquetipo.</p>}
+              </Card>
+            )}
 
             <Card title="Clasificación estimada tras el suizo" bodyClass="p-0">
               <div className="scrollbar-thin relative overflow-x-auto" tabIndex={0} role="region" aria-label="Clasificación estimada">

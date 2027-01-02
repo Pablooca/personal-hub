@@ -20,6 +20,7 @@ import { RunExport } from './RunExport'
 import { RoundTimer } from './RoundTimer'
 import { TieNote } from './TieNote'
 import { useTies } from '../birmingham/useMeta'
+import { OwnMatchups } from './OwnMatchups'
 import { SummaryCard } from './SummaryCard'
 import { useWinRate } from './useWinRate'
 import { CUT_SIZES, PlacementFields, TopCutFormatQuestion, TournamentForm } from './TournamentForm'
@@ -364,6 +365,7 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
                     topCutType: t.top_cut_type,
                     format: t.swiss_format,
                     winPct: win.pct,
+                    deckId: t.game === 'tcg' ? t.deck_id : null,
                     me: { wins: rec.w, losses: rec.l, ties: rec.t },
                     gates: multi ? (shape?.gates ?? []) : undefined,
                     cutRule: shape?.cutRule,
@@ -374,6 +376,11 @@ export function TournamentDetail({ tournament: t, onBack, onCalculator }: { tour
               </Button>
             )}
           </Card>
+          {deck && shape && !over && (
+            <Card className="mt-4" title="Con mis emparejamientos">
+              <OwnMatchups deckId={deck.id} current={win.pct} onUse={win.set} />
+            </Card>
+          )}
         </aside>
       </div>
 

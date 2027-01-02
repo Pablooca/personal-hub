@@ -1,13 +1,15 @@
-import { useRef, useState } from 'react'
-import { ArrowLeft, CalendarRange, Database, Check as CheckIcon, ExternalLink, Loader2, Maximize2, Pencil, Plus, Trash2, Wand2, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, CalendarRange, Database, Check as CheckIcon, ExternalLink, FolderGit2, Loader2, Maximize2, Pencil, Plus, Trash2, Wand2, X } from 'lucide-react'
 import { Badge, Button, Card, Check, Field, ProgressBar, cx } from '../components/ui'
 import { daysUntil, fromDateKey, startOfDay } from '../lib/dates'
 import { fmtDate, uid } from '../lib/format'
 import { AREA_LABELS, AREA_STYLES, PRIORITY_LABELS, PRIORITY_STYLES, STATUS_STYLES, TASK_STATUS_STYLES } from '../lib/theme'
 import { TaskModal } from '../components/TaskModal'
 import { DataView, DescriptionView, NotesView, hasData } from './projects/ProjectText'
+import { ProjectSheets } from './projects/ProjectSheets'
 import { PRIORITIES, PROJECT_AREAS, PROJECT_STATUSES, TASK_STATUSES, type Project, type ProjectArea, type ProjectStatus, type ProjectTask, type TaskStatus } from '../lib/types'
 import { linkPatch } from '../data/roadmap/link'
+import { isHttps } from '../lib/projectSheets'
 import { newTask as buildTask, taskStatusPatch } from '../lib/tasks'
 import { useData } from '../state/data'
 import { useTaskActions } from '../state/useTasks'
@@ -102,7 +104,17 @@ export function ProjectDetail({
   // Description and notes are read-only until "Editar" is pressed (a new project starts open).
   const [editing, setEditing] = useState({ description: isNew, notes: isNew })
 
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
+  /** Fields changed here since the last time they were saved. */
+  const touched = useRef(new Set<keyof Form>())
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => {
+    touched.current.add(k)
+    setForm((f) => ({ ...f, [k]: v }))
+  }
+  // It may open with the copy of this device and get the server's a moment later, or change somewhere else:
+  // whatever isn't being edited follows it, or the old values would look like unsaved changes.
+  useEffect(() => {
+    if (project) setForm((f) => ({ ...f, ...Object.fromEntries(EDITABLE.filter((k) => !touched.current.has(k)).map((k) => [k, project[k]])) }))
+  }, [project])
 
   const dirty = isNew || EDITABLE.some((k) => (form[k] ?? null) !== (project[k] ?? null))
   const repoValid = !form.repo_url || /^https?:\/\/\S+$/i.test(form.repo_url)
@@ -155,7 +167,11 @@ export function ProjectDetail({
       setSaving(false)
       if (!saved) return
       // As it was saved (trimmed), except what was typed while saving.
-      setForm((f) => ({ ...f, ...Object.fromEntries(EDITABLE.filter((k) => f[k] === form[k]).map((k) => [k, payload[k]])) }))
+      setForm((f) => {
+        const same = EDITABLE.filter((k) => f[k] === form[k])
+        for (const k of same) touched.current.delete(k)
+        return { ...f, ...Object.fromEntries(same.map((k) => [k, payload[k]])) }
+      })
       setEditing({ description: false, notes: false })
       toast('success', savedMessage(project.id, 'Proyecto guardado'))
     }
@@ -221,6 +237,19 @@ export function ProjectDetail({
             maxLength={200}
             aria-label="Nombre del proyecto"
           />
+          {isHttps(form.repo_url) && (
+            <a
+              href={form.repo_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1.5 inline-flex min-h-9 max-w-full items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm hover:bg-surface-2 pointer-coarse:min-h-11"
+            >
+              <FolderGit2 className="size-4 shrink-0 text-accent" />
+              <span className="sr-only">Abrir el repositorio </span>
+              <span className="truncate">{form.repo_url.replace(/^https:\/\/(www\.)?/i, '').replace(/\/$/, '')}</span>
+              <ExternalLink className="size-3.5 shrink-0 text-faint" />
+            </a>
+          )}
         </div>
         {!isNew &&
           (confirmDelete ? (
@@ -263,6 +292,8 @@ export function ProjectDetail({
               <DescriptionView text={form.description} />
             )}
           </Card>
+
+          {project && <ProjectSheets project={project} />}
 
           {!editing.notes && hasData(form.notes) && (
             <Card title={<span className="inline-flex items-center gap-1.5"><Database className="size-4 text-accent" /> Datos</span>}>
@@ -455,25 +486,13 @@ export function ProjectDetail({
             )}
 
             <Field label="URL del repositorio" className="mt-4">
-              <div className="flex gap-2">
-                <input
-                  className={cx('field num text-xs', !repoValid && 'border-rose-500')}
-                  placeholder="https://github.com/…"
-                  value={form.repo_url ?? ''}
-                  onChange={(e) => set('repo_url', e.target.value || null)}
-                />
-                {form.repo_url && repoValid && (
-                  <a
-                    href={form.repo_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line hover:bg-surface-2"
-                    aria-label="Abrir repositorio"
-                  >
-                    <ExternalLink className="size-4" />
-                  </a>
-                )}
-              </div>
+              <input
+                className={cx('field num text-xs', !repoValid && 'border-rose-500')}
+                placeholder="https://github.com/…"
+                value={form.repo_url ?? ''}
+                onChange={(e) => set('repo_url', e.target.value || null)}
+              />
+              {form.repo_url && repoValid && !isHttps(form.repo_url) && <p className="mt-1 text-xs text-muted">Solo se abren direcciones https.</p>}
             </Field>
           </Card>
 
@@ -520,7 +539,10 @@ export function ProjectDetail({
           <div className="flex w-full max-w-md items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 shadow-xl shadow-black/10">
             <span className="flex-1 text-xs text-muted">{isNew ? 'Nuevo proyecto' : 'Cambios sin guardar'}</span>
             {!isNew && (
-              <Button variant="ghost" size="sm" onClick={() => setForm({ ...project })}>
+              <Button variant="ghost" size="sm" onClick={() => {
+                touched.current.clear()
+                setForm({ ...project })
+              }}>
                 Descartar
               </Button>
             )}
