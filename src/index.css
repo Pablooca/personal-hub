@@ -163,6 +163,12 @@ input[type='range'] {
   label:has(> [role='checkbox']) {
     min-height: 2.75rem;
   }
+  /* Fields, filter chips and small text buttons (utility heights h-7 to h-9, or tight padding). */
+  .field:not(textarea),
+  main button:is(.h-7, .h-8, .h-9, .min-h-8, .py-1, .py-1\.5):not([role='checkbox']),
+  main select:is(.h-7, .h-8, .h-9) {
+    min-height: 2.75rem;
+  }
 }
 
 /* iOS Safari zooms into inputs under 16px — keep them at 16px on phones. */
