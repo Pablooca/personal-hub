@@ -2,11 +2,13 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { Session } from '@supabase/supabase-js'
 import { Loader2 } from 'lucide-react'
 import { supabase } from './lib/supabase'
+import { LOTE2_TABLES } from './data/dataset'
 import { clearLocalCopy, createHybridRepository } from './data/hybrid'
 import { createLocalRepository, createSupabaseRepository, resetDemoData, type Repository } from './data/repository'
 import { DataProvider, useData } from './state/data'
 import { NavProvider } from './state/nav'
 import { UnsavedProvider, useLeave } from './state/unsaved'
+import { SettingsSync } from './state/SettingsSync'
 import { PlannerAutopilot } from './state/usePlanner'
 import { Login } from './components/Login'
 import { GlobalDialogs } from './components/GlobalDialogs'
@@ -135,6 +137,7 @@ export default function App() {
   return (
     <DataProvider key={`${repo.kind}-${userId ?? 'demo'}-${demoEpoch}`} repo={repo}>
       <UnsavedProvider>
+        {userId && repo.kind === 'supabase' && <SettingsSync userId={userId} />}
         <Workspace demo={mode.kind === 'demo'} userLabel={userLabel} onSignOut={signOut} onResetDemo={resetDemo} />
       </UnsavedProvider>
     </DataProvider>
@@ -226,8 +229,8 @@ function Workspace(props: {
           {missingTables.length > 0 && (
             <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
               <strong>Falta actualizar la base de datos.</strong> No existen todavía:{' '}
-              <span className="font-mono text-xs">{missingTables.join(', ')}</span>. Vuelve a ejecutar{' '}
-              <code className="font-mono text-xs">supabase/schema.sql</code> en el SQL Editor de Supabase y pulsa{' '}
+              <span className="font-mono text-xs">{missingTables.join(', ')}</span>. Ejecuta{' '}
+              <code className="font-mono text-xs">{missingTables.every((t) => LOTE2_TABLES.includes(t)) ? 'supabase/migrations/lote2_1_migrar.sql' : 'supabase/schema.sql'}</code> en el SQL Editor de Supabase y pulsa{' '}
               <button className="font-semibold underline" onClick={() => void reload()}>
                 recargar
               </button>

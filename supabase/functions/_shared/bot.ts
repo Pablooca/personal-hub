@@ -1,4 +1,5 @@
 /** What the bot understands. Pure: text in, command out. */
+import { parseMatch, type SpokenMatch } from '../../../src/lib/pokemon/matchText.ts'
 import { addDay } from './brief.ts'
 
 export type Command =
@@ -9,6 +10,7 @@ export type Command =
   | { kind: 'week' }
   | { kind: 'month' }
   | { kind: 'card'; query: string }
+  | { kind: 'match'; date: string; match: SpokenMatch }
   | { kind: 'unknown'; text: string }
   | { kind: 'undo' }
   | { kind: 'help' }
@@ -93,6 +95,11 @@ export function parseCommand(raw: string, today: string): Command {
     const concept = m ? ((first ? m[2] : m[1]) ?? '').trim() : ''
     if (amount === null) return { kind: 'error', message: 'No entiendo el importe. Prueba: gasto 12,50 café' }
     return { kind: income ? 'income' : 'expense', amount, concept: concept.slice(0, 200) }
+  }
+  if (word === 'partida' || word === 'partidas') {
+    const match = parseMatch(rest)
+    if (!match) return { kind: 'error', message: 'Dime el resultado. Prueba: partida 1-2 dragapult mano muerta' }
+    return { kind: 'match', date: match.yesterday ? addDay(today, -1) : today, match }
   }
   if (['tarea', 'todo', 'recordar', 'recuerda'].includes(word)) {
     const { date, rest: t } = takeDate(rest, today)

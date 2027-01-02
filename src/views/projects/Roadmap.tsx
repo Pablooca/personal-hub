@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Check, FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Badge, Button, Modal, cx } from '../../components/ui'
 import { LEVELS, PHASES, PHASE_LABELS, PORTFOLIO, REVIEW_PROJECTS, ROADMAP, projectRow, projectTasks, type RoadmapProject } from '../../data/roadmap'
+import { roadmapIdOf } from '../../data/roadmap/link'
 import { retiredProjects } from '../../data/roadmap/retired'
 import { planSync } from '../../data/roadmap/sync'
 import { useData } from '../../state/data'
@@ -9,10 +10,10 @@ import { useToast } from '../../state/toast'
 
 /** C refreshers and nine portfolio projects on sports data (three levels × Python, Java and C), created here as ordinary projects with their tasks. */
 export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string) => void }) {
-  const { data, create, createMany, remove, removeMany, update, savedManyMessage } = useData()
+  const { data, lote2Ready, create, createMany, remove, removeMany, update, savedManyMessage } = useData()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
-  const existing = (p: RoadmapProject) => data.projects.find((x) => x.title === p.title)
+  const existing = (p: RoadmapProject) => data.projects.find((x) => x.roadmap_id === p.id) ?? data.projects.find((x) => roadmapIdOf(x) === p.id)
   const pending = ROADMAP.filter((p) => !existing(p))
 
   const retired = useMemo(() => retiredProjects(data.projects, data.project_tasks), [data.projects, data.project_tasks])
@@ -20,7 +21,7 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
   const plans = useMemo(
     () =>
       ROADMAP.flatMap((p) => {
-        const project = data.projects.find((x) => x.title === p.title)
+        const project = existing(p)
         return project ? [{ project, plan: planSync(p, project, projectRow(p), data.project_tasks.filter((t) => t.project_id === project.id)) }] : []
       }),
     [data.projects, data.project_tasks],
@@ -66,7 +67,7 @@ export function Roadmap({ onClose, onOpen }: { onClose: () => void; onOpen: (id:
     const added: string[] = []
     let count = 0
     for (const p of projects) {
-      const project = await create('projects', projectRow(p))
+      const project = await create('projects', { ...projectRow(p), ...(lote2Ready ? { roadmap_id: p.id } : {}) })
       if (!project) break
       // A project without its tasks is useless: take it back and let the user retry.
       const tasks = await createMany('project_tasks', projectTasks(p, project.id))

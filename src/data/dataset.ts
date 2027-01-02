@@ -8,7 +8,11 @@ export const TABLES: TableName[] = [
   'category_rules', 'bills',
   'planner_settings', 'daily_blocks', 'language_progress', 'language_writings', 'language_vocab', 'language_exams',
   'health_profile', 'weight_logs', 'sleep_logs', 'step_logs', 'ptcgl_replays', 'matchup_blueprints',
+  'project_checklists', 'user_settings',
 ]
+
+/** Added by the Lote 2 migration (supabase/migrations). Until it runs, nothing may be written to them. */
+export const LOTE2_TABLES: TableName[] = ['project_checklists', 'user_settings']
 
 /** A dataset with every table present (empty). Always merge loaded data over this. */
 export const emptyDataset = (): Dataset => ({
@@ -56,6 +60,8 @@ export const emptyDataset = (): Dataset => ({
   step_logs: [],
   ptcgl_replays: [],
   matchup_blueprints: [],
+  project_checklists: [],
+  user_settings: [],
 })
 
 /** Fill in any table missing from an older/partial dataset (e.g. demo data saved by a previous version). */
@@ -78,6 +84,7 @@ export function completeDataset(partial: Partial<Dataset> | null | undefined): D
  */
 export function cascadeRemove(d: Dataset, table: TableName, ids: Set<string>): Dataset {
   const next = { ...d, [table]: (d[table] as { id: string }[]).filter((r) => !ids.has(r.id)) } as Dataset
+  if (table === 'projects') next.project_checklists = next.project_checklists.filter((c) => !ids.has(c.project_id))
   if (table === 'projects') next.project_tasks = next.project_tasks.filter((t) => !t.project_id || !ids.has(t.project_id))
   if (table === 'study_programs') {
     const plans = new Set(next.study_plans.filter((p) => ids.has(p.program_id)).map((p) => p.id))

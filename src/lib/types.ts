@@ -48,6 +48,8 @@ export interface Project {
   notes: string
   /** When it was pinned to the overview; null = not pinned. */
   pinned_at: string | null
+  /** Roadmap project it comes from; null = none. Absent while the Lote 2 migration has not run: never send it then. */
+  roadmap_id?: string | null
   created_at: string
   updated_at: string
 }
@@ -1050,7 +1052,31 @@ export interface Run {
   created_at: string
 }
 
+/** Ticked items of a cheat-sheet checklist, in one project. */
+export interface ProjectChecklist {
+  id: string
+  user_id?: string
+  project_id: string
+  sheet_id: string
+  /** `section/item` of each ticked item. */
+  ticked: string[]
+  created_at: string
+}
+
+/** A preference shared by every device. See lib/settings.ts. */
+export interface UserSetting {
+  id: string
+  user_id?: string
+  /** Its localStorage key. */
+  key: string
+  /** The text localStorage has; null = cleared. */
+  value: string | null
+  created_at: string
+}
+
 export interface Tables {
+  project_checklists: ProjectChecklist
+  user_settings: UserSetting
   events: CalendarEvent
   projects: Project
   project_tasks: ProjectTask

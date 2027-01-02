@@ -1,0 +1,1250 @@
+{
+ "app": "personal-hub",
+ "version": 1,
+ "exported_at": "2027-01-02T12:00:00.000Z",
+ "data": {
+  "events": [
+   {
+    "id": "6f59bfd0-fae7-45a0-95a6-4ad454d1303c",
+    "title": "Rodaje matinal — zona 2",
+    "description": "8 km a ritmo suave",
+    "start_at": "2027-01-02T07:00:00.000Z",
+    "end_at": "2027-01-02T08:00:00.000Z",
+    "category": "training",
+    "is_completed": true,
+    "all_day": false,
+    "series_id": null,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   },
+   {
+    "id": "d029db72-62e6-4dea-90b2-0783ecaf2108",
+    "title": "Daily con el equipo de plataforma",
+    "description": "Sincronización sprint 14",
+    "start_at": "2027-01-02T09:30:00.000Z",
+    "end_at": "2027-01-02T10:00:00.000Z",
+    "category": "work",
+    "is_completed": false,
+    "all_day": false,
+    "series_id": null,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "projects": [
+   {
+    "id": "bcd6eaa3-ee35-49dd-b6c1-47aa4dc348d7",
+    "title": "Benchmark de atención dispersa",
+    "area": "research",
+    "status": "in_progress",
+    "progress": 62,
+    "priority": "high",
+    "description": "Comparar kernels de atención block-sparse frente a atención densa con distintas longitudes de secuencia y GPUs, y publicar los resultados en un workshop.",
+    "start_date": "2026-11-23",
+    "deadline": "2027-01-20",
+    "repo_url": "https://github.com/example/sparse-attn-bench",
+    "notes": "## Hipótesis\nLos kernels block-sparse superan a la atención densa a partir de 8k tokens.\n\n- [x] Baseline en A100\n- [ ] Ablación tamaño de bloque 64/128",
+    "pinned_at": null,
+    "created_at": "2027-01-02T13:02:56.424Z",
+    "updated_at": "2027-01-02T13:02:56.424Z"
+   },
+   {
+    "id": "b250dc52-06e7-4096-b4f3-5960ae73cd6f",
+    "title": "Personal Hub (Life OS)",
+    "area": "engineering",
+    "status": "in_progress",
+    "progress": 78,
+    "priority": "medium",
+    "description": "Centro de mando privado para agenda, proyectos y finanzas. También sirve como pieza de portfolio full-stack con Supabase y RLS.",
+    "start_date": "2026-12-12",
+    "deadline": "2027-01-11",
+    "repo_url": "https://github.com/example/personal-hub",
+    "notes": "React + Supabase. RLS por usuario. El modo demo usa localStorage.",
+    "pinned_at": null,
+    "created_at": "2027-01-02T13:02:56.424Z",
+    "updated_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "project_tasks": [
+   {
+    "id": "29b05c22-d498-4723-ace4-69fe97b10c56",
+    "project_id": "bcd6eaa3-ee35-49dd-b6c1-47aa4dc348d7",
+    "category": null,
+    "title": "Reproducir baseline densa",
+    "status": "done",
+    "is_done": true,
+    "jira_key": null,
+    "description": "",
+    "priority": "medium",
+    "start_date": "2026-12-13",
+    "due_date": "2026-12-28",
+    "recurrence": null,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   },
+   {
+    "id": "34439073-f52d-4241-ae77-de5808dde395",
+    "project_id": "bcd6eaa3-ee35-49dd-b6c1-47aa4dc348d7",
+    "category": null,
+    "title": "Implementar kernel block-sparse",
+    "status": "done",
+    "is_done": true,
+    "jira_key": null,
+    "description": "",
+    "priority": "medium",
+    "start_date": "2026-12-12",
+    "due_date": "2026-12-27",
+    "recurrence": null,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "transactions": [
+   {
+    "id": "3b3d36df-3501-456f-9f00-d912e2271dc6",
+    "date": "2027-01-01",
+    "type": "income",
+    "category": "salary",
+    "concept": "Nómina mensual",
+    "amount": 2450,
+    "account": "Cuenta nómina",
+    "created_at": "2027-01-02T13:02:56.424Z"
+   },
+   {
+    "id": "11526178-0c97-497a-b90a-451ed878ab58",
+    "date": "2026-12-01",
+    "type": "income",
+    "category": "salary",
+    "concept": "Nómina mensual",
+    "amount": 2450,
+    "account": "Cuenta nómina",
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "categories": [
+   {
+    "id": "6c8679f6-6314-4525-a69c-518daf6d1ee4",
+    "name": "salary",
+    "type": "income",
+    "color": "emerald",
+    "budget": null,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   },
+   {
+    "id": "ac01309c-fb82-4ae3-995e-9fb1b0b7b4cd",
+    "name": "scholarship",
+    "type": "income",
+    "color": "teal",
+    "budget": null,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "accounts": [
+   {
+    "id": "2ab4988e-f864-44cc-958e-a085795c0384",
+    "name": "Cuenta nómina",
+    "kind": "checking",
+    "color": "sky",
+    "is_primary": true,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   },
+   {
+    "id": "b3a1d357-4da9-40fc-89fa-26c04041ed25",
+    "name": "Cuenta ahorro",
+    "kind": "savings",
+    "color": "emerald",
+    "is_primary": false,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "study_programs": [
+   {
+    "id": "5a54ca45-0bf6-4b26-9348-a8e764f6cbc1",
+    "name": "Máster en Ingeniería Informática",
+    "institution": "Universidad de ejemplo",
+    "academic_year": "2027/2028",
+    "total_credits": 60,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "study_subjects": [
+   {
+    "id": "52e4fc1e-c9f5-4d33-8331-86225eb9c35d",
+    "program_id": "5a54ca45-0bf6-4b26-9348-a8e764f6cbc1",
+    "name": "Sistemas Distribuidos",
+    "code": "",
+    "credits": 6,
+    "semester": "1º cuatrimestre",
+    "professor": "",
+    "color": "violet",
+    "status": "in_progress",
+    "final_grade": null,
+    "target_grade": 5,
+    "on_paper": true,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   },
+   {
+    "id": "cdfde89d-00ac-4462-8cc3-76104f0bb259",
+    "program_id": "5a54ca45-0bf6-4b26-9348-a8e764f6cbc1",
+    "name": "Aprendizaje Automático Avanzado",
+    "code": "",
+    "credits": 6,
+    "semester": "1º cuatrimestre",
+    "professor": "",
+    "color": "emerald",
+    "status": "in_progress",
+    "final_grade": null,
+    "target_grade": 7,
+    "on_paper": false,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "study_assessments": [
+   {
+    "id": "3ec4d493-5de9-49ca-b3e5-a70bd8d91897",
+    "subject_id": "52e4fc1e-c9f5-4d33-8331-86225eb9c35d",
+    "name": "Práctica 1 · Relojes lógicos",
+    "weight": 15,
+    "grade": 8.5,
+    "kind": "delivery",
+    "due_at": "2026-11-23T23:59:00.000Z",
+    "is_done": true,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   },
+   {
+    "id": "995607b9-d10f-4fcb-a11c-484c0fc7c9fe",
+    "subject_id": "52e4fc1e-c9f5-4d33-8331-86225eb9c35d",
+    "name": "Práctica 2 · Raft",
+    "weight": 25,
+    "grade": 9,
+    "kind": "delivery",
+    "due_at": "2026-12-29T23:59:00.000Z",
+    "is_done": true,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "study_files": [
+   {
+    "id": "eb146736-50e3-4894-b2dd-e0c2d321bbd1",
+    "subject_id": "52e4fc1e-c9f5-4d33-8331-86225eb9c35d",
+    "name": "Tema 1 - Tiempo y relojes",
+    "topic": "Tema 1",
+    "storage_path": "demo/1.pdf",
+    "size_bytes": 654336,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   },
+   {
+    "id": "95dd8d54-3968-48fd-9561-538c6de1ed07",
+    "subject_id": "52e4fc1e-c9f5-4d33-8331-86225eb9c35d",
+    "name": "Tema 2 - Consenso",
+    "topic": "Tema 2",
+    "storage_path": "demo/2.pdf",
+    "size_bytes": 1182310,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "study_topics": [
+   {
+    "id": "4ee69dab-ab4e-46cf-9860-a11849c7927f",
+    "subject_id": "52e4fc1e-c9f5-4d33-8331-86225eb9c35d",
+    "position": 1,
+    "name": "Tema 1",
+    "highlighted": true,
+    "studied": true,
+    "reviews": 1,
+    "last_studied": "2026-12-21",
+    "final_pass": false,
+    "confidence": 3,
+    "notes": "",
+    "pages": null,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   },
+   {
+    "id": "2a1f125a-f47a-41b3-b482-7fa0f6ac03e1",
+    "subject_id": "52e4fc1e-c9f5-4d33-8331-86225eb9c35d",
+    "position": 2,
+    "name": "Tema 2",
+    "highlighted": true,
+    "studied": true,
+    "reviews": 0,
+    "last_studied": "2026-12-24",
+    "final_pass": false,
+    "confidence": 2,
+    "notes": "No confundir relojes de Lamport con vectoriales.",
+    "pages": null,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "study_tests": [
+   {
+    "id": "a565e528-7c79-4f81-807c-9cd771b10524",
+    "subject_id": "52e4fc1e-c9f5-4d33-8331-86225eb9c35d",
+    "topic_id": "4ee69dab-ab4e-46cf-9860-a11849c7927f",
+    "position": 1,
+    "name": "Test Tema 1 · Nivel 1",
+    "kind": "topic",
+    "level": 1,
+    "questions": 26,
+    "minutes": null,
+    "path": "",
+    "score": 9,
+    "best": 9,
+    "attempts": 1,
+    "last_done": "2026-12-31",
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.424Z"
+   },
+   {
+    "id": "93eb56a0-9f67-42d0-ad06-9034765de458",
+    "subject_id": "52e4fc1e-c9f5-4d33-8331-86225eb9c35d",
+    "topic_id": "4ee69dab-ab4e-46cf-9860-a11849c7927f",
+    "position": 2,
+    "name": "Test Tema 1 · Nivel 2",
+    "kind": "topic",
+    "level": 2,
+    "questions": 22,
+    "minutes": null,
+    "path": "",
+    "score": 8,
+    "best": 8,
+    "attempts": 1,
+    "last_done": "2026-12-31",
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "study_questions": [
+   {
+    "id": "47dac7b6-67b6-45ce-b930-a95b509764f2",
+    "test_id": "944a6b3d-2503-410b-bdd5-f6abff979ffb",
+    "position": 1,
+    "label": "1",
+    "kind": "choice",
+    "prompt": "¿Qué garantiza el teorema CAP que no se puede tener a la vez?",
+    "options": [
+     "Consistencia, disponibilidad y tolerancia a particiones",
+     "Cifrado, autenticación y permisos",
+     "Latencia, ancho de banda y caché",
+     "Réplicas, índices y transacciones"
+    ],
+    "correct": 0,
+    "explanation": "(Pág. 12) Solo dos de las tres ante una partición de red.",
+    "points": null,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   },
+   {
+    "id": "61fbcfb5-e4c7-44d2-9f85-e8d39b4ec4ba",
+    "test_id": "944a6b3d-2503-410b-bdd5-f6abff979ffb",
+    "position": 2,
+    "label": "2",
+    "kind": "choice",
+    "prompt": "¿Qué hace un reloj lógico de Lamport?",
+    "options": [
+     "Sincroniza la hora física con un servidor NTP",
+     "Ordena eventos según la relación «ocurre antes»",
+     "Mide la latencia de cada mensaje",
+     "Elige el líder del clúster"
+    ],
+    "correct": 1,
+    "explanation": "(Pág. 18) No da la hora real, solo un orden causal.",
+    "points": null,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "study_attempts": [
+   {
+    "id": "00000000-0000-4000-9000-000000000001",
+    "test_id": "lote1:test_id",
+    "started_at": "lote1:started_at",
+    "finished_at": "lote1:finished_at",
+    "answers": "lote1:answers",
+    "open_answers": "lote1:open_answers",
+    "correct": "lote1:correct",
+    "total": "lote1:total",
+    "score": "lote1:score",
+    "created_at": "lote1:created_at"
+   }
+  ],
+  "study_plans": [
+   {
+    "id": "96ac0b27-7e7a-43c3-a9e7-4a3ed78a1b62",
+    "program_id": "5a54ca45-0bf6-4b26-9348-a8e764f6cbc1",
+    "name": "Exámenes finales",
+    "start_date": "2026-12-21",
+    "end_date": "2027-01-24",
+    "exam_date": "2027-01-26",
+    "phases": [
+     {
+      "name": "Fase 1 · Primera vuelta",
+      "start": "2026-12-21",
+      "end": "2027-01-03",
+      "goal": "Subrayar y estudiar todos los temas al ritmo de las clases"
+     },
+     {
+      "name": "Fase 2 · Repaso espaciado",
+      "start": "2027-01-04",
+      "end": "2027-01-17",
+      "goal": "Repasar lo visto y practicar ejercicios"
+     },
+     {
+      "name": "Fase 3 · Simulacros",
+      "start": "2027-01-18",
+      "end": "2027-01-24",
+      "goal": "Exámenes de prueba y repaso de fallos"
+     }
+    ],
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "study_plan_items": [
+   {
+    "id": "c597771f-4e9a-41be-9fa4-c372868af647",
+    "plan_id": "96ac0b27-7e7a-43c3-a9e7-4a3ed78a1b62",
+    "subject_id": "52e4fc1e-c9f5-4d33-8331-86225eb9c35d",
+    "topic_id": null,
+    "test_id": null,
+    "kind": "goal",
+    "date": "2026-12-21",
+    "end_date": "2026-12-27",
+    "title": "Sistemas Distribuidos: subrayar y 1ª vuelta de los temas 1–3",
+    "notes": "",
+    "is_done": true,
+    "origin": "",
+    "created_at": "2027-01-02T13:02:56.424Z"
+   },
+   {
+    "id": "9f61fb80-8c93-4c89-ac32-b0da505148af",
+    "plan_id": "96ac0b27-7e7a-43c3-a9e7-4a3ed78a1b62",
+    "subject_id": "cdfde89d-00ac-4462-8cc3-76104f0bb259",
+    "topic_id": null,
+    "test_id": null,
+    "kind": "goal",
+    "date": "2026-12-21",
+    "end_date": "2026-12-27",
+    "title": "Aprendizaje Automático: temas 1–4 al día con las clases",
+    "notes": "",
+    "is_done": true,
+    "origin": "",
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "tcg_decks": [
+   {
+    "id": "1de4737c-7a2f-4c2b-9756-47bfbe72bc8e",
+    "name": "Mega Kangaskhan Talonflame",
+    "format": "TEF-DLR",
+    "icons": [
+     "kangaskhan-mega",
+     "talonflame"
+    ],
+    "list_text": "Pokémon: 14\n4 Mega Kangaskhan ex MEG 104\n2 Latias ex SSP 76\n2 Talonflame ex DLR 88\n2 Ethan's Ho-Oh ex DRI 39\n2 Mega Rayquaza ex DLR 84\n1 Meowth ex POR 62\n1 Fezandipiti ex ASC 142\n\nTrainer: 31\n3 Boss's Orders MEG 114\n3 Cyrano SSP 170\n3 Crispin SCR 133\n2 Judge POR 76\n2 Lillie's Determination MEG 119\n1 Aarune DLR 89\n4 Ultra Ball MEG 131\n4 Energy Switch MEG 115\n2 Adventure Lantern DLR 90\n2 Switch MEG 130\n1 Unfair Stamp TWM 165\n2 Legendary Pyroduct DLR 94\n2 Legendary Pyroduct DLR 95\n\nEnergy: 15\n10 Fire Energy MEE 10\n5 Lightning Energy MEE 12",
+    "notes": "",
+    "is_built": true,
+    "archetype": "basic-box-m",
+    "parent_id": null,
+    "version": 1,
+    "changelog": "",
+    "testing": "paused",
+    "created_at": "2027-01-02T13:02:56.433Z"
+   },
+   {
+    "id": "c694c309-6264-4b19-b022-ffad3cc1aeec",
+    "name": "Mega Kangaskhan · Cocinada 2",
+    "format": "TEF-DLR",
+    "icons": [
+     "kangaskhan-mega",
+     "talonflame"
+    ],
+    "list_text": "Pokémon: 14\n4 Mega Kangaskhan ex MEG 104\n2 Latias ex SSP 76\n2 Talonflame ex DLR 88\n2 Ethan's Ho-Oh ex DRI 39\n2 Mega Rayquaza ex DLR 84\n1 Meowth ex POR 62\n1 Fezandipiti ex ASC 142\n\nTrainer: 31\n3 Boss's Orders MEG 114\n3 Cyrano SSP 170\n3 Crispin SCR 133\n2 Judge POR 76\n2 Lillie's Determination MEG 119\n1 Aarune DLR 89\n4 Ultra Ball MEG 131\n4 Energy Switch MEG 115\n2 Adventure Lantern DLR 90\n2 Switch MEG 130\n1 Unfair Stamp TWM 165\n2 Legendary Pyroduct DLR 94\n2 Legendary Pyroduct DLR 95\n\nEnergy: 15\n10 Fire Energy MEE 10\n5 Lightning Energy MEE 12",
+    "notes": "",
+    "is_built": true,
+    "archetype": "basic-box-m",
+    "parent_id": "1de4737c-7a2f-4c2b-9756-47bfbe72bc8e",
+    "version": 2,
+    "changelog": "+1 Boss's Orders, −1 Ultra Ball",
+    "testing": "active",
+    "created_at": "2027-01-02T13:02:56.433Z"
+   }
+  ],
+  "deck_versions": [
+   {
+    "id": "00000000-0000-4000-9000-000000000002",
+    "deck_id": "lote1:deck_id",
+    "from_date": "lote1:from_date",
+    "list_text": "lote1:list_text",
+    "note": "lote1:note",
+    "created_at": "lote1:created_at"
+   }
+  ],
+  "matchup_notes": [
+   {
+    "id": "00000000-0000-4000-9000-000000000003",
+    "deck_id": "lote1:deck_id",
+    "archetype": "lote1:archetype",
+    "name": "lote1:name",
+    "icons": "lote1:icons",
+    "notes": "lote1:notes",
+    "created_at": "lote1:created_at"
+   }
+  ],
+  "owned_cards": [
+   {
+    "id": "c5f47198-b886-4d74-bda6-c6b1d7490a1b",
+    "tcgdex_id": "me01-104",
+    "set_code": "MEG",
+    "set_name": "",
+    "number": "104",
+    "name": "Mega Kangaskhan ex",
+    "name_en": "Mega Kangaskhan ex",
+    "category": "pokemon",
+    "signature": "p|mega kangaskhan ex",
+    "rarity": "Rara Doble",
+    "image": null,
+    "language": "es",
+    "condition": "NM",
+    "finish": "holo",
+    "first_edition": false,
+    "signed": false,
+    "altered": false,
+    "grade_company": "",
+    "grade": "",
+    "quantity": 5,
+    "location": "Archivador 1",
+    "for_sale": false,
+    "paid": null,
+    "acquired_at": null,
+    "cm_product": null,
+    "ref_low": 0.4,
+    "ref_trend": 0.6400000000000001,
+    "ref_date": "2027-01-01",
+    "own_price": 0.9,
+    "own_price_date": "2026-12-30",
+    "standard": true,
+    "standard_date": "2027-01-02",
+    "subtype": "",
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.433Z"
+   },
+   {
+    "id": "1975e822-8cb3-4f22-acfb-a99722878e8d",
+    "tcgdex_id": "sv08-076",
+    "set_code": "SSP",
+    "set_name": "",
+    "number": "76",
+    "name": "Latias ex",
+    "name_en": "Latias ex",
+    "category": "pokemon",
+    "signature": "p|latias ex",
+    "rarity": "Rara Doble",
+    "image": null,
+    "language": "es",
+    "condition": "NM",
+    "finish": "holo",
+    "first_edition": false,
+    "signed": false,
+    "altered": false,
+    "grade_company": "",
+    "grade": "",
+    "quantity": 2,
+    "location": "Archivador 1",
+    "for_sale": false,
+    "paid": null,
+    "acquired_at": null,
+    "cm_product": null,
+    "ref_low": 0.1,
+    "ref_trend": 0.16000000000000003,
+    "ref_date": "2027-01-01",
+    "own_price": null,
+    "own_price_date": null,
+    "standard": true,
+    "standard_date": "2027-01-02",
+    "subtype": "",
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.433Z"
+   }
+  ],
+  "collection_snapshots": [
+   {
+    "id": "00000000-0000-4000-9000-000000000004",
+    "date": "lote1:date",
+    "total": "lote1:total",
+    "cards": "lote1:cards",
+    "created_at": "lote1:created_at"
+   }
+  ],
+  "vgc_teams": [
+   {
+    "id": "5fcee85a-3bde-4e6c-973a-111d390acd33",
+    "name": "Delphox + Heracross",
+    "regulation": "Regulación M-C",
+    "paste": "Glimmora @ Life Orb\nAbility: Toxic Debris\nEVs: 1 HP / 32 SpA / 1 SpD / 32 Spe\nModest Nature\nLevel: 50\n- Sludge Bomb\n- Power Gem\n- Earth Power\n- Spiky Shield\n\nGarchomp @ Choice Scarf\nAbility: Rough Skin\nEVs: 2 HP / 32 Atk / 32 Spe\nAdamant Nature\nLevel: 50\n- Earthquake\n- Rock Slide\n- Stomping Tantrum\n- Dragon Claw\n\nDelphox @ Delphoxite\nAbility: Blaze\nEVs: 1 HP / 1 Def / 32 SpA / 32 Spe\nTimid Nature\nLevel: 50\n- Heat Wave\n- Psychic\n- Encore\n- Protect\n\nWhimsicott @ Focus Sash\nAbility: Prankster\nEVs: 2 HP / 32 SpA / 32 Spe\nTimid Nature\nLevel: 50\n- Moonblast\n- Tailwind\n- Encore\n- Endeavor\n\nFarigiraf @ Sitrus Berry\nAbility: Armor Tail\nEVs: 27 HP / 20 Def / 15 SpD / 4 Spe\nBold Nature\nLevel: 50\n- Expanding Force\n- Hyper Voice\n- Trick Room\n- Imprison\n\nHeracross @ Heracronite\nAbility: Moxie\nEVs: 2 HP / 32 Atk / 32 Spe\nJolly Nature\nLevel: 50\n- Close Combat\n- Bullet Seed\n- Pin Missile\n- Detect",
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.433Z"
+   }
+  ],
+  "tournaments": [
+   {
+    "id": "6b0db5a1-50f6-4c1e-96fb-ce4b26c3bcad",
+    "game": "tcg",
+    "name": "League Cup en juego",
+    "date": "2027-01-02",
+    "mode": "in_person",
+    "location": "Tienda de ejemplo",
+    "category": "league_cup",
+    "format": "TEF-DLR",
+    "players": 64,
+    "late_players": 0,
+    "late_players_r2": 0,
+    "late_byes": "lote1:late_byes",
+    "late_byes_r2": "lote1:late_byes_r2",
+    "round_drops": [],
+    "swiss_rounds": 6,
+    "swiss_format": "bo3",
+    "swiss_phases": [],
+    "has_top_cut": true,
+    "top_cut_type": "standard",
+    "top_cut_size": 8,
+    "top_cut_format": "bo3",
+    "final_format": "lote1:final_format",
+    "made_top_cut": false,
+    "deck_id": "1de4737c-7a2f-4c2b-9756-47bfbe72bc8e",
+    "team_id": null,
+    "status": "in_progress",
+    "placement_bracket": null,
+    "placement": null,
+    "cp": null,
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.433Z"
+   },
+   {
+    "id": "bc642f3a-7ebc-4726-a5ae-8d5a6d51e339",
+    "game": "vgc",
+    "name": "League Challenge VGC de ejemplo",
+    "date": "2026-12-30",
+    "mode": "in_person",
+    "location": "",
+    "category": "league_challenge",
+    "format": "Regulación M-C",
+    "players": 18,
+    "late_players": 0,
+    "late_players_r2": 0,
+    "late_byes": "lote1:late_byes",
+    "late_byes_r2": "lote1:late_byes_r2",
+    "round_drops": [],
+    "swiss_rounds": 5,
+    "swiss_format": "bo3",
+    "swiss_phases": [],
+    "has_top_cut": true,
+    "top_cut_type": "standard",
+    "top_cut_size": 8,
+    "top_cut_format": "bo3",
+    "final_format": "lote1:final_format",
+    "made_top_cut": false,
+    "deck_id": null,
+    "team_id": "5fcee85a-3bde-4e6c-973a-111d390acd33",
+    "status": "finished",
+    "placement_bracket": 8,
+    "placement": null,
+    "cp": 8,
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.433Z"
+   }
+  ],
+  "tournament_rounds": [
+   {
+    "id": "e679693a-1dc3-4ab6-902c-f1f7e5e01646",
+    "tournament_id": "b2c03e47-1967-4138-945c-063e43d00f5c",
+    "phase": "swiss",
+    "number": 1,
+    "result": "win",
+    "games": [
+     {
+      "result": "win",
+      "first": true
+     },
+     {
+      "result": "win",
+      "first": false
+     }
+    ],
+    "won_dice": true,
+    "went_first": true,
+    "opponent_name": "",
+    "opponent_archetype": "dragapult",
+    "opponent_icons": [
+     "dragapult"
+    ],
+    "opponent_deck_name": "Dragapult",
+    "opponent_pokemon": [],
+    "opponent_record": null,
+    "my_pokemon": [],
+    "opponent_list": "",
+    "table_number": null,
+    "notes": "",
+    "reasons": "lote1:reasons",
+    "lesson": "lote1:lesson",
+    "mulligans": "lote1:mulligans",
+    "opp_mulligans": "lote1:opp_mulligans",
+    "created_at": "2027-01-02T13:02:56.433Z"
+   },
+   {
+    "id": "730bf5a5-90d3-445e-bb74-15b8d254cc04",
+    "tournament_id": "b2c03e47-1967-4138-945c-063e43d00f5c",
+    "phase": "swiss",
+    "number": 2,
+    "result": "win",
+    "games": [
+     {
+      "result": "win",
+      "first": false
+     },
+     {
+      "result": "loss",
+      "first": false
+     },
+     {
+      "result": "win",
+      "first": true
+     }
+    ],
+    "won_dice": false,
+    "went_first": false,
+    "opponent_name": "",
+    "opponent_archetype": "basic-box",
+    "opponent_icons": [
+     "kangaskhan-mega",
+     "clefairy"
+    ],
+    "opponent_deck_name": "Basic Box",
+    "opponent_pokemon": [],
+    "opponent_record": null,
+    "my_pokemon": [],
+    "opponent_list": "",
+    "table_number": null,
+    "notes": "",
+    "reasons": "lote1:reasons",
+    "lesson": "lote1:lesson",
+    "mulligans": "lote1:mulligans",
+    "opp_mulligans": "lote1:opp_mulligans",
+    "created_at": "2027-01-02T13:02:56.433Z"
+   }
+  ],
+  "pokemon_matches": [
+   {
+    "id": "f9afd73e-0aa4-4d40-af44-c81efec83876",
+    "game": "tcg",
+    "date": "2027-01-01",
+    "format": "bo1",
+    "result": "win",
+    "games": [
+     {
+      "result": "win",
+      "first": true
+     }
+    ],
+    "won_dice": null,
+    "went_first": true,
+    "deck_id": "c694c309-6264-4b19-b022-ffad3cc1aeec",
+    "team_id": null,
+    "venue": "TCG Live",
+    "opponent_name": "",
+    "opponent_archetype": "dragapult-ex",
+    "opponent_icons": [
+     "dragapult"
+    ],
+    "opponent_deck_name": "Dragapult",
+    "opponent_pokemon": [],
+    "my_pokemon": [],
+    "teams": null,
+    "replays": [],
+    "notes": "",
+    "cause": "",
+    "reasons": "lote1:reasons",
+    "lesson": "lote1:lesson",
+    "session": "lote1:session",
+    "mulligans": "lote1:mulligans",
+    "opp_mulligans": "lote1:opp_mulligans",
+    "created_at": "2027-01-02T13:02:56.433Z"
+   },
+   {
+    "id": "5d003304-d027-45a4-b464-7d3fedacee59",
+    "game": "tcg",
+    "date": "2027-01-01",
+    "format": "bo1",
+    "result": "loss",
+    "games": [
+     {
+      "result": "loss",
+      "first": false
+     }
+    ],
+    "won_dice": null,
+    "went_first": false,
+    "deck_id": "c694c309-6264-4b19-b022-ffad3cc1aeec",
+    "team_id": null,
+    "venue": "TCG Live",
+    "opponent_name": "",
+    "opponent_archetype": "dragapult-ex",
+    "opponent_icons": [
+     "dragapult"
+    ],
+    "opponent_deck_name": "Dragapult",
+    "opponent_pokemon": [],
+    "my_pokemon": [],
+    "teams": null,
+    "replays": [],
+    "notes": "",
+    "cause": "outplayed",
+    "reasons": "lote1:reasons",
+    "lesson": "lote1:lesson",
+    "session": "lote1:session",
+    "mulligans": "lote1:mulligans",
+    "opp_mulligans": "lote1:opp_mulligans",
+    "created_at": "2027-01-02T13:02:56.433Z"
+   }
+  ],
+  "ptcgl_replays": [
+   {
+    "id": "00000000-0000-4000-9000-000000000005",
+    "match_id": "lote1:match_id",
+    "round_id": "lote1:round_id",
+    "deck_id": "lote1:deck_id",
+    "date": "lote1:date",
+    "player": "lote1:player",
+    "opponent": "lote1:opponent",
+    "archetype": "lote1:archetype",
+    "result": "lote1:result",
+    "went_first": "lote1:went_first",
+    "log_text": "lote1:log_text",
+    "annotations": "lote1:annotations",
+    "created_at": "lote1:created_at"
+   }
+  ],
+  "matchup_blueprints": [
+   {
+    "id": "ee02b143-f48a-46fe-956f-8ab0093365f2",
+    "archetype": "dragapult-ex",
+    "dice": "first",
+    "turn1": "Kangaskhan activo y Run Errand; banca 2 Básicos para no perder por Phantom Dive.",
+    "turn2": "Presionar con Mega Kangaskhan antes de que evolucione Drakloak.",
+    "prize_route": "2-2-2",
+    "play_around": "Phantom Dive repartiendo 60 en la banca; Budew bloqueando objetos.",
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.433Z"
+   }
+  ],
+  "shoes": [
+   {
+    "id": "0b09f686-3d6c-445d-b49a-84a62f048693",
+    "name": "Zapatillas de ejemplo",
+    "start_km": 420,
+    "limit_km": 700,
+    "retired": false,
+    "is_default": true,
+    "created_at": "2027-01-02T13:02:56.435Z"
+   }
+  ],
+  "race_goals": [
+   {
+    "id": "8a94173b-7f9a-4ea0-abe1-5763e5e874e1",
+    "name": "Media maratón de ejemplo",
+    "date": "2027-02-06",
+    "distance_km": 21.097,
+    "previous_best_s": 5940,
+    "target_s": 5700,
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.435Z"
+   }
+  ],
+  "run_plan": [
+   {
+    "id": "20cc1289-0873-47f4-91a6-e4aef518c180",
+    "goal_id": "8a94173b-7f9a-4ea0-abe1-5763e5e874e1",
+    "date": "2026-11-17",
+    "type": "easy",
+    "distance_km": 8,
+    "pace_s": 335,
+    "description": "Suave",
+    "blocks": [
+     {
+      "kind": "warmup",
+      "reps": 1,
+      "reps_max": null,
+      "unit": "s",
+      "amount": 300,
+      "recovery_s": null,
+      "target_kind": null,
+      "target_s": null
+     },
+     {
+      "kind": "easy",
+      "reps": 1,
+      "reps_max": null,
+      "unit": "m",
+      "amount": 6200,
+      "recovery_s": null,
+      "target_kind": "pace",
+      "target_s": 335
+     },
+     {
+      "kind": "cooldown",
+      "reps": 1,
+      "reps_max": null,
+      "unit": "s",
+      "amount": 300,
+      "recovery_s": null,
+      "target_kind": null,
+      "target_s": null
+     }
+    ],
+    "created_at": "2027-01-02T13:02:56.435Z"
+   },
+   {
+    "id": "2b9b8bc4-fade-48de-9f30-32d84d29261b",
+    "goal_id": "8a94173b-7f9a-4ea0-abe1-5763e5e874e1",
+    "date": "2026-11-19",
+    "type": "tempo",
+    "distance_km": 10,
+    "pace_s": 268,
+    "description": "3 × 10 min a umbral",
+    "blocks": [
+     {
+      "kind": "warmup",
+      "reps": 1,
+      "reps_max": null,
+      "unit": "s",
+      "amount": 300,
+      "recovery_s": null,
+      "target_kind": null,
+      "target_s": null
+     },
+     {
+      "kind": "main",
+      "reps": 1,
+      "reps_max": null,
+      "unit": "m",
+      "amount": 8200,
+      "recovery_s": null,
+      "target_kind": "pace",
+      "target_s": 268
+     },
+     {
+      "kind": "cooldown",
+      "reps": 1,
+      "reps_max": null,
+      "unit": "s",
+      "amount": 300,
+      "recovery_s": null,
+      "target_kind": null,
+      "target_s": null
+     }
+    ],
+    "created_at": "2027-01-02T13:02:56.435Z"
+   }
+  ],
+  "runs": [
+   {
+    "id": "94b6dc0f-3275-4fe9-8dd2-81d11432c338",
+    "plan_id": "20cc1289-0873-47f4-91a6-e4aef518c180",
+    "date": "2026-11-17",
+    "type": "easy",
+    "distance_km": 8,
+    "duration_s": 2608,
+    "work_pace_s": null,
+    "avg_hr": 141,
+    "rpe": 4,
+    "is_test": false,
+    "notes": "",
+    "blocks": [
+     {
+      "kind": "warmup",
+      "reps": 1,
+      "reps_max": null,
+      "unit": "s",
+      "amount": 300,
+      "recovery_s": null,
+      "target_kind": null,
+      "target_s": null,
+      "done": true,
+      "splits": []
+     },
+     {
+      "kind": "easy",
+      "reps": 1,
+      "reps_max": null,
+      "unit": "m",
+      "amount": 6200,
+      "recovery_s": null,
+      "target_kind": "pace",
+      "target_s": 335,
+      "done": true,
+      "splits": [
+       null
+      ]
+     },
+     {
+      "kind": "cooldown",
+      "reps": 1,
+      "reps_max": null,
+      "unit": "s",
+      "amount": 300,
+      "recovery_s": null,
+      "target_kind": null,
+      "target_s": null,
+      "done": true,
+      "splits": []
+     }
+    ],
+    "shoe_id": "0b09f686-3d6c-445d-b49a-84a62f048693",
+    "created_at": "2027-01-02T13:02:56.435Z"
+   },
+   {
+    "id": "c656b744-c652-445a-a25f-5764f53364e2",
+    "plan_id": "2b9b8bc4-fade-48de-9f30-32d84d29261b",
+    "date": "2026-11-19",
+    "type": "tempo",
+    "distance_km": 10,
+    "duration_s": 2880,
+    "work_pace_s": 264,
+    "avg_hr": 164,
+    "rpe": 7,
+    "is_test": false,
+    "notes": "",
+    "blocks": [
+     {
+      "kind": "warmup",
+      "reps": 1,
+      "reps_max": null,
+      "unit": "s",
+      "amount": 300,
+      "recovery_s": null,
+      "target_kind": null,
+      "target_s": null,
+      "done": true,
+      "splits": []
+     },
+     {
+      "kind": "main",
+      "reps": 1,
+      "reps_max": null,
+      "unit": "m",
+      "amount": 8200,
+      "recovery_s": null,
+      "target_kind": "pace",
+      "target_s": 268,
+      "done": true,
+      "splits": [
+       2165
+      ]
+     },
+     {
+      "kind": "cooldown",
+      "reps": 1,
+      "reps_max": null,
+      "unit": "s",
+      "amount": 300,
+      "recovery_s": null,
+      "target_kind": null,
+      "target_s": null,
+      "done": true,
+      "splits": []
+     }
+    ],
+    "shoe_id": "0b09f686-3d6c-445d-b49a-84a62f048693",
+    "created_at": "2027-01-02T13:02:56.435Z"
+   }
+  ],
+  "run_workouts": [
+   {
+    "id": "00000000-0000-4000-9000-000000000006",
+    "name": "lote1:name",
+    "type": "lote1:type",
+    "blocks": "lote1:blocks",
+    "created_at": "lote1:created_at"
+   }
+  ],
+  "category_rules": [
+   {
+    "id": "02524670-dbd0-4e9c-8b45-be26a73b8e59",
+    "pattern": "mercado",
+    "type": "expense",
+    "category": "groceries",
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "bills": [
+   {
+    "id": "a820c92d-65bf-4321-933f-5c1b63282440",
+    "name": "Música en streaming",
+    "amount": 10.99,
+    "category": "subscriptions",
+    "account": "Cuenta nómina",
+    "period": "monthly",
+    "anchor_date": "2026-12-06",
+    "notify_days": 1,
+    "active": true,
+    "created_at": "2027-01-02T13:02:56.424Z"
+   }
+  ],
+  "planner_settings": [
+   {
+    "id": "00000000-0000-4000-9000-000000000007",
+    "weekly_minutes": "lote1:weekly_minutes",
+    "max_daily_minutes": "lote1:max_daily_minutes",
+    "study_days": "lote1:study_days",
+    "language_phase": "lote1:language_phase",
+    "language_status": "lote1:language_status",
+    "created_at": "lote1:created_at"
+   }
+  ],
+  "language_progress": [
+   {
+    "id": "00000000-0000-4000-9000-000000000008",
+    "language": "lote1:language",
+    "lesson": "lote1:lesson",
+    "grammar_done": "lote1:grammar_done",
+    "quizlet_done": "lote1:quizlet_done",
+    "completed_on": "lote1:completed_on",
+    "notes": "lote1:notes",
+    "created_at": "lote1:created_at"
+   }
+  ],
+  "language_writings": [
+   {
+    "id": "00000000-0000-4000-9000-000000000009",
+    "language": "lote1:language",
+    "unit": "lote1:unit",
+    "title": "lote1:title",
+    "text": "lote1:text",
+    "words": "lote1:words",
+    "grade": "lote1:grade",
+    "comments": "lote1:comments",
+    "file_name": "lote1:file_name",
+    "file_size": "lote1:file_size",
+    "blob_id": "lote1:blob_id",
+    "storage_path": "lote1:storage_path",
+    "written_on": "lote1:written_on",
+    "created_at": "lote1:created_at"
+   }
+  ],
+  "language_vocab": [
+   {
+    "id": "00000000-0000-4000-9000-000000000010",
+    "language": "lote1:language",
+    "deck": "lote1:deck",
+    "term": "lote1:term",
+    "form": "lote1:form",
+    "es": "lote1:es",
+    "example": "lote1:example",
+    "created_at": "lote1:created_at"
+   }
+  ],
+  "language_exams": [
+   {
+    "id": "00000000-0000-4000-9000-000000000011",
+    "language": "lote1:language",
+    "title": "lote1:title",
+    "config": "lote1:config",
+    "total": "lote1:total",
+    "correct": "lote1:correct",
+    "score": "lote1:score",
+    "breakdown": "lote1:breakdown",
+    "failures": "lote1:failures",
+    "taken_on": "lote1:taken_on",
+    "created_at": "lote1:created_at"
+   }
+  ],
+  "health_profile": [
+   {
+    "id": "6a8ce085-7ef6-48e4-b582-27bb8d2c519d",
+    "height_cm": 178,
+    "target_weight": 75,
+    "step_goal": 8000,
+    "sleep_goal_minutes": 480,
+    "created_at": "2027-01-02T13:02:56.436Z"
+   }
+  ],
+  "weight_logs": [
+   {
+    "id": "c851264a-0c23-495f-bb5a-1f8cb9f0e891",
+    "date": "2026-10-24",
+    "time": "07:40",
+    "weight_kg": 80,
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.436Z"
+   },
+   {
+    "id": "1dd73c78-b551-4d2b-a716-d395e41db916",
+    "date": "2026-10-26",
+    "time": "08:01",
+    "weight_kg": 79.9,
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.436Z"
+   }
+  ],
+  "sleep_logs": [
+   {
+    "id": "45837658-6baa-4903-9206-e1af5f11c0a0",
+    "date": "2026-10-24",
+    "total_minutes": 443,
+    "deep_minutes": 68,
+    "light_minutes": 291,
+    "rem_minutes": 84,
+    "bedtime": "23:57",
+    "wake_time": "07:46",
+    "resting_hr": 55,
+    "avg_breath": 14.3,
+    "min_breath": 11.9,
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.436Z"
+   },
+   {
+    "id": "d1f209c0-1826-4f27-b038-78779cdf21f9",
+    "date": "2026-10-25",
+    "total_minutes": 461,
+    "deep_minutes": 78,
+    "light_minutes": 307,
+    "rem_minutes": 76,
+    "bedtime": "23:54",
+    "wake_time": "08:01",
+    "resting_hr": 54,
+    "avg_breath": 14.7,
+    "min_breath": 12,
+    "notes": "",
+    "created_at": "2027-01-02T13:02:56.436Z"
+   }
+  ],
+  "step_logs": [
+   {
+    "id": "4f585c05-68fe-4e7d-bec2-e1c25f5bfe38",
+    "date": "2026-10-24",
+    "steps": 11151,
+    "distance_km": 8.03,
+    "created_at": "2027-01-02T13:02:56.436Z"
+   },
+   {
+    "id": "6860d8ac-5fed-4bf2-b91f-eecec5ca2566",
+    "date": "2026-10-25",
+    "steps": 7560,
+    "distance_km": 5.44,
+    "created_at": "2027-01-02T13:02:56.436Z"
+   }
+  ],
+  "daily_blocks": [
+   {
+    "id": "00000000-0000-4000-9000-000000000012",
+    "date": "lote1:date",
+    "source": "lote1:source",
+    "task": "lote1:task",
+    "title": "lote1:title",
+    "detail": "lote1:detail",
+    "minutes": "lote1:minutes",
+    "spent_minutes": "lote1:spent_minutes",
+    "is_done": "lote1:is_done",
+    "plan_item_id": "lote1:plan_item_id",
+    "subject_id": "lote1:subject_id",
+    "language": "lote1:language",
+    "lesson": "lote1:lesson",
+    "origin": "lote1:origin",
+    "created_at": "lote1:created_at"
+   }
+  ]
+ }
+}

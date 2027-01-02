@@ -14,8 +14,8 @@ import { GamesEditor, RivalDeckPicker, Toggle, VgcSide, type RivalDeck } from '.
 import { Choice, FORMAT_LABEL, RESULT_STYLES, SpeciesSprite } from './parts'
 import { loadSets, savedMatch } from './replays'
 import { detectArchetype, isPtcglLog, parseLog } from '../../lib/pokemon/ptcgl'
-import { causeFor, reasonsOf } from '../../lib/pokemon/quickLog'
-import { customRivalIncomplete, logFields } from '../../lib/pokemon/matchRow'
+import { reasonsOf } from '../../lib/pokemon/quickLog'
+import { customRivalIncomplete, newTcgMatch, tcgMatchFields, type TcgMatchForm } from '../../lib/pokemon/matchRow'
 import { savedAll, useChanged, useSubmit } from '../../lib/useSubmit'
 import { LessonField, LossReasons, RivalConcedes } from '../birmingham/LossReasons'
 import { Mulligans } from '../birmingham/Mulligans'
@@ -262,25 +262,25 @@ export function MatchModal({ game, match, onClose, onSaved, defaults }: { game: 
     if (!ok) return
     if (several) return saveSeveral()
     if (result === null) return
-    const row: NewRow<'pokemon_matches'> = {
-      game, date, format, result, games,
-      won_dice: tcg ? dice : null,
-      went_first: tcg ? (games[0]?.first ?? first) : null,
-      deck_id: tcg ? deckId || null : null,
-      team_id: tcg || teamId === NEW_TEAM ? null : teamId || null,
-      venue: venue.trim(),
-      opponent_name: opponent.trim(),
-      opponent_archetype: tcg ? rival.id : '',
-      opponent_icons: tcg ? rival.icons : [],
-      opponent_deck_name: tcg ? rival.name.trim() : '',
-      opponent_pokemon: tcg ? [] : mons.filter((m) => m.species).map((m) => ({ ...m, moves: m.moves.filter(Boolean) })),
-      my_pokemon: tcg ? [] : mine,
-      teams: tcg ? null : sheets,
-      replays: tcg ? [] : replays,
-      notes,
-      cause: tcg && result === 'loss' ? causeFor(reasons, match?.cause ?? '') : '',
+    const form: TcgMatchForm = {
+      date, format, result, games, first, deckId, opponent, rival: { opponent_archetype: rival.id, opponent_icons: rival.icons, opponent_deck_name: rival.name },
+      reasons, lesson, mulls, oppMulls, dice, venue, notes,
     }
-    if (tcg) Object.assign(row, logFields({ result, reasons, lesson, mulls, oppMulls }, match))
+    const row: NewRow<'pokemon_matches'> = tcg
+      ? { ...newTcgMatch(form), ...(match ? tcgMatchFields(form, match) : {}) }
+      : {
+          ...base, date, format, result, games,
+          opponent_icons: [],
+          team_id: teamId === NEW_TEAM ? null : teamId || null,
+          venue: venue.trim(),
+          opponent_name: opponent.trim(),
+          opponent_pokemon: mons.filter((m) => m.species).map((m) => ({ ...m, moves: m.moves.filter(Boolean) })),
+          my_pokemon: mine,
+          teams: sheets,
+          replays,
+          notes,
+          cause: '',
+        }
     if (!tcg && teamId === NEW_TEAM && sheets) {
       row.team_id = await teamFrom(sheets.mine)
       if (!row.team_id) return

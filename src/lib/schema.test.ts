@@ -74,6 +74,8 @@ const TABLES: Record<string, string> = {
   step_logs: 'StepLog',
   ptcgl_replays: 'PtcglReplay',
   matchup_blueprints: 'MatchupBlueprint',
+  project_checklists: 'ProjectChecklist',
+  user_settings: 'UserSetting',
 }
 
 for (const [table, iface] of Object.entries(TABLES)) {

@@ -5,12 +5,13 @@
 import type { Dataset, TableName } from './types'
 
 export const BACKUP_APP = 'personal-hub'
+/** Still 1 after Lote 2: it only adds tables and an optional field, so both versions of the app read both files. */
 export const BACKUP_VERSION = 1
 
 /** Every column written to / accepted from a backup. `user_id` is never exported. */
 export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   events: ['id', 'title', 'description', 'start_at', 'end_at', 'category', 'is_completed', 'all_day', 'series_id', 'created_at'],
-  projects: ['id', 'title', 'area', 'status', 'progress', 'priority', 'description', 'start_date', 'deadline', 'repo_url', 'notes', 'pinned_at', 'created_at', 'updated_at'],
+  projects: ['id', 'title', 'area', 'status', 'progress', 'priority', 'description', 'start_date', 'deadline', 'repo_url', 'notes', 'pinned_at', 'roadmap_id', 'created_at', 'updated_at'],
   project_tasks: ['id', 'project_id', 'category', 'title', 'status', 'is_done', 'jira_key', 'description', 'priority', 'start_date', 'due_date', 'recurrence', 'created_at'],
   transactions: ['id', 'date', 'type', 'category', 'concept', 'amount', 'account', 'created_at'],
   categories: ['id', 'name', 'type', 'color', 'budget', 'created_at'],
@@ -65,6 +66,8 @@ export const TABLE_FIELDS: { [K in TableName]: readonly string[] } = {
   sleep_logs: ['id', 'date', 'total_minutes', 'deep_minutes', 'light_minutes', 'rem_minutes', 'bedtime', 'wake_time', 'resting_hr', 'avg_breath', 'min_breath', 'notes', 'created_at'],
   step_logs: ['id', 'date', 'steps', 'distance_km', 'created_at'],
   daily_blocks: ['id', 'date', 'source', 'task', 'title', 'detail', 'minutes', 'spent_minutes', 'is_done', 'plan_item_id', 'subject_id', 'language', 'lesson', 'origin', 'created_at'],
+  project_checklists: ['id', 'project_id', 'sheet_id', 'ticked', 'created_at'],
+  user_settings: ['id', 'key', 'value', 'created_at'],
 }
 
 /** Parents first, so foreign keys always find their row. */
@@ -123,6 +126,8 @@ export const TABLE_LABELS: Record<TableName, string> = {
   weight_logs: 'Pesajes',
   sleep_logs: 'Noches de sueño',
   step_logs: 'Pasos diarios',
+  project_checklists: 'Checklists de proyectos',
+  user_settings: 'Preferencias',
 }
 
 type Row = Record<string, unknown>
@@ -227,7 +232,7 @@ export function planImport(current: Dataset, backup: ParsedBackup['data'], mode:
     if (!incoming?.length) continue
     const mine = current[t] as unknown as Row[]
     const ids = new Set(mine.map((r) => r.id))
-    const natural = (r: Row) => (t === 'categories' ? `${String(r.type)}|${String(r.name)}` : t === 'accounts' ? String(r.name) : t === 'study_files' ? String(r.storage_path) : t === 'collection_snapshots' ? String(r.date) : t === 'language_progress' ? String(r.lesson) : t === 'planner_settings' ? 'settings' : null)
+    const natural = (r: Row) => (t === 'categories' ? `${String(r.type)}|${String(r.name)}` : t === 'accounts' ? String(r.name) : t === 'study_files' ? String(r.storage_path) : t === 'collection_snapshots' ? String(r.date) : t === 'language_progress' ? String(r.lesson) : t === 'planner_settings' ? 'settings' : t === 'user_settings' ? String(r.key) : t === 'project_checklists' ? `${String(r.project_id)}|${String(r.sheet_id)}` : null)
     const names = new Map(mine.map((r) => [natural(r), r.id]))
     const primary = t === 'accounts' ? mine.find((r) => r.is_primary) : undefined
     let add = 0

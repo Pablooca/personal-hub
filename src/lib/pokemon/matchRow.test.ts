@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { customRivalIncomplete, logFields, type LogFields } from './matchRow.ts'
+import { readFileSync } from 'node:fs'
+import { customRivalIncomplete, logFields, newTcgMatch, tcgMatchFields, type LogFields, type TcgMatchForm } from './matchRow.ts'
 
 /** Open a saved game in the long form and save it without touching anything. */
 const resave = <T extends LogFields & { result: 'win' | 'loss' | 'tie' }>(row: T): T => ({
@@ -33,4 +34,23 @@ test('a custom rival is fine with a name or with icons', () => {
   assert.equal(customRivalIncomplete({ id: 'other', icons: ['pikachu'], name: '' }), false)
   assert.equal(customRivalIncomplete({ id: 'other', icons: [], name: ' ' }), true)
   assert.equal(customRivalIncomplete({ id: '', icons: [], name: '' }), false)
+})
+
+const FORM: TcgMatchForm = { date: '2027-01-02', format: 'bo3', result: 'loss', games: [{ result: 'loss', first: false }, { result: 'loss', first: null }], first: null, deckId: '', opponent: ' Ana ', rival: { opponent_archetype: 'dragapult', opponent_icons: ['dragapult'], opponent_deck_name: '' }, reasons: ['brick'], lesson: '', mulls: 0, oppMulls: 0 }
+
+test('a new game has every column that the table requires', () => {
+  const schema = readFileSync(new URL('../../../supabase/schema.sql', import.meta.url), 'utf8')
+  const body = schema.match(/create table if not exists public\.pokemon_matches \(([\s\S]*?)\n\);/)![1]
+  const row = newTcgMatch(FORM) as unknown as Record<string, unknown>
+  for (const [, col] of body.matchAll(/^ {2}(\w+)\s+\w+ not null/gm)) if (!['id', 'user_id', 'created_at'].includes(col)) assert.ok(row[col] !== undefined && row[col] !== null, col)
+  assert.deepEqual([row.opponent_name, row.went_first, row.deck_id, row.cause, row.game], ['Ana', false, null, 'brick', 'tcg'])
+  assert.ok(!('session' in row) && !('lesson' in row) && !('mulligans' in row), 'what is empty is not sent')
+})
+
+test('editing only writes what the form has: rival, notes and session stay', () => {
+  const { rival: _, ...form } = FORM
+  const patch = tcgMatchFields({ ...form, result: 'win', reasons: ['brick'] }, { reasons: ['brick'], lesson: 'x', cause: 'brick' })
+  for (const k of ['opponent_archetype', 'opponent_deck_name', 'notes', 'venue', 'won_dice', 'session', 'replays']) assert.ok(!(k in patch), k)
+  assert.deepEqual([patch.reasons, patch.lesson, patch.cause], [[], '', ''])
+  assert.equal(tcgMatchFields(FORM, { cause: 'mulligan' }).cause, 'mulligan')
 })

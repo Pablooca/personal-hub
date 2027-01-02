@@ -3,12 +3,13 @@ import { ChevronDown, FileText, Plus, Trash2 } from 'lucide-react'
 import { Button, Modal, cx } from '../../components/ui'
 import { toDateKey } from '../../lib/dates'
 import {
-  BO1_SCORES, BO3_SCORES, SESSIONS, causeFor, fitReasons, gamesOfScore, mullText, reasonLabel, recText, resultOfScore, scoreOf, liveRecord,
+  BO1_SCORES, BO3_SCORES, SESSIONS, fitReasons, gamesOfScore, mullText, reasonLabel, recText, resultOfScore, scoreOf, liveRecord,
   type LogEntry, type Score,
 } from '../../lib/pokemon/quickLog'
+import { newTcgMatch, tcgMatchFields, type TcgMatchForm } from '../../lib/pokemon/matchRow'
 import { roundFormat } from '../../lib/pokemon/stats'
 import { addDaysKey } from '../../lib/studyPlan'
-import type { MatchFormat, MatchSession, NewRow, Tournament } from '../../lib/types'
+import type { MatchFormat, MatchSession, Tournament } from '../../lib/types'
 import { useSubmit } from '../../lib/useSubmit'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
@@ -116,7 +117,7 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
     const scoreChanged = !edit || score !== scoreOf(edit.format, edit.result, edit.games) || format !== edit.format
     // Only who went first changed: the rest of what each game says stays.
     const kept = edit?.games ?? []
-    const games = score && scoreChanged ? gamesOfScore(score, first) : edit && first !== edit.first ? kept.map((g, i) => (i === 0 ? { ...g, went_first: first } : g)) : kept
+    const games = score && scoreChanged ? gamesOfScore(score, first) : edit && first !== edit.first ? kept.map((g, i) => (i === 0 ? { ...g, first } : g)) : kept
     const rivalSet = !edit || rivalTouched ? rivalPatch() : {}
     let entry: LogEntry | null = null
     let id = edit?.id ?? ''
@@ -132,18 +133,14 @@ export function QuickLog({ edit, tournament, onClose, onFullForm }: { edit?: Log
         entry = roundEntry(file, t, savedRow)
       }
     } else {
-      const patch = {
-        date, format, result: r, games, went_first: first, deck_id: deck || null, opponent_name: opponent.trim().slice(0, 120), ...rivalSet,
-        cause: causeFor(keepReasons, match?.cause ?? ''), ...extra,
-        ...(session !== 'testing' || match?.session ? { session } : {}),
+      const form: TcgMatchForm = {
+        date, format, result: r, games, first, deckId: deck || null, opponent, rival: !edit || rivalTouched ? rivalPatch() : undefined,
+        reasons, lesson, mulls, oppMulls, session: session !== 'testing' || match?.session ? session : undefined,
       }
       if (match) {
-        if (!(await update('pokemon_matches', match.id, patch))) return
+        if (!(await update('pokemon_matches', match.id, tcgMatchFields(form, match)))) return
       } else {
-        const row: NewRow<'pokemon_matches'> = {
-          game: 'tcg', won_dice: null, team_id: null, venue: '', opponent_archetype: '', opponent_icons: [], opponent_deck_name: '', opponent_pokemon: [], my_pokemon: [], teams: null, replays: [], notes: '', ...patch,
-        }
-        const savedRow = await create('pokemon_matches', row)
+        const savedRow = await create('pokemon_matches', newTcgMatch(form))
         if (!savedRow) return
         id = savedRow.id
         entry = matchEntry(file, savedRow)

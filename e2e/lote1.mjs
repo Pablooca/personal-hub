@@ -1,5 +1,5 @@
 /**
- * End-to-end checks in an iPhone-sized page (390×844, margins 47/34, system in light mode).
+ * End-to-end checks of Lotes 1 and 2 in an iPhone-sized page (390×844, margins 47/34, system in light mode).
  *
  *   npm run e2e                 both engines
  *   npm run e2e -- webkit 1A    one engine, and only the checks whose name contains «1A»
@@ -36,8 +36,9 @@ const view = async (v) => {
   await b.sleep(500)
 }
 /** Signed in to the fake Supabase with a copy of the demo data, on section `v`. */
-async function start(v, extra = {}) {
+async function start(v, extra = {}, migrated = true) {
   srv.api.mode = 'ok'
+  srv.api.migrated = migrated
   srv.api.db = structuredClone(seed)
   srv.api.writes = []
   await b.goto(APP)
@@ -305,6 +306,71 @@ check('1D · La categoría inicial no es «Restaurantes»', async () => {
   const t = await b.until('se guarda', () => rows('transactions').find((x) => x.concept === 'Sin elegir'))
   assert.deepEqual([t.amount, t.category], [1234, 'uncategorized'])
   return `«${first[1]}»; «1.234» se guarda como ${t.amount} €`
+})
+
+// ------------------------------------------------------------ Lote 2
+const PREFS = { 'ph-mobile-bar': '["tasks","daily","calendar","finance"]', 'ph-ptcgl-player': 'Ash', 'ph-bham-reasons': '["Mal sorteo"]', 'ph-decklist-player': '{"player":"Nombre inventado"}' }
+const local = () => b.js((keys) => Object.fromEntries(keys.map((k) => [k, localStorage.getItem(k)])), Object.keys(PREFS))
+const ROADMAP_TITLE = 'boxlab: métricas avanzadas de baloncesto en la terminal'
+/** The first project becomes one created from the roadmap before the link existed, and is renamed. */
+async function renameRoadmapProject(migrated) {
+  await start('overview', PREFS, migrated)
+  const p = rows('projects')[0]
+  p.title = ROADMAP_TITLE
+  if (migrated) for (const x of rows('projects')) x.roadmap_id = null
+  await view('projects')
+  await b.click({ css: 'main article', text: '/boxlab/' })
+  await b.fill({ label: 'Nombre del proyecto' }, 'Mi boxlab')
+  await b.click(SAVE)
+  await b.until('se guarda', () => p.title === 'Mi boxlab')
+  return p
+}
+
+check('2A · Sin la migración todo sigue igual: se guarda, no se toca nada nuevo ni el navegador', async () => {
+  const p = await renameRoadmapProject(false)
+  await b.find({ text: '/lote2_1_migrar.sql/' })
+  await b.sleep(4500) // the preferences are looked at every 4 s
+  assert.ok(!('roadmap_id' in p))
+  assert.deepEqual(srv.api.writes.filter((w) => /user_settings|project_checklists/.test(w)), [])
+  assert.deepEqual(await local(), PREFS)
+  assert.equal(await seen({ css: 'header *', text: '/rechazado|sin enviar/' }), false)
+  return 'aviso con el script que falta, 0 escrituras en tablas nuevas, preferencias intactas'
+})
+check('2A · Con la migración, un proyecto del roadmap conserva su enlace al cambiar de nombre', async () => {
+  const p = await renameRoadmapProject(true)
+  assert.equal(p.roadmap_id, 'boxlab')
+  return `«${p.title}» → ${p.roadmap_id}`
+})
+check('2A · Las preferencias se copian sin cambiar las del navegador y llegan a otro dispositivo', async () => {
+  await start('overview', PREFS)
+  const saved = () => Object.fromEntries(rows('user_settings').map((r) => [r.key, r.value]))
+  const { 'ph-decklist-player': _, ...shared } = PREFS
+  await b.until('suben las 3', () => rows('user_settings').length === 3)
+  assert.deepEqual(saved(), shared)
+  assert.deepEqual(await local(), PREFS)
+  // Another device: same account, empty browser.
+  const auth = session()
+  await b.js((s) => (localStorage.clear(), localStorage.setItem('sb-localhost-auth-token', s)), auth)
+  await view('overview')
+  await b.until('bajan', async () => (await local())['ph-ptcgl-player'] === 'Ash')
+  assert.deepEqual(await local(), { ...shared, 'ph-decklist-player': null })
+  await b.find({ css: 'nav button', text: 'Tareas' })
+  assert.equal(rows('user_settings').length, 3)
+  // And a change made here goes up, once.
+  await b.js(() => localStorage.setItem('ph-ptcgl-player', 'Misty'))
+  await b.until('sube el cambio', () => saved()['ph-ptcgl-player'] === 'Misty')
+  assert.equal(rows('user_settings').length, 3)
+  return '3 de 3 iguales; los datos personales de la decklist no salen del navegador'
+})
+check('2A · Dos dispositivos con valores distintos: ninguno se pisa', async () => {
+  await start('overview')
+  rows('user_settings').push({ id: '22222222-2222-4222-8222-222222222222', user_id: USER.id, key: 'ph-ptcgl-player', value: 'Brock', created_at: '2027-01-01T00:00:00Z' })
+  await b.js(() => localStorage.setItem('ph-ptcgl-player', 'Ash'))
+  await view('overview')
+  await b.sleep(5000)
+  assert.equal(await b.js(() => localStorage.getItem('ph-ptcgl-player')), 'Ash')
+  assert.equal(rows('user_settings')[0].value, 'Brock')
+  return 'cada uno conserva el suyo hasta que cambies uno'
 })
 
 // ------------------------------------------------------------ run
