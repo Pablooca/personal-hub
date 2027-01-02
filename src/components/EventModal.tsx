@@ -59,6 +59,9 @@ function EventForm({ draft, onClose }: { draft: EventDraft; onClose: () => void 
     [data.events, draft.series_id],
   )
   const [applyToSeries, setApplyToSeries] = useState(false)
+  // Category, days and boxes are buttons: typing alone would not notice them.
+  const fields = JSON.stringify([title, description, date, start, end, allDay, category, done, repeat, days, until, skipHolidays, markHolidays, applyToSeries])
+  const [initialFields] = useState(fields)
   const [confirmDelete, setConfirmDelete] = useState<null | 'one' | 'series' | 'future'>(null)
 
   // Holidays that apply depend on the category: work → national + Andalucía,
@@ -182,6 +185,7 @@ function EventForm({ draft, onClose }: { draft: EventDraft; onClose: () => void 
       open
       onClose={onClose}
       title={editing ? 'Editar evento' : 'Nuevo evento'}
+      dirty={fields !== initialFields}
       footer={
         confirmDelete ? (
           <div className="flex w-full flex-wrap items-center gap-2">

@@ -11,6 +11,7 @@ import { uid } from '../../lib/format'
 import type { LanguageWriting } from '../../lib/types'
 import { useData } from '../../state/data'
 import { useToast } from '../../state/toast'
+import { useUnsavedChanges } from '../../state/unsaved'
 import { DeckView, LevelTag, copyText, useLanguageState } from './parts'
 
 const MAX_PDF = 25 * 1024 * 1024
@@ -239,10 +240,12 @@ function WritingForm({ course, draft, onClose }: { course: Course; draft: Draft;
     toast('success', savedMessage(id, 'Redacción guardada'))
     onClose()
   }
-  function close() {
-    onClose()
-    void pdf.discard()
-  }
+  const leave = useUnsavedChanges(Boolean(text.trim() || file || grade.trim() || comments.trim()))
+  const close = () =>
+    leave(() => {
+      onClose()
+      void pdf.discard()
+    })
 
   return (
     <Card

@@ -40,7 +40,7 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal open wide onClose={onClose} title="Buscar">
+    <Modal open wide dirty={false} onClose={onClose} title="Buscar">
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
         <input

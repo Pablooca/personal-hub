@@ -256,6 +256,7 @@ function AddWordModal({ language, deck, title, onClose }: { language: LanguageId
       open
       onClose={onClose}
       title={`Añadir vocabulario extra · ${title}`}
+      dirty={[term, form, es, example].some((v) => v.trim())}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

@@ -31,7 +31,7 @@ import { useData } from '../state/data'
 import { DataModal } from './DataModal'
 import { QuickAdd } from './QuickAdd'
 import { SearchPalette } from './SearchPalette'
-import { Button, Modal, cx } from './ui'
+import { Button, Modal, cx, isDialogOpen } from './ui'
 
 export type ViewId = 'overview' | 'daily' | 'languages' | 'calendar' | 'projects' | 'tasks' | 'studies' | 'finance' | 'running' | 'health' | 'pokemon' | 'birmingham' | 'cheatsheets'
 
@@ -109,7 +109,8 @@ export function Shell({ view, onNavigate, demo, userLabel, onSignOut, onResetDem
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        setSearching(true)
+        // Behind an open dialog it couldn't be seen, and going somewhere else would take its changes away.
+        if (!isDialogOpen()) setSearching(true)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -293,7 +294,7 @@ export function Shell({ view, onNavigate, demo, userLabel, onSignOut, onResetDem
         </div>
       </nav>
 
-      <Modal open={more} onClose={() => setMore(false)} title="Más">
+      <Modal open={more} dirty={false} onClose={() => setMore(false)} title="Más">
         <div className="grid grid-cols-3 gap-2">
           {NAV.filter((n) => !bar.includes(n.id)).map(({ id, label, icon: Icon }) => (
             <button
@@ -347,6 +348,7 @@ function BarEditor({ value, onSave, onClose }: { value: ViewId[]; onSave: (v: Vi
       open
       onClose={onClose}
       title="Accesos de la barra"
+      dirty={list.join() !== value.join()}
       footer={
         <>
           <span className="mr-auto text-sm text-muted">{list.length} de 4</span>

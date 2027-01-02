@@ -11,6 +11,7 @@ import { newTask as buildTask, taskStatusPatch } from '../lib/tasks'
 import { useData } from '../state/data'
 import { useTaskActions } from '../state/useTasks'
 import { useToast } from '../state/toast'
+import { useUnsavedChanges } from '../state/unsaved'
 
 type Form = Omit<Project, 'id' | 'user_id' | 'created_at' | 'updated_at'>
 
@@ -110,10 +111,10 @@ export function ProjectDetail({
   const allTasks = isNew ? draftTasks : tasks
   const done = allTasks.filter((t) => t.is_done).length
 
-  function back() {
-    if (dirty && !(isNew && !form.title.trim()) && !window.confirm('¿Descartar los cambios sin guardar?')) return
-    onBack()
-  }
+  // A new project only counts once something has been written.
+  const typed = Boolean(form.title.trim() || form.description.trim() || form.notes.trim() || draftTasks.length)
+  const leave = useUnsavedChanges(Boolean(newTask.trim()) || (isNew ? typed : dirty))
+  const back = () => leave(onBack)
 
   async function save() {
     if (!canSave) return

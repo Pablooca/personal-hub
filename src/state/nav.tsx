@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Target } from '../lib/agenda'
 import type { ViewId } from '../components/Shell'
+import { useLeave } from './unsaved'
 
 /** Opening anything from anywhere: dialogs open on top, pages are navigated to. */
 interface NavApi {
@@ -22,15 +23,19 @@ export function NavProvider({ onNavigate, children }: { onNavigate: (v: ViewId) 
   const [dialog, setDialog] = useState<Target | null>(null)
   const [focus, setFocus] = useState<Target | null>(null)
 
+  const leave = useLeave()
   const open = useCallback(
     (t: Target) => {
       const view = PAGE[t.kind]
       if (!view) return setDialog(t)
-      setDialog(null)
-      setFocus(t)
-      onNavigate(view)
+      // Also within the same section: another project instead of the one being edited.
+      leave(() => {
+        setDialog(null)
+        setFocus(t)
+        onNavigate(view)
+      })
     },
-    [onNavigate],
+    [leave, onNavigate],
   )
   const closeDialog = useCallback(() => setDialog(null), [])
   const clearFocus = useCallback(() => setFocus(null), [])

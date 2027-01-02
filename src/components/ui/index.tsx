@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
@@ -117,6 +117,87 @@ export function Badge({ children, className }: { children: ReactNode; className?
   )
 }
 
+// ------------------------------------------------------------- ConfirmDialog
+const OVERLAY = '[data-overlay]'
+/** Overlays come later in the page the higher they are: a key is only for the last one. */
+const isTop = (el: Element | null) => [...document.querySelectorAll(OVERLAY)].at(-1) === el
+export const isDialogOpen = () => document.querySelector(OVERLAY) !== null
+
+/** One Escape closes one thing: closing a dialog leaves the one below on top before the event is over. */
+const handled = new WeakSet<Event>()
+
+/** Tab goes round inside the dialog. */
+function trapTab(e: KeyboardEvent, panel: HTMLElement | null) {
+  const els = [...(panel?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]') ?? [])].filter((el) => el.offsetParent !== null)
+  if (!els.length) return
+  const first = els[0]
+  const last = els[els.length - 1]
+  const inside = panel?.contains(document.activeElement)
+  if (e.shiftKey && (document.activeElement === first || document.activeElement === panel || !inside)) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
+    e.preventDefault()
+    first.focus()
+  }
+}
+
+/** Asks before losing what was typed. Escape, the backdrop and the focused button all keep it. */
+export function DiscardDialog({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
+  const overlay = useRef<HTMLDivElement>(null)
+  const keepButton = useRef<HTMLButtonElement>(null)
+  const id = useId()
+  const keep = useRef(onKeep)
+  keep.current = onKeep
+
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    keepButton.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (handled.has(e) || !isTop(overlay.current)) return
+      if (e.key === 'Escape') {
+        handled.add(e)
+        keep.current()
+      } else if (e.key === 'Tab') trapTab(e, overlay.current)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      if (before?.isConnected) before.focus({ preventScroll: true })
+    }
+  }, [])
+
+  return (
+    <div
+      ref={overlay}
+      data-overlay
+      className="fixed inset-0 z-[55] flex items-center justify-center bg-black/50 p-6"
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation()
+        if (e.target === e.currentTarget) onKeep()
+      }}
+    >
+      <div role="alertdialog" aria-modal="true" aria-labelledby={`${id}-t`} aria-describedby={`${id}-d`} className="w-full max-w-sm rounded-2xl border border-line-strong bg-surface p-5 shadow-2xl">
+        <h2 id={`${id}-t`} className="text-sm font-semibold">
+          ¿Descartar los cambios?
+        </h2>
+        <p id={`${id}-d`} className="mt-1 text-sm text-muted">
+          Hay cambios sin guardar. Si sales ahora, se pierden.
+        </p>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="danger" onClick={onDiscard}>
+            Descartar
+          </Button>
+          <button ref={keepButton} type="button" onClick={onKeep} className="h-9 rounded-lg bg-accent px-3.5 text-sm font-medium text-accent-fg hover:brightness-110 pointer-coarse:min-h-11">
+            Seguir editando
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------------- Modal
 export function Modal({
   open,
@@ -126,6 +207,7 @@ export function Modal({
   footer,
   wide,
   full,
+  dirty,
 }: {
   open: boolean
   onClose: () => void
@@ -142,30 +224,31 @@ export function Modal({
   const titleId = useId()
   // Parents usually pass an inline function: keep the latest without re-running
   // the effect (which would steal the focus on every parent render).
-  const close = useRef(onClose)
-  close.current = onClose
+  const overlay = useRef<HTMLDivElement>(null)
+  const pressed = useRef(false)
+  const [asking, setAsking] = useState(false)
+  /** Something was typed or chosen inside (searching is not editing, and a dialog opened from here looks after itself). */
+  const touched = useRef(false)
+  const onEdit = (e: { target: EventTarget }) => {
+    const el = e.target as HTMLInputElement
+    if (el.type !== 'search' && el.getAttribute('role') !== 'combobox' && el.closest('[role=dialog]') === panel.current) touched.current = true
+  }
+  /** ✕, Escape and the backdrop. Whoever closes it from outside (after saving, say) never goes through here. */
+  const attempt = () => (dirty ?? touched.current ? setAsking(true) : onClose())
+  const close = useRef(attempt)
+  close.current = attempt
 
   useEffect(() => {
     if (!open) return
     const before = document.activeElement as HTMLElement | null
-    const focusable = () =>
-      [...(panel.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]') ?? [])].filter((el) => el.offsetParent !== null)
+    touched.current = false
+    setAsking(false)
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return close.current()
-      if (e.key !== 'Tab') return
-      // Keep the keyboard inside the dialog.
-      const els = focusable()
-      if (!els.length) return
-      const first = els[0]
-      const last = els[els.length - 1]
-      const inside = panel.current?.contains(document.activeElement)
-      if (e.shiftKey && (document.activeElement === first || !inside)) {
-        e.preventDefault()
-        last.focus()
-      } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
-        e.preventDefault()
-        first.focus()
-      }
+      if (handled.has(e) || !isTop(overlay.current)) return
+      if (e.key === 'Escape') {
+        handled.add(e)
+        close.current()
+      } else if (e.key === 'Tab') trapTab(e, panel.current)
     }
     window.addEventListener('keydown', onKey)
     const prev = document.body.style.overflow
@@ -184,8 +267,16 @@ export function Modal({
   if (!open) return null
   return (
     <div
+      ref={overlay}
+      data-overlay
       className={cx('fixed inset-0 z-50 flex justify-center bg-black/40 backdrop-blur-[2px]', full ? 'items-stretch sm:items-center sm:p-4' : 'items-end sm:items-center sm:p-6')}
-      onMouseDown={onClose}
+      onMouseDown={(e) => {
+        // A dialog opened from this one is inside it: its clicks are not for here.
+        e.stopPropagation()
+        pressed.current = e.target === e.currentTarget
+      }}
+      // On the click, not before: what shows up would get the rest of the same tap.
+      onClick={(e) => pressed.current && e.target === e.currentTarget && attempt()}
     >
       <div
         ref={panel}
@@ -193,7 +284,8 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        onMouseDown={(e) => e.stopPropagation()}
+        onInput={onEdit}
+        onChange={onEdit}
         className={cx(
           'flex w-full flex-col border-line bg-surface shadow-2xl outline-none',
           full
@@ -205,13 +297,14 @@ export function Modal({
           <h2 id={titleId} className="min-w-0 text-sm font-semibold">
             {title}
           </h2>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Cerrar">
+          <Button variant="ghost" size="icon" onClick={attempt} aria-label="Cerrar">
             <X className="size-4" />
           </Button>
         </header>
         <div className={cx('scrollbar-thin flex-1 overflow-y-auto px-5 pt-4', footer ? 'pb-4' : 'pb-[max(1rem,var(--safe-bottom))]')}>{children}</div>
         {footer && <footer className="flex items-center justify-end gap-2 border-t border-line px-5 pt-3 pb-[max(0.75rem,var(--safe-bottom))]">{footer}</footer>}
       </div>
+      {asking && <DiscardDialog onKeep={() => setAsking(false)} onDiscard={onClose} />}
     </div>
   )
 }

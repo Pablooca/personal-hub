@@ -302,6 +302,7 @@ function HolidayRulesModal({ rules, onSave, onClose }: { rules: HolidayRules; on
       open
       onClose={onClose}
       title="Festivos por categoría"
+      dirty={JSON.stringify(draft) !== JSON.stringify(rules)}
       footer={
         <>
           <Button variant="ghost" className="mr-auto" onClick={() => setDraft(DEFAULT_HOLIDAY_RULES)}>
