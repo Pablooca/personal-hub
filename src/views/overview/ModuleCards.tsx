@@ -5,7 +5,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { ArrowRight, Footprints, GraduationCap, HeartPulse, Swords, FolderKanban } from 'lucide-react'
 import type { ViewId } from '../../components/Shell'
-import { Button, Card, Empty, ProgressBar, cx } from '../../components/ui'
+import { Button, Card, ProgressBar, cx } from '../../components/ui'
 import { daysUntil, fromDateKey, monthKey, startOfWeek, toDateKey } from '../../lib/dates'
 import { fmtDate } from '../../lib/format'
 import { fmtHm, fmtKg, fmtSigned, nightReport, profileOf, weightRows } from '../../lib/health'
@@ -15,6 +15,7 @@ import { SEASON } from '../../lib/pokemon/season'
 import { topicProgress } from '../../lib/studyPlan'
 import { useData } from '../../state/data'
 import { useNav } from '../../state/nav'
+import { ShortList } from './ShortList'
 
 const inDays = (n: number) => (n <= 0 ? 'hoy' : n === 1 ? 'mañana' : `en ${n} días`)
 
@@ -29,7 +30,6 @@ export function AcademicCard({ onNavigate, hours }: { onNavigate: (v: ViewId) =>
     return data.study_assessments
       .filter((a) => !a.is_done && a.due_at && toDateKey(new Date(a.due_at)) >= today)
       .sort((a, b) => a.due_at!.localeCompare(b.due_at!))
-      .slice(0, 4)
       .map((a) => ({ a, subject: subjects.get(a.subject_id) }))
   }, [data.study_assessments, data.study_subjects, today])
 
@@ -61,10 +61,11 @@ export function AcademicCard({ onNavigate, hours }: { onNavigate: (v: ViewId) =>
         <div className="min-w-0">
           <div className="eyebrow mb-2">Próximos exámenes y entregas</div>
           {deadlines.length === 0 ? (
-            <Empty>Nada pendiente con fecha.</Empty>
+            <p className="text-sm text-muted">Nada pendiente con fecha.</p>
           ) : (
-            <ul className="space-y-1.5">
-              {deadlines.map(({ a, subject }) => {
+            <ShortList
+              max={4}
+              rows={deadlines.map(({ a, subject }) => {
                 const n = daysUntil(toDateKey(new Date(a.due_at!)))
                 return (
                   <li key={a.id}>
@@ -87,16 +88,18 @@ export function AcademicCard({ onNavigate, hours }: { onNavigate: (v: ViewId) =>
                   </li>
                 )
               })}
-            </ul>
+            />
           )}
         </div>
         <div className="min-w-0">
           <div className="eyebrow mb-2">Progreso por asignatura</div>
           {subjects.length === 0 ? (
-            <Empty>Añade los temas de tus asignaturas para seguir su avance.</Empty>
+            <p className="text-sm text-muted">Añade los temas de tus asignaturas para seguir su avance.</p>
           ) : (
-            <ul className="space-y-2.5">
-              {subjects.slice(0, 6).map(({ s, p }) => (
+            <ShortList
+              max={5}
+              className="space-y-2.5"
+              rows={subjects.map(({ s, p }) => (
                 <li key={s.id}>
                   <button type="button" className="block w-full text-left" onClick={() => open({ kind: 'subject', id: s.id })}>
                     <span className="flex items-baseline justify-between gap-2 text-sm">
@@ -109,7 +112,7 @@ export function AcademicCard({ onNavigate, hours }: { onNavigate: (v: ViewId) =>
                   </button>
                 </li>
               ))}
-            </ul>
+            />
           )}
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { ArrowRight, CalendarClock, CheckSquare, FolderKanban, PiggyBank, Pin, Plus, Receipt, TrendingDown, TrendingUp } from 'lucide-react'
+import { ArrowRight, CheckSquare, FolderKanban, PiggyBank, Pin, Plus, Receipt, TrendingDown, TrendingUp } from 'lucide-react'
 import { PageHeader, type ViewId } from '../components/Shell'
 import { EventModal, type EventDraft } from '../components/EventModal'
 import { Badge, Button, Card, Check, Empty, ProgressBar, Stat, cx } from '../components/ui'
@@ -15,6 +15,7 @@ import { useTaskActions } from '../state/useTasks'
 import type { CalendarEvent } from '../lib/types'
 import { useData } from '../state/data'
 import { PinProjects } from './overview/PinProjects'
+import { ShortList } from './overview/ShortList'
 import { AcademicCard, ModulesCard } from './overview/ModuleCards'
 import { TodayPlanCard, WeekHours } from './overview/PlanCards'
 
@@ -68,6 +69,12 @@ export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId
   }
   const canToggle = (i: AgendaItem) => i.target.kind === 'task' || i.source === 'study' || i.source === 'plan'
 
+  const eventRow = (e: CalendarEvent) => <AgendaRow key={e.id} e={e} onToggle={(v) => update('events', e.id, { is_completed: v })} onOpen={() => setDraft(e)} />
+  const itemRow = (i: AgendaItem, showDay?: boolean) => <ItemRow key={i.key} i={i} showDay={showDay} onToggle={canToggle(i) ? (v) => toggleItem(i, v) : undefined} onOpen={() => open(i.target)} />
+
+  // What is left to do goes first, so that the short list never hides it behind what is done.
+  const todayRows = [false, true].flatMap((isDone) => [...today.filter((e) => Boolean(e.is_completed) === isDone).map(eventRow), ...todayItems.filter((i) => Boolean(i.done) === isDone).map((i) => itemRow(i))])
+
   const nextRace = data.race_goals.filter((g) => g.date >= todayKey).sort((a, b) => a.date.localeCompare(b.date))[0]
   const nextTournament = data.tournaments.filter((t) => t.date >= todayKey && t.status !== 'finished' && t.status !== 'dropped').sort((a, b) => a.date.localeCompare(b.date))[0]
   const nextExam = items.find((i) => i.source === 'study' && i.date >= todayKey && !i.done)
@@ -80,93 +87,79 @@ export function Overview({ onNavigate, onOpenProject }: { onNavigate: (v: ViewId
     <>
       <PageHeader keep eyebrow={fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long' })} title={greeting} />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Hoy" value={`${done}/${total}`} hint={late.length ? `${late.length} ${late.length === 1 ? 'pendiente' : 'pendientes'} de días anteriores` : total ? 'completado' : 'nada previsto'} icon={<CheckSquare className="size-4" />} />
-        <Stat label="Proyectos" value={active.length} hint={`activos · ${data.projects.filter((p) => p.status === 'completed').length} completados`} icon={<FolderKanban className="size-4" />} />
-        <Stat
-          label="Balance"
-          value={fmtMoney(month.net)}
-          tone={month.net >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}
-          hint={capitalize(fmtMonth(now))}
-          icon={<Receipt className="size-4" />}
-        />
-        <Stat label="Ahorro" value={fmtPct(ytd.savingsRate)} hint={`en ${now.getFullYear()} · este mes ${fmtPct(month.savingsRate)}`} icon={<PiggyBank className="size-4" />} />
-      </div>
-
-      {(nextExam || nextRace || nextTournament) && (
-        <div className="scrollbar-none -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
-          {nextExam && <Upcoming color="bg-violet-500" label={nextExam.title} detail={`${nextExam.detail} · ${inDays(nextExam.date)}`} onClick={() => open(nextExam.target)} />}
-          {nextRace && <Upcoming color="bg-rose-500" label={nextRace.name} detail={`Carrera · ${inDays(nextRace.date)}`} onClick={() => onNavigate('running')} />}
-          {nextTournament && <Upcoming color="bg-yellow-500" label={nextTournament.name} detail={`${nextTournament.game.toUpperCase()} · ${inDays(nextTournament.date)}`} onClick={() => open({ kind: 'tournament', id: nextTournament.id })} />}
-        </div>
-      )}
-
-
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* ------------------------------------------------ today */}
-        <Card
-          className="lg:col-span-2"
-          title="Mi día"
-          action={
-            <div className="flex gap-1">
-              <Button size="sm" variant="ghost" onClick={() => setDraft({ dateKey: todayKey })}>
-                <Plus className="size-3.5" /> Evento
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => onNavigate('calendar')}>
-                Agenda <ArrowRight className="size-3.5" />
-              </Button>
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
+          <Card
+            title="Mi día"
+            action={
+              <div className="flex gap-1">
+                <Button size="sm" variant="ghost" onClick={() => setDraft({ dateKey: todayKey })}>
+                  <Plus className="size-3.5" /> Evento
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => onNavigate('calendar')}>
+                  Agenda <ArrowRight className="size-3.5" />
+                </Button>
+              </div>
+            }
+          >
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              <div className="min-w-0">
+                {late.length > 0 && (
+                  <div className="mb-4">
+                    <div className="eyebrow mb-2 text-rose-700 dark:text-rose-400">
+                      Atrasado · <span className="num">{late.length}</span>
+                    </div>
+                    <ShortList max={3} rows={late.map((i) => itemRow(i, true))} />
+                  </div>
+                )}
+                <div className="eyebrow mb-2">
+                  Hoy
+                  {total > 0 && (
+                    <>
+                      {' · '}
+                      <span className="num">
+                        {done}/{total}
+                      </span>
+                    </>
+                  )}
+                </div>
+                {total === 0 ? <p className="text-sm text-muted">Nada programado para hoy.</p> : <ShortList max={4} rows={todayRows} />}
+              </div>
+              <div className="min-w-0">
+                <div className="eyebrow mb-2">Mañana</div>
+                {tomorrowEvents.length + tomorrowItems.length === 0 ? <p className="text-sm text-muted">Nada programado para mañana.</p> : <ShortList max={4} rows={[...tomorrowEvents.map(eventRow), ...tomorrowItems.map((i) => itemRow(i))]} />}
+              </div>
             </div>
-          }
-        >
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            <div className="min-w-0">
-              <div className="eyebrow mb-2">Hoy</div>
-              {total + late.length === 0 ? (
-                <Empty icon={<CalendarClock className="size-5" />}>Nada programado para hoy.</Empty>
-              ) : (
-                <ul className="space-y-1.5">
-                  {today.map((e) => (
-                    <AgendaRow key={e.id} e={e} onToggle={(v) => update('events', e.id, { is_completed: v })} onOpen={() => setDraft(e)} />
-                  ))}
-                  {todayItems.map((i) => (
-                    <ItemRow key={i.key} i={i} onToggle={canToggle(i) ? (v) => toggleItem(i, v) : undefined} onOpen={() => open(i.target)} />
-                  ))}
-                </ul>
-              )}
-              {late.length > 0 && (
-                <>
-                  <div className="eyebrow mt-4 mb-2 text-rose-700 dark:text-rose-400">Atrasado</div>
-                  <ul className="space-y-1.5">
-                    {late.slice(0, 5).map((i) => (
-                      <ItemRow key={i.key} i={i} showDay onToggle={canToggle(i) ? (v) => toggleItem(i, v) : undefined} onOpen={() => open(i.target)} />
-                    ))}
-                  </ul>
-                  {late.length > 5 && <p className="mt-1.5 text-xs text-muted">y {late.length - 5} más</p>}
-                </>
-              )}
+          </Card>
+
+          {(nextExam || nextRace || nextTournament) && (
+            <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+              {nextExam && <Upcoming color="bg-violet-500" label={nextExam.title} detail={`${nextExam.detail} · ${inDays(nextExam.date)}`} onClick={() => open(nextExam.target)} />}
+              {nextRace && <Upcoming color="bg-rose-500" label={nextRace.name} detail={`Carrera · ${inDays(nextRace.date)}`} onClick={() => onNavigate('running')} />}
+              {nextTournament && <Upcoming color="bg-yellow-500" label={nextTournament.name} detail={`${nextTournament.game.toUpperCase()} · ${inDays(nextTournament.date)}`} onClick={() => open({ kind: 'tournament', id: nextTournament.id })} />}
             </div>
-            <div className="min-w-0">
-              <div className="eyebrow mb-2">Mañana</div>
-              {tomorrowEvents.length + tomorrowItems.length === 0 ? (
-                <Empty>Nada programado para mañana.</Empty>
-              ) : (
-                <ul className="space-y-1.5">
-                  {tomorrowEvents.map((e) => (
-                    <AgendaRow key={e.id} e={e} onToggle={(v) => update('events', e.id, { is_completed: v })} onOpen={() => setDraft(e)} />
-                  ))}
-                  {tomorrowItems.map((i) => (
-                    <ItemRow key={i.key} i={i} onToggle={canToggle(i) ? (v) => toggleItem(i, v) : undefined} onOpen={() => open(i.target)} />
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
-        </Card>
+          )}
+        </div>
 
         {/* ------------------------------------------------ side column */}
         <div className="flex min-w-0 flex-col gap-4">
-          <MonthFinance month={month} now={now} onNavigate={onNavigate} />
           <TodayPlanCard onNavigate={onNavigate} />
+          <MonthFinance month={month} now={now} onNavigate={onNavigate} />
+        </div>
+
+        {/* ------------------------------------------------ figures */}
+        <div className="grid grid-cols-2 gap-3 lg:col-span-3 lg:grid-cols-4">
+          <Stat label="Hoy" value={`${done}/${total}`} hint={late.length ? `${late.length} ${late.length === 1 ? 'pendiente' : 'pendientes'} de días anteriores` : total ? 'completado' : 'nada previsto'} icon={<CheckSquare className="size-4" />} />
+          <Stat label="Proyectos" value={active.length} hint={`activos · ${data.projects.filter((p) => p.status === 'completed').length} completados`} icon={<FolderKanban className="size-4" />} />
+          <Stat
+            label="Balance"
+            value={fmtMoney(month.net)}
+            tone={month.net >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}
+            hint={capitalize(fmtMonth(now))}
+            icon={<Receipt className="size-4" />}
+          />
+          <Stat label="Ahorro" value={fmtPct(ytd.savingsRate)} hint={`en ${now.getFullYear()} · este mes ${fmtPct(month.savingsRate)}`} icon={<PiggyBank className="size-4" />} />
         </div>
 
         {/* ------------------------------------------------ master */}
